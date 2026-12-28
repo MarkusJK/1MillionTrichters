@@ -57,6 +57,8 @@ export const PATHS = {
   wagon: { f: 'M2 6h17v9H2zM3.500 18.500a3 3 0 1 0 6 0 3 3 0 1 0-6 0zM12.500 18.500a3 3 0 1 0 6 0 3 3 0 1 0-6 0z', s: 'M19 12l4-8', c: 'M7 6.500v8M13 6.500v8' },
   fins: { f: 'M4 2h5v7l2 9c.4 3-7 5-8.500 3-.8-2 1.500-8 1.500-12zM15 2h5v7c0 4 2.300 10 1.500 12-1.500 2-8.900 0-8.500-3l2-9z', c: 'M5.500 12v7M18.500 12v7' },
   skate: { f: 'M4 2h7l1 7 6 2.500c2 .8 3 2 3 4H4zM4.500 20a2.500 2.500 0 1 0 5 0 2.500 2.500 0 1 0-5 0zM14.500 20a2.500 2.500 0 1 0 5 0 2.500 2.500 0 1 0-5 0z', c: 'M7 6h4' },
+  basket: { f: 'M2 9h20l-2.500 13h-15zM7 1.500h4l.6 6H6.400zM13 2.500h4l.6 5h-5.200z', c: 'M4 13.500h16M5 17.500h14M9 9.500v12M15 9.500v12' },
+  raft: { f: 'M2 8l10-4.500L22 8l-10 4.500zM2 10.500l9 4v5l-9-4zM22 10.500l-9 4v5l9-4z', c: 'M7 6l10 4.500' },
   shop: { f: 'M2 3h20v5a3.300 3.300 0 0 1-6.700 0 3.300 3.300 0 0 1-6.600 0A3.300 3.300 0 0 1 2 8zM3.500 13h17v9h-17z', c: 'M8.700 3v4.500M15.300 3v4.500M7 17.500h10' },
   lock: { f: 'M4.500 10.500h15V22h-15z', s: 'M7.500 10.500V7a4.500 4.500 0 0 1 9 0v3.500', c: 'M12 15v3' },
   goggles: { f: 'M1.500 8h21v3c0 4-2 6-5.500 6-2.500 0-3.500-1.800-5-1.800S9.500 17 7 17c-3.500 0-5.500-2-5.500-6z', c: 'M5 11.500c0 1.700.8 2.500 2.300 2.500M15 11.500c0 1.700.8 2.500 2.300 2.500' },
@@ -80,16 +82,16 @@ export function svgIcon(id, bg = 'var(--ibg, transparent)') {
   if (d.f) add(d.f, { fill: 'currentColor', 'fill-rule': d.evenodd ? 'evenodd' : 'nonzero' }); if (d.s) add(d.s, { ...line, stroke: 'currentColor' }); if (d.c) add(d.c, { ...line, style: `stroke:${bg}`, 'stroke-width': 1.7 });
   return svg;
 }
-export const BUILDING_ICON = { belt: 'belt', splitter: 'splitter', filter: 'sort', tunnel: 'tunnel', malt: 'malt', kettle: 'kettle', cooler: 'snow', funnelbot: 'funnel', pfand: 'coin', storage: 'box', presse: 'gear', filler: 'can2', loo: 'toilet', solar: 'sun', grill: 'sausage', hops: 'hops', refiner: 'diamond', packer: 'keg', versand: 'anchor', limo: 'lemon', mixer: 'wave', bocktank: 'tank', megafunnel: 'funnel', dj: 'music', sudhaus: 'flame', dom: 'dome', moonfunnel: 'moon' };
+export const BUILDING_ICON = { korb: 'basket', ponton: 'raft', belt: 'belt', splitter: 'splitter', filter: 'sort', tunnel: 'tunnel', malt: 'malt', kettle: 'kettle', cooler: 'snow', funnelbot: 'funnel', pfand: 'coin', storage: 'box', presse: 'gear', filler: 'can2', loo: 'toilet', solar: 'sun', grill: 'sausage', hops: 'hops', refiner: 'diamond', packer: 'keg', versand: 'anchor', limo: 'lemon', mixer: 'wave', bocktank: 'tank', megafunnel: 'funnel', dj: 'music', sudhaus: 'flame', dom: 'dome', moonfunnel: 'moon' };
 export const ITEM_ICON = { malt: 'malt', hops: 'hops', warm: 'flame', cold: 'keg', export: 'can', premium: 'diamond', radler: 'lemon', bock: 'goat', kosmos: 'star', empty: 'can', dose: 'can2', treber: 'sack', limo: 'bottle' };
-export const TOOL_ICON = { hand: 'hand', kescher: 'net', sauger: 'vacuum', zange: 'wrench', megafon: 'megaphone', pistole: 'gun', harpune: 'harpoon', boje: 'buoy', drohne: 'drone' };
+export const TOOL_ICON = { hand: 'hand', kescher: 'net', sauger: 'vacuum', megafon: 'megaphone', pistole: 'gun', harpune: 'harpoon', boje: 'buoy', drohne: 'drone' };
 export const GEAR_ICON = { doppel: 'funnel', helm: 'helmet', wagen: 'wagon', flossen: 'fins', rollen: 'skate' };
 export const CREW_ICON = { erik: 'shoe', sebastian: 'box', max: 'clock', markus: 'arm', richard: 'megaphone', plinski: 'foam', franz: 'goggles', paul: 'net' };
 /** Vektor-Ersatz für 'tool:x', 'gear:x', 'b:x' oder Gebäude-id */
 export const thingIcon = (id) => { const [k, v] = id.includes(':') ? id.split(':') : ['b', id]; return ({ tool: TOOL_ICON, gear: GEAR_ICON, b: BUILDING_ICON }[k] || {})[v] || 'box'; };
 /** Bild aus dem Modell-Modul; solange es noch rendert (null), steht das Vektor-Icon da und wird später getauscht. */
-export function livePic(getIcon, id, fallback, tries = 24) {
-  const get = () => { try { const u = getIcon?.(id); return typeof u === 'string' && u.startsWith('data:') ? u : null; } catch { return null; } }, img = (u) => { const e = document.createElement('img'); e.src = u; e.alt = ''; return e; };
+export function livePic(getIcon, ids, fallback, tries = 24) { ids = [ids].flat(); // ids: erstes vorhandenes Bild gewinnt, z. B. ['kettle@2', 'kettle']
+  const get = () => { for (const id of ids) try { const u = getIcon?.(id); if (typeof u === 'string' && u.startsWith('data:')) return u; } catch { /* nächstes */ } return null; }, img = (u) => { const e = document.createElement('img'); e.src = u; e.alt = ''; return e; };
   const u = get(); if (u) return img(u); const e = svgIcon(fallback); if (!getIcon) return e;
   const again = () => { if (!e.isConnected || tries-- <= 0) return; const v = get(); if (v) e.replaceWith(img(v)); else setTimeout(again, 350); }; setTimeout(again, 250); return e;
 }

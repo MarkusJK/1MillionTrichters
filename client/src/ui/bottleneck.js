@@ -1,12 +1,13 @@
 // Engpass-Suche. Rein: Zustand rein, genau ein Befund raus. Kein DOM, testbar unter node.
-// Rechnet nur mit gemessenen Werten (eco.flow, eco.mach), deshalb stimmen Skilltree, DJ, Zange und Mk-Stufen automatisch mit.
+// Rechnet nur mit gemessenen Werten (eco.flow, eco.mach), deshalb stimmen Skilltree, DJ und Bauteilstufen automatisch mit.
 // Wer was herstellt und frisst, kommt aus BUILDINGS: neue Rezepte brauchen hier keine Zeile.
-import { BUILDINGS, BUILDING_IDS, DRINKS, ITEMS, MK, THIRST, WURST, canUpgrade } from '../../../shared/defs.js';
+import { BUILDINGS, BUILDING_IDS, DRINKS, ITEMS, THIRST, TIERS, WURST, maxTier } from '../../../shared/defs.js';
+import { shopAct, shopById } from '../../../shared/shop.js';
+import { FULL, canBuild, deckUse, nameOf, openTier, typeName } from './tiers.js';
 
-const PLURAL = { malt: 'Malzsilos', cooler: 'Durchlaufkühler', funnelbot: 'Trichterautomaten', hops: 'Hopfengärten', pfand: 'Pfandautomaten', presse: 'Dosenpressen', grill: 'Wurstbuden', limo: 'Zitronenpressen', bocktank: 'Lagertanks', sudhaus: 'Großsudhäuser', dom: 'Gärdome', loo: 'Dixi-Klos', solar: 'Solardecks', storage: 'Lagerkisten', dj: 'DJ-Pulte', versand: 'Versandstege', belt: 'Förderbänder' };
 const GOOD = { warm: 'warmes Bier', dose: 'neue Dosen', export: 'Export', limo: 'Limo' };
 export const good = (k) => GOOD[k] || ITEMS[k].name;
-export const name = (b, n = 2) => (n === 1 ? BUILDINGS[b].name : PLURAL[b] || BUILDINGS[b].name);
+const power = (b, lv) => { const T = TIERS[b]?.[lv - 1]; return T ? T.supply || T.speed : 1; };
 const cap = (t) => t[0].toUpperCase() + t.slice(1);
 export const PRODUCER = {}; for (const b of BUILDING_IDS) { const o = BUILDINGS[b].out; if (o && o !== 'same' && o !== 'empty') (PRODUCER[o] ||= []).push(b); }
 const eats = (b, k) => !!BUILDINGS[b].in?.[k], SINKS = BUILDING_IDS.filter((b) => BUILDINGS[b].funnel).reverse(), rank = (k) => DRINKS.indexOf(k);
@@ -26,31 +27,33 @@ export function thirstTip(s) {
 export function findBottleneck(s) {
   const mach = s.eco.mach || {}, flow = s.eco.flow || {}, S = s.stats || {}, num = (b) => s.buildings.filter((x) => x.b === b).length;
   const st = (b) => { const a = mach[b] || [0, 0, 0, 0], n = a[0] + a[1] + a[2] + a[3]; return { n, run: n ? a[0] / n : 0, wait: n ? a[1] / n : 0, block: n ? a[2] / n : 0, wasp: a[3] || 0 }; };
-  const have = (b) => st(b).n > 0, un = (b) => s.unlock.has(b) && BUILDINGS[b].act <= s.act, reach = (b) => BUILDINGS[b].act <= s.act;
+  const have = (b) => st(b).n > 0, un = (b) => canBuild(s, b), name = (b, n = 2) => (num(b) ? typeName(s, b, n) : nameOf(b, 1, n)), reach = (b) => BUILDINGS[b].act <= s.act;
   const out = (id, level, title, text, tip, b = null) => ({ id, level, title, text, tip, b: b && num(b) ? b : null });
-  const get = (b, n = 1) => (un(b) ? `${n === 1 ? 'Noch 1' : `Noch ${n}`} ${name(b, n)} bauen` : `${name(b, 1)} am Kiosk kaufen`);
-
-  // „Noch 2 Malzsilos bauen oder 2 auf Mk 2“
-  const more = (b, need) => {
-    const n = Math.max(1, Math.min(Math.ceil(need - 1e-6) || 1, Math.max(3, num(b)))), all = s.buildings.filter((x) => x.b === b);
-    const up = canUpgrade(b) ? [2, 3].find((l) => s.unlock.has(MK.unlock[l - 1]) && all.some((x) => (x.lv || 1) === l - 1)) : 0;
-    const avg = all.reduce((a, x) => a + MK.speed[(x.lv || 1) - 1], 0) / (all.length || 1), k = up ? Math.min(all.filter((x) => (x.lv || 1) === up - 1).length, Math.max(1, Math.ceil((n * avg) / (MK.speed[up - 1] - MK.speed[up - 2]) - 1e-6))) : 0;
-    return get(b, n) + (k ? ` oder ${k} auf Mk ${up} ausbauen` : '') + '.';
+  const room = () => (deckUse(s) > FULL ? ' Kein Platz? Ponton anlegen: B, Seite Platz.' : '');
+  const get = (b, n = 1) => { if (!un(b)) return `${nameOf(b, 1)} am Kiosk kaufen`; const l = openTier(s, b); return `Noch ${n} ${nameOf(b, l, n)} bauen`; };
+  /** base = fehlende Leistung in Stufe-1-Bauteilen. Tauschen schlägt Danebenstellen: „2 Einkochtöpfe auf Braukessel tauschen“ */
+  const fix = (b, base) => {
+    if (!un(b)) return get(b) + '.'; const all = s.buildings.filter((x) => x.b === b), top = openTier(s, b), lvs = all.map((x) => x.lv || 1), low = Math.min(...lvs, 9), cap9 = (v) => Math.max(1, Math.min(Math.ceil(v - 1e-6) || 1, Math.max(6, all.length)));
+    const build = `${cap9(base / power(b, top))} ${nameOf(b, top, cap9(base / power(b, top)))} bauen`; if (!all.length) return `Noch ${build}.` + room();
+    if (low < top) { const k = Math.min(lvs.filter((l) => l === low).length, cap9(base / (power(b, top) - power(b, low)))); return `${k} ${nameOf(b, low, k)} auf ${nameOf(b, top)} tauschen (U) oder noch ${build}.`; }
+    const it = shopById['u_' + b]; if (top < maxTier(b) && it && shopAct(it, top - 1) <= s.act) return `${nameOf(b, top + 1)} am Kiosk freischalten und tauschen, oder noch ${build}.`; return `Noch ${build}.` + room();
   };
+  const avg = (b) => { const all = s.buildings.filter((x) => x.b === b); return all.length ? all.reduce((a, x) => a + power(b, x.lv || 1), 0) / all.length : 1; };
+  const more = (b, need) => fix(b, need * avg(b)); // need = fehlende Bauteile im heutigen Schnitt
   // Wie viele Maschinen vom Typ p fehlen, damit die wartenden c satt werden?
   const missing = (p, c, kind) => { const P = st(p), C = st(c), made = (flow[kind]?.[0] || 0) / Math.max(0.5, P.run * P.n), ate = (flow[kind]?.[1] || 0) / Math.max(0.5, C.run * C.n); return made > 0 && ate > 0 ? (ate * C.wait * C.n) / made : C.wait * P.n || 1; };
 
   const sinks = SINKS.filter(have), types = Object.keys(mach).filter((b) => BUILDINGS[b] && have(b));
-  if (!types.length) return out('leer', 'ok', 'Noch keine Fabrik', 'An Bord läuft bisher nichts von allein.', un('malt') ? 'Mit B ein Malzsilo setzen, dann einen Braukessel dahinter.' : 'Förderband und Malzsilo am Kiosk kaufen.');
-  const wasp = types.find((b) => st(b).wasp); if (wasp) return out('wespen', 'bad', 'Wespen', `Belagern: ${name(wasp, 1)}. Da geht gerade nichts.`, 'Hingehen und E drücken, oder die Rohrzange nehmen.', wasp);
+  if (!types.length) return out('leer', 'ok', 'Noch keine Fabrik', 'An Bord läuft bisher nichts von allein.', s.act < 2 ? 'Mit B: Dosenkorb, Holzband, Trichterständer. In dieser Reihenfolge.' : 'Mit B eine Malzsack-Rutsche setzen, dahinter einen Einkochtopf.');
+  const wasp = types.find((b) => st(b).wasp); if (wasp) return out('wespen', 'bad', 'Wespen', `Belagern: ${name(wasp, 1)}. Da geht gerade nichts.`, 'Hingehen und E drücken.', wasp);
 
   // Strom und Klo bremsen alles, deshalb zuerst. Der schlimmere von beiden gewinnt.
   if (s.act >= 3) {
     const loo = s.eco.looF ?? 1, pow = s.eco.powF ?? 1;
     if (Math.min(loo, pow) < 0.97) {
       const p = pow <= loo, b = p ? 'solar' : 'loo', [need, has] = (p ? s.eco.pow : s.eco.loo) || [0, 0], each = p ? -BUILDINGS.solar.power * (S.powerCap || 1) : -BUILDINGS.loo.loo * (S.looCap || 1);
-      const n = Math.max(1, Math.ceil((need - has) / each)), f = Math.round((p ? pow : loo) * 100);
-      return out(p ? 'strom' : 'klo', 'bad', p ? 'Strom reicht nicht' : 'Zu wenig Klos', p ? `Alle Maschinen laufen nur mit ${f} %.` : `Alles, was trichtert, läuft nur mit ${f} %.`, get(b, n) + '.', b);
+      const f = Math.round((p ? pow : loo) * 100);
+      return out(p ? 'strom' : 'klo', 'bad', p ? 'Strom reicht nicht' : 'Zu wenig Klos', p ? `Alle Maschinen laufen nur mit ${f} %.` : `Alles, was trichtert, läuft nur mit ${f} %.`, fix(b, (need - has) / each), b);
     }
   }
   if (!sinks.length) return out('senke', 'bad', 'Keiner trichtert', 'Bier entsteht, aber keine Maschine trinkt es.', get('funnelbot') + '.', types[0]);
@@ -60,7 +63,7 @@ export function findBottleneck(s) {
   const treber = () => {
     if (s.act < WURST.act || !brew.length || grist < 3 || tUsed >= grist * 0.7) return null;
     const G = st('grill'), per = tUsed > 1 && G.run * G.n > 0.2 ? tUsed / (G.run * G.n) : 60, n = Math.max(1, Math.ceil((grist - tUsed) / per)), idle = have('grill') && G.wait >= LIMIT;
-    return out('treber', 'bad', 'Treber staut sich', `${cap(name(brew[0]))} ersticken daran und brauen bis zu ${Math.round((1 - WURST.slow) * 100)} % langsamer.`, idle ? 'Wurstbuden warten: Band vom hinteren Kesselausgang dorthin legen.' : have('grill') ? more('grill', n) : get('grill', Math.min(n, 4)) + ' und hinten an die Kessel anschließen.', have('grill') && !idle ? 'grill' : brew[0]);
+    return out('treber', 'bad', 'Treber staut sich', `${cap(name(brew[0]))} ersticken daran und brauen bis zu ${Math.round((1 - WURST.slow) * 100)} % langsamer.`, idle ? `${name('grill')} warten: Band vom hinteren Ausgang dorthin legen.` : have('grill') ? more('grill', n) : get('grill', Math.min(n, 4)) + ' und hinten anschließen.', have('grill') && !idle ? 'grill' : brew[0]);
   };
 
   // Von der Senke rückwärts: wartet sie, liegt es am Lieferanten. Wartet der auch, eins weiter.
@@ -80,6 +83,7 @@ export function findBottleneck(s) {
   const beerFor = (b) => BUILDINGS[b].anyOf.slice().sort((x, y) => rank(y) - rank(x)).filter((k) => (PRODUCER[k] || []).some(have) && (flow[k]?.[1] || 0) > 0);
   const thirsty = sinks.filter((b) => st(b).wait >= LIMIT).sort((a, b) => st(b).wait * BUILDINGS[b].funnel * st(b).n - st(a).wait * BUILDINGS[a].funnel * st(a).n)[0];
   if (thirsty) {
+    if (num('korb') && !brew.length && !have('malt')) return out('korb', 'bad', 'Dosen gehen aus', `${name(thirsty)} warten auf Nachschub aus dem Korb.`, s.act >= 2 && openTier(s, 'korb') < 2 ? 'Volle Hände, E am Korb. Oder Fangkorb am Kiosk: der sammelt selbst.' : 'Volle Hände, dann E am Dosenkorb.', 'korb');
     const main = beerFor(thirsty).sort((x, y) => (flow[y][1]) - (flow[x][1]))[0], built = BUILDINGS[thirsty].anyOf.filter((k) => (PRODUCER[k] || []).some(have)).sort((x, y) => rank(y) - rank(x))[0], k = main || built;
     if (k === undefined && BUILDINGS[thirsty].anyOf.length === 1) return upstream(thirsty, BUILDINGS[thirsty].anyOf); return upstream(thirsty, k ? [k] : ['warm']);
   }
@@ -95,12 +99,12 @@ export function findBottleneck(s) {
   // Zutat wartet auf Zutat, obwohl die Trichter satt sind: verschenkte Maschine
   const lazy = BUILDING_IDS.filter((b) => have(b) && BUILDINGS[b].in && BUILDINGS[b].out && st(b).wait >= 0.5).reverse()[0];
   if (lazy) { const r = upstream(lazy, scarce(lazy), [lazy]); if (!(r.id === 'fehlt' || r.id === 'fehlt-' + lazy)) return { ...r, level: 'warn' }; }
-  const [made = 0, used = 0] = flow.empty || []; if (made > 5 && used < made * 0.6) return out('pfand', 'warn', 'Leergut verfällt', `${Math.round((1 - used / made) * 100)} % der Dosen bringen kein Pfand.`, have('pfand') && st('pfand').wait >= LIMIT ? 'Pfandautomaten warten: Band vom Trichterautomaten dorthin legen.' : more('pfand', have('pfand') ? ((made - used) / Math.max(1, used)) * st('pfand').n : 1), have('pfand') ? 'pfand' : sinks[0]);
+  const [made = 0, used = 0] = flow.empty || []; if (made > 5 && used < made * 0.6) return out('pfand', 'warn', 'Leergut verfällt', `${Math.round((1 - used / made) * 100)} % der Dosen bringen kein Pfand.`, have('pfand') && st('pfand').wait >= LIMIT ? `${name('pfand')} warten: Band vom Trichterausgang dorthin legen.` : more('pfand', have('pfand') ? ((made - used) / Math.max(1, used)) * st('pfand').n : 1), have('pfand') ? 'pfand' : sinks[0]);
   if (s.act >= 3) { const [ln, lh] = s.eco.loo || [0, 1], [pn, ph] = s.eco.pow || [0, 1]; if (pn > ph * 0.9) return out('strom-knapp', 'warn', 'Strom wird knapp', 'Läuft noch rund, aber die nächste Maschine bremst alle.', get('solar') + ', dann erst ausbauen.'); if (ln > lh * 0.9) return out('klo-knapp', 'warn', 'Klos werden knapp', 'Läuft noch rund, aber der nächste Automat bremst alle.', get('loo', 2) + ', dann erst ausbauen.'); }
   const th = thirstTip(s); if (th && th.made >= 0.5 && th.share < 0.5) return out('durst', 'warn', `Durst auf ${ITEMS[th.kind].name}`, `Nur ${Math.round(th.share * 100)} % eures Biers ist das, was gerade alle wollen.`, `Weiche umstellen: ${ITEMS[th.kind].name} auf die Trichter, der Rest in Kisten.`, PRODUCER[th.kind]?.find(have));
   // Rund heißt: nächste Sorte oder alles größer
   const step = DRINKS.filter((k) => !(PRODUCER[k] || []).some(have) && (PRODUCER[k] || []).some(reach))[0], sp = step && PRODUCER[step].find(reach);
-  return out('ok', 'ok', 'Läuft rund', 'Kein Engpass. Alle haben zu tun.', sp ? `Bessere Sorte anfangen: ${ITEMS[step].name}. ${get(sp)}.` : 'Jetzt die ganze Kette vergrößern: hinten anfangen, dann nach vorn.', sinks[0]);
+  return out('ok', 'ok', 'Läuft rund', 'Kein Engpass. Alle haben zu tun.', sp ? `Bessere Sorte anfangen: ${ITEMS[step].name}. ${get(sp)}.` : 'Jetzt die ganze Kette aufrüsten: hinten anfangen, dann nach vorn.' + room(), sinks[0]);
 }
 
 /** Auftrag o gegen den aktuellen Fluss: {state:'gut'|'knapp'|'nein'|'nix', secs} */

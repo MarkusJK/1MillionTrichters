@@ -13,7 +13,7 @@ export function createPlayer({ store, camera, dom, wave = () => WATER_Y, onSplas
     punch(v) { jolt = Math.min(5, jolt + v); },
     down: (...c) => c.some((k) => keys.has(k)),
     clear() { keys.clear(); mouse.l = mouse.r = mouse.m = false; },
-    rebuild() { world = buildWorld(growT > 0 ? physAct : (physAct = store.act), store.buildings); },
+    rebuild() { if (growT <= 0) { physAct = store.act; physPont = store.pontons; } world = buildWorld(physAct, store.buildings, physPont); },
     seat: null, climb(up) { p.stand(); climb(body, up); },
     sit(f) { p.seat = f; Object.assign(body, { x: f.x, y: f.y, z: f.z, vx: 0, vy: 0, vz: 0, mantle: null, mode: 'walk', ground: true, yaw: Math.PI + f.yaw, pitch: 0.05 }); },
     stand() { if (!p.seat) return; const f = p.seat; p.seat = null; Object.assign(body, { x: f.x, y: f.y, z: f.z + 0.95 }); if (body.z > -0.2) body.z = -0.2; onStand(); },
@@ -58,7 +58,7 @@ export function createPlayer({ store, camera, dom, wave = () => WATER_Y, onSplas
       placeCamera(dt, inp);
     },
   };
-  let world = buildWorld(1, []), physAct = 1, growT = 0, dip = 0, bob = 0, roll = 0, eyeY = EYE, snapCam = true, air = null, run = 0, jolt = 0;
+  let world = buildWorld(1, []), physAct = 1, physPont = [], growT = 0, dip = 0, bob = 0, roll = 0, eyeY = EYE, snapCam = true, air = null, run = 0, jolt = 0;
   function placeCamera(dt, inp) {
     const sp = Math.hypot(body.vx, body.vz), walk = body.ground && body.mode === 'walk', k = 1 - Math.exp(-dt * 10);
     bob += ((walk ? Math.min(1, sp / 6) : 0) - bob) * k; dip *= Math.exp(-dt * 9);

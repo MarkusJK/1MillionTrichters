@@ -5,7 +5,7 @@ import { createMusic } from './music.js';
 const VOICE = { // Tonlage je Person für die Sprachausgabe
   richard: [0.72, 1.05], erik: [1, 1.15], sebastian: [0.85, 1], max: [1.1, 1.2], markus: [0.9, 1.05], plinski: [1.2, 1], franz: [0.8, 0.9], paul: [1.15, 1.1],
 };
-const RATE = { thirst: 900, purchase: 120, kiosk: 400, gun: 40, splat: 40, net2: 120, tool: 40, orderDone: 900, orderFail: 900, upgrade: 120, net: 120, step: 90, hover: 40, pick: 35, coins: 60, coin: 60, done: 60, gulp: 50, build: 40, splash: 150, suck: 60 };
+const RATE = { basket: 120, tier: 90, ponton: 200, pop: 30, thirst: 900, purchase: 120, kiosk: 400, gun: 40, splat: 40, net2: 120, tool: 40, orderDone: 900, orderFail: 900, upgrade: 120, net: 120, step: 90, hover: 40, pick: 35, coins: 60, coin: 60, done: 60, gulp: 50, build: 40, splash: 150, suck: 60 };
 const MIX = { master: 1, sfx: 0.85, music: 0.34, ambience: 0.5, voice: 1 };
 
 export function createAudio(opts = {}) {

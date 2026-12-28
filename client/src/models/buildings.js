@@ -30,25 +30,29 @@ export function inletGeo() {
 }
 
 /* ---------- Bänder ---------- */
+let K = null; const PALS = [null, { rail: C.wood, leg: C.woodD, body: '#5a3a20', post: C.wood, alt: C.woodD, m: 'matte' }, { rail: C.amber, leg: C.dark, body: C.dark, post: C.see, alt: C.night, m: 'paint' }, { rail: '#eef4f7', leg: '#33407a', body: '#1a2140', post: '#33407a', alt: '#33407a', m: 'paint', glow: '#4fe0ff' }];
+/** Farben für alle Bandteile der Stufe t (1 Holz, 2 Gummi, 3 Express) */
+export const beltPal = (t) => { K = PALS[t] || PALS[2]; return K; }; beltPal(2);
 export function beltFrame() { const g = new Geo();
-  for (const x of [-1, 1]) { g.box(0.09, 0.17, 1.0, x * 0.445, 0.18, 0, C.amber, { b: 0.02 }); for (const z of [-0.3, 0.3]) g.box(0.07, 0.2, 0.09, x * 0.43, 0, z, C.dark, { b: 0.01, m: 'matte' }); }
-  g.box(0.8, 0.1, 0.98, 0, 0.17, 0, C.dark, { b: 0.01, m: 'matte' }); return g; }
+  for (const x of [-1, 1]) { g.box(0.09, 0.17, 1.0, x * 0.445, 0.18, 0, K.rail, { b: 0.02, m: K.m }); if (K.glow) g.box(0.02, 0.05, 1.0, x * 0.49, 0.24, 0, K.glow, { glow: 1, b: 0.004 }); for (const z of [-0.3, 0.3]) g.box(0.07, 0.2, 0.09, x * 0.43, 0, z, K.leg, { b: 0.01, m: 'matte' }); }
+  g.box(0.8, 0.1, 0.98, 0, 0.17, 0, K.body, { b: 0.01, m: 'matte' }); return g; }
 // Kurve: Drehpunkt (-.5,.5), Zufluss von -x, Abfluss nach +z. sg=-1 spiegelt.
 function arc(r0, r1, y, sg, vdir, N = 8) { const P = [], U = [], I = []; for (let i = 0; i <= N; i++) { const a = i / N * PI / 2; for (const r of [r0, r1]) { P.push(sg * (-0.5 + sin(a) * r), y, 0.5 - cos(a) * r); U.push((r - r0) / (r1 - r0), vdir * i / N); } } for (let i = 0; i < N; i++) { const a = i * 2; sg > 0 ? I.push(a, a + 2, a + 1, a + 1, a + 2, a + 3) : I.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } return [P, U, I]; }
 export function cornerFrame(sg) { const g = new Geo(), N = 8;
-  for (const [r, h] of [[0.055, 1], [0.945, 1]]) for (let i = 0; i < N; i++) { const a = (i + 0.5) / N * PI / 2, L = r * PI / 2 / N * 1.12 + 0.02; g.box(L, 0.17 * h, 0.09, sg * (-0.5 + sin(a) * r), 0.18, 0.5 - cos(a) * r, C.amber, { r: [0, sg * -a, 0], b: 0.015 }); }
-  for (const a of [0.35, 1.2]) g.box(0.08, 0.2, 0.08, sg * (-0.5 + sin(a) * 0.93), 0, 0.5 - cos(a) * 0.93, C.dark, { m: 'matte' });
-  g.box(0.5, 0.08, 0.5, sg * -0.12, 0.17, 0.12, C.dark, { m: 'matte' }); return g; }
+  for (const [r, h] of [[0.055, 1], [0.945, 1]]) for (let i = 0; i < N; i++) { const a = (i + 0.5) / N * PI / 2, L = r * PI / 2 / N * 1.12 + 0.02; g.box(L, 0.17 * h, 0.09, sg * (-0.5 + sin(a) * r), 0.18, 0.5 - cos(a) * r, K.rail, { m: K.m, r: [0, sg * -a, 0], b: 0.015 }); }
+  if (K.glow) { const p = []; for (let i = 0; i <= 8; i++) { const a = i / 8 * PI / 2; p.push([sg * (-0.5 + sin(a) * 0.995), 0.265, 0.5 - cos(a) * 0.995]); } g.tube(p, 0.022, K.glow, { glow: 1, n: 12, seg: 5 }); }
+  for (const a of [0.35, 1.2]) g.box(0.08, 0.2, 0.08, sg * (-0.5 + sin(a) * 0.93), 0, 0.5 - cos(a) * 0.93, K.leg, { m: 'matte' });
+  g.box(0.5, 0.08, 0.5, sg * -0.12, 0.17, 0.12, K.body, { m: 'matte' }); return g; }
 export function beltSurface(THREE, kind) { let P, U, I; if (!kind) { P = [-0.4, BELT_Y, -0.5, 0.4, BELT_Y, -0.5, -0.4, BELT_Y, 0.5, 0.4, BELT_Y, 0.5]; U = [0, 0, 1, 0, 0, 1, 1, 1]; I = [0, 2, 1, 1, 2, 3]; } else [P, U, I] = arc(0.1, 0.9, BELT_Y, kind, 1);
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); g.computeVertexNormals(); return g; }
 export function splitterParts() { const a = new Geo(), b = new Geo();
-  for (const x of [-1, 1]) for (const z of [-1, 1]) a.box(0.14, 0.68, 0.14, x * 0.42, 0, z * 0.42, C.see);
-  a.box(0.98, 0.16, 0.98, 0, 0.64, 0, C.see); a.box(0.9, 0.24, 0.9, 0, 0.03, 0, C.dark, { m: 'matte' }); a.cyl(0.4, 0.42, 0.04, 0, 0.8, 0, C.night);
+  for (const x of [-1, 1]) for (const z of [-1, 1]) a.box(0.14, 0.68, 0.14, x * 0.42, 0, z * 0.42, K.post, { m: K.m });
+  a.box(0.98, 0.16, 0.98, 0, 0.64, 0, K.post, { m: K.m }); if (K.glow) for (const z of [-1, 1]) { a.box(0.8, 0.04, 0.02, 0, 0.7, z * 0.495, K.glow, { glow: 1, b: 0.004 }); a.box(0.02, 0.04, 0.8, z * 0.495, 0.7, 0, K.glow, { glow: 1, b: 0.004 }); }; a.box(0.9, 0.24, 0.9, 0, 0.03, 0, K.body, { m: 'matte' }); a.cyl(0.4, 0.42, 0.04, 0, 0.8, 0, C.night);
   b.cyl(0.13, 0.15, 0.14, 0, 0, 0, C.red); for (let i = 0; i < 3; i++) { const q = (i - 1) * PI / 2; b.push(0, 0.05, 0, 0, q, 0); b.box(0.1, 0.05, 0.2, 0, 0, 0.2, C.amber, { glow: 0.3 }); b.cyl(0.0, 0.13, 0.12, 0, -0.035, 0.34, C.amber, { seg: 3, r: [PI / 2, 0, 0], s: [1, 1, 0.4], glow: 0.3 }); b.pop(); }
   return [a, b]; }
 export function tunnelGeo(exit) { const g = new Geo(), s = exit ? 1 : -1, N = 7; // Mündung bei z = s*.5
-  for (let i = 0; i < N; i++) { const a = (i + 0.5) / N * PI; g.box(0.23, 0.09, 0.62, cos(a) * 0.43, 0.32 + sin(a) * 0.4, s * 0.16, i % 2 ? C.amber : C.night, { r: [0, 0, a - PI / 2], b: 0.02 }); }
-  for (const x of [-1, 1]) g.box(0.09, 0.36, 0.62, x * 0.44, 0, s * 0.16, C.steelD);
+  for (let i = 0; i < N; i++) { const a = (i + 0.5) / N * PI; g.box(0.23, 0.09, 0.62, cos(a) * 0.43, 0.32 + sin(a) * 0.4, s * 0.16, i % 2 ? (K.glow || K.rail) : K.alt, { r: [0, 0, a - PI / 2], b: 0.02 }); }
+  for (const x of [-1, 1]) g.box(0.09, 0.36, 0.62, x * 0.44, 0, s * 0.16, K.leg);
   g.add(boxG(0.86, 0.06, 0.62), 0, 0.42, -s * 0.24, C.steelD, { r: [s * 0.95, 0, 0] });
   g.box(0.84, 0.72, 0.03, 0, 0.02, s * -0.02, '#07080a', { m: 'black' }); g.box(0.8, 0.05, 0.5, 0, 0.24, s * 0.25, C.rubber, { m: 'matte' });
   g.label('arrow', 0.34, 0.34, 0, 0.79, s * 0.17, { r: [-PI / 2, 0, 0], glow: 0.5 }); return g; }

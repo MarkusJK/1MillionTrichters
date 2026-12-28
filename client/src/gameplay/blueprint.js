@@ -1,6 +1,7 @@
 // Bauplan: Rechteck kopieren, drehen, prüfen, als Einzelaufträge einfügen. Rein und testbar.
-import { BUILDINGS, MK, canUpgrade } from '../../../shared/defs.js';
-import { occupancy, price, validate, wallet } from './placement.js';
+import { BUILDINGS, TIERS } from '../../../shared/defs.js';
+import { occupancy, price, validate } from './placement.js';
+import { openTier, swapPrice } from '../ui/tiers.js';
 export const BP_MAX = 400;       // Teile je Plan
 const size = (b) => BUILDINGS[b].size;
 export const lvOf = (o) => o.lv || 1;
@@ -28,50 +29,45 @@ export function planBlueprint(s, bp, x, z) {
   const occ = occupancy(s), n = {}, cost = { points: 0, pfand: 0 }, up = { points: 0, pfand: 0 }, rich = { ...s, points: Infinity, pfand: Infinity };
   const base = {}, unit = (b) => (base[b] ??= price(s, b));
   const p = (b, extra) => (BUILDINGS[b].growth === 1 ? unit(b) : price(s, b, extra));
-  const items = []; let reason = null, ups = 0;
+  const items = [], tier = (b) => (base['t' + b] ??= openTier(s, b)), upSum = (b, a, z) => { let u = 0; for (let l = a; l < z; l++) u += TIERS[b]?.[l]?.up || 0; return u; }; let reason = null, ups = 0, low = 0;
   for (const i of bp.items) {
     const o = { b: i.b, x: x + i.dx, z: z + i.dz, r: i.r, lv: 1, want: i.lv, k: i.k, ok: true, keep: false }, have = occ.get(o.x + ',' + o.z);
     items.push(o);
-    if (have && have.b === o.b && have.x === o.x && have.z === o.z && have.r === o.r) { o.keep = true; continue; }
+    if (have && have.b === o.b && have.x === o.x && have.z === o.z && have.r === o.r) {
+      const to = Math.min(i.lv, tier(o.b)), from = lvOf(have); if (to > from) { o.swap = true; o.base = from; o.lv = to; up.pfand += swapPrice(s, o.b, from, to); ups++; } else o.keep = true; continue;
+    }
     const v = validate(rich, o.b, o.x, o.z, occ); if (!v.ok) { o.ok = false; reason = reason || v.reason; continue; }
     const cur = BUILDINGS[o.b].currency; cost[cur] += p(o.b, n[o.b] || 0); n[o.b] = (n[o.b] || 0) + 1;
-    if (canUpgrade(o.b)) while (o.lv < Math.min(3, i.lv) && s.unlock.has(MK.unlock[o.lv])) { up[cur] += Math.ceil(p(o.b, n[o.b]) * MK.up[o.lv]); o.lv++; ups++; }
+    const to = Math.min(i.lv, tier(o.b)); if (to < i.lv) low++; if (to > 1) { up[cur] += p(o.b, n[o.b] - 1) * upSum(o.b, 1, to); o.lv = to; ups++; }
   }
   const lack = (c, u) => ({ points: Math.max(0, c.points + (u ? up.points : 0) - s.points), pfand: Math.max(0, c.pfand + (u ? up.pfand : 0) - s.pfand) });
   const full = lack(cost, true), bare = lack(cost, false), withUp = !full.points && !full.pfand;
-  if (!withUp) for (const o of items) if (!o.keep) o.lv = 1;
+  if (!withUp) for (const o of items) { if (o.swap) { o.swap = false; o.keep = true; } if (!o.keep) o.lv = 1; }
   if (withUp) { cost.points += up.points; cost.pfand += up.pfand; }
   const count = items.filter((o) => o.ok && !o.keep).length, poor = !!(bare.points || bare.pfand);
-  return { items, cost, count, ups: withUp ? ups : 0, noUps: !withUp && ups > 0, lack: bare, poor, ok: !reason && !poor && count > 0, reason: reason || (count ? null : 'Steht schon genau so da') };
+  return { items, cost, count, ups: withUp ? ups : 0, noUps: !withUp && ups > 0, low, lack: bare, poor, ok: !reason && !poor && count > 0, reason: reason || (count ? null : 'Steht schon genau so da') };
 }
 
 /** Warteschlange: verschickt Bauaufträge gedrosselt und merkt sich, was noch nicht bestätigt ist. */
 export function createOutbox(send, { perSec = 40, ttl = 1500 } = {}) {
-  let list = [], acc = 0;
+  let list = [], acc = 0; const done = (h, o) => h?.b === o.b && h.r === o.r && lvOf(h) >= (o.lv || 1);
   const O = {
     get size() { return list.length; }, get waiting() { return list.reduce((a, e) => a + !e.at, 0); },
-    add(o, cost = 0) {
-      list.push({ o, cost, msg: { t: 'build', b: o.b, x: o.x, z: o.z, r: o.r, ...(o.k ? { k: o.k } : {}) } });
-      for (let l = 1; l < (o.lv || 1); l++) list.push({ o: null, cost: 0, msg: { t: 'upgrade', x: o.x, z: o.z } });
-    },
+    /** o.swap: tauscht das gleiche Bauteil an derselben Stelle gegen Stufe o.lv */
+    add(o, cost = 0) { list.push({ o, cost, msg: { t: 'build', b: o.b, x: o.x, z: o.z, r: o.r, ...(o.lv > 1 ? { lv: o.lv } : {}), ...(o.k ? { k: o.k } : {}) } }); },
     clear() { const n = O.waiting; list = []; return n; },
     update(dt, s, now) {
       if (!list.length) { acc = 0; return; }
       acc = Math.min(acc + dt * perSec, 8);
       for (const e of list) { if (acc < 1) break; if (e.at) continue; if (!send(e.msg)) break; e.at = now; acc--; }
-      if (list.some((e) => e.at)) { const occ = occupancy(s); list = list.filter((e) => !e.at || (e.o && now - e.at < ttl && occ.get(e.o.x + ',' + e.o.z)?.b !== e.o.b)); }
+      if (list.some((e) => e.at)) { const occ = occupancy(s); list = list.filter((e) => !e.at || (now - e.at < ttl && !done(occ.get(e.o.x + ',' + e.o.z), e.o))); }
     },
     /** Zustand, als wäre alles Bestellte schon da. */
     view(s) {
-      if (!list.length) return s; const v = { ...s, buildings: s.buildings.concat(list.filter((e) => e.o).map((e) => e.o)) };
-      for (const e of list) if (e.o) v[BUILDINGS[e.o.b].currency] -= e.cost; return v;
+      if (!list.length) return s; const v = { ...s, buildings: null }, at = new Map(list.map((e) => [e.o.x + ',' + e.o.z, e.o]));
+      v.buildings = s.buildings.filter((b) => at.get(b.x + ',' + b.z)?.b !== b.b).concat([...at.values()]);
+      for (const e of list) v[BUILDINGS[e.o.b].currency] -= e.cost; return v;
     },
   };
   return O;
-}
-/** Ausbau: {next, cost, ok, reason} oder null, wenn nicht ausbaubar. */
-export function upgradeInfo(s, o) {
-  if (!o || !canUpgrade(o.b)) return null; const lv = lvOf(o); if (lv >= 3) return { next: 0, max: true };
-  const cost = Math.ceil(price(s, o.b) * MK.up[lv]), open = s.unlock.has(MK.unlock[lv]);
-  return { next: lv + 1, cost, open, ok: open && wallet(s, o.b) >= cost, speed: MK.speed[lv] / MK.speed[lv - 1] };
 }

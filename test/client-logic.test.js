@@ -46,7 +46,7 @@ test('Laufen: yaw 0 geht nach -z, Kajüte blockt', () => {
 });
 test('Ins Wasser fallen, treiben, an jeder Kante wieder hoch', () => {
   for (const act of [1, 3, 5]) for (const [dx, dz, yaw] of [[1, 0, -Math.PI / 2], [-1, 0, Math.PI / 2], [0, 1, Math.PI]]) for (const how of [{ f: 1 }, { jump: true }]) {
-    const w = buildWorld(act, []), e = env(w), D = w.deck, b = newBody(0, 0, D.z1 / 2);
+    const w = buildWorld(act, []), e = env(w), D = w.deck.rect, b = newBody(0, 0, D.z1 / 2);
     b.x = dx > 0 ? D.x1 - 1 : dx < 0 ? D.x0 + 1 : 0; if (dz) b.z = D.z1 - 1;
     b.yaw = yaw; run(b, { f: 1 }, 2, e); assert.equal(b.mode, 'swim', `${act} ${dx} ${dz}`);
     run(b, {}, 2, e); assert.ok(Math.abs(b.y - (WATER_Y - 1.3)) < 0.1);
@@ -56,7 +56,7 @@ test('Ins Wasser fallen, treiben, an jeder Kante wieder hoch', () => {
   }
 });
 test('Schwimmzone ist begrenzt', () => {
-  const w = buildWorld(1, []), b = newBody(4.9, 0, 4); b.yaw = -Math.PI / 2; run(b, { f: 1, sprint: true }, 40, env(w)); assert.ok(b.x <= w.deck.x1 + SWIM_RANGE + 1e-6 && b.x > 30);
+  const w = buildWorld(1, []), b = newBody(7.9, 0, 4); b.yaw = -Math.PI / 2; run(b, { f: 1, sprint: true }, 40, env(w)); assert.ok(b.x <= w.deck.rect.x1 + SWIM_RANGE + 1e-6 && b.x > 30);
 });
 test('Neues Gebäude schiebt den Spieler frei, auch eng verbaut', () => {
   for (let k = 0; k < 40; k++) {
@@ -99,7 +99,7 @@ test('Store: welcome, Perk, levels, ent, tick, event', () => {
   s.apply({ t: 'tick', pl: [[7, 0, 0, 0, 3.1, 0, 'walk']], np: [], it: [[1, 0, 0, 1, 1]], m: [[1, 0.5, 2, 3]] }, 1000);
   s.apply({ t: 'tick', pl: [[7, 1, 0, 0, -3.1, 0, 'walk']], np: [], it: [], m: [] }, 1100);
   assert.equal(s.players[0].x, 1); assert.equal(s.players[0].a, 'walk');
-  assert.deepEqual(s.machines[1], { progress: 0.5, state: 2, buf: 3, buf2: 0, boost: 0, boostEnds: 0 });
+  assert.deepEqual(s.machines[1], { progress: 0.5, state: 2, buf: 3, buf2: 0 });
   s.apply({ t: 'event', ev: { type: 'wapo', left: 5, data: {} } }, 1000); assert.equal(s.event.ends, 6000);
 });
 test('Store: kaputter Handler reißt nichts mit', () => { const s = mk(), e = console.error; console.error = () => {}; let ok = 0; s.on('eco', () => { throw new Error('x'); }); s.on('eco', () => ok++); s.apply({ t: 'eco', total: 9 }, 0); console.error = e; assert.equal(ok, 1); assert.equal(s.total, 9); });
@@ -113,8 +113,8 @@ test('Zielen', () => {
 });
 test('Bauen: Regeln, Bandweg, Budget', () => {
   const C = price(mk(), 'belt'), s = mk({ pfand: 40 * C, buildings: [{ id: 1, b: 'belt', x: 0, z: 3, r: 1 }] });
-  assert.deepEqual(available(s), ['belt', 'kettle']);
-  s.pfand = 1e4; assert.ok(validate(s, 'kettle', 2, 3).ok); assert.ok(!validate(s, 'kettle', 0, 3).ok); assert.ok(!validate(s, 'kettle', 9, 3).ok); assert.ok(!validate(s, 'belt', 0, 0).ok); assert.ok(!validate(s, 'cooler', 2, 3).ok);
+  assert.ok(['korb', 'belt', 'kettle'].every((b) => available(s).includes(b)) && !available(s).includes('pfand'));
+  s.pfand = 1e4; assert.ok(validate(s, 'kettle', 2, 3).ok); assert.ok(!validate(s, 'kettle', 0, 3).ok); assert.ok(!validate(s, 'kettle', 11, 3).ok); assert.ok(!validate(s, 'belt', 0, 0).ok); assert.ok(!validate(s, 'pfand', 2, 3).ok);
   assert.deepEqual(snap('kettle', 2.6, 3.4), [2, 2]); assert.equal(price(s, 'kettle'), price(mk(), 'kettle'));
   const p = beltPath(0, 3, 2, 5, true); assert.deepEqual(p.map((c) => [c.x, c.z, c.r]), [[0, 3, 1], [1, 3, 1], [2, 3, 0], [2, 4, 0], [2, 5, 0]]);
   assert.deepEqual(beltPath(1, 1, 1, 1, true, 3), [{ x: 1, z: 1, r: 3 }]);
@@ -127,9 +127,9 @@ test('Einstellungen robust, Backoff gedeckelt', () => {
 
 // ---------------------------------------------------------------- Nachtrag 2: Harpune, Bauplan, Ausbau
 import { harpAim } from '../client/src/gameplay/targeting.js';
-import { capture, turn, planBlueprint, createOutbox, upgradeInfo } from '../client/src/gameplay/blueprint.js';
+import { capture, turn, planBlueprint, createOutbox } from '../client/src/gameplay/blueprint.js';
 import { gulp } from '../client/src/gameplay/drink.js';
-import { outCell, MK, ROOF } from '../shared/defs.js';
+import { outCell, ROOF, HULL, tierName } from '../shared/defs.js';
 test('Harpune: Deck, Wasser, Dach, Reichweite', () => {
   let a = harpAim(3, [0, 1.62, 4], lookDir(Math.PI, -0.3), 20); assert.equal(a.y, 0); assert.ok(Math.abs(a.z - 4 - 1.62 / Math.tan(0.3)) < 0.02);
   a = harpAim(3, [0, 1.62, 4], lookDir(Math.PI, 0.4), 12); assert.ok(Math.abs(a.dist - 12) < 1e-9 && a.z === 16);
@@ -142,11 +142,12 @@ test('Bauplan: Kopie, Drehen erhält Verbindungen, alles oder nichts', () => {
   const bp = capture(line, 0, 4, 3, 4); assert.equal(bp.items.length, 3); assert.deepEqual([bp.w, bp.h], [5, 2]); assert.equal(capture(line, 8, 8, 9, 9), null);
   for (let k = 0, q = bp; k < 4; k++, q = turn(q)) { const m = q.items.find((i) => i.b === 'malt'), b = q.items.find((i) => i.b === 'belt'), t = q.items.find((i) => i.b === 'kettle'); assert.deepEqual(outCell('malt', m.dx, m.dz, m.r), [b.dx, b.dz]); const [x, z] = outCell('belt', b.dx, b.dz, b.r); assert.ok(x >= t.dx && x < t.dx + 2 && z >= t.dz && z < t.dz + 2); }
   let q = capture([{ b: 'belt', x: 0, z: 1, r: 0 }, { b: 'belt', x: 0, z: 2, r: 0 }], 0, 1, 0, 2); q = turn(q); assert.deepEqual(q.items.map((i) => i.r), [1, 1]); assert.equal(q.w, 2);
-  const T = [{ id: 'a', effects: ['belt', 'malt', 'kettle', 'filter', 'mk2'].map((unlock) => ({ unlock })) }], s = createStore(T); s.apply(full({ pfand: 1e6, buildings: line.map((o) => ({ ...o })) }), 0);
+  const T = [{ id: 'a', effects: ['belt', 'malt', 'kettle', 'filter'].map((unlock) => ({ unlock })) }], s = createStore(T); s.apply(full({ pfand: 1e6, buildings: line.map((o) => ({ ...o })) }), 0);
   const p = planBlueprint(s, bp, 0, 8), want = price(s, 'belt') + price(s, 'malt') + price(s, 'kettle'); assert.ok(p.ok); assert.equal(p.cost.pfand, want); assert.equal(p.count, 3);
-  assert.ok(!planBlueprint(s, bp, 1, 4).ok); assert.equal(planBlueprint(s, bp, 0, 4).count, 0); s.pfand = want - 1; assert.ok(planBlueprint(s, bp, 0, 8).poor); s.pfand = 1e6;
-  bp.items.find((i) => i.b === 'kettle').lv = 3; const u = planBlueprint(s, bp, 0, 8); assert.equal(u.ups, 1); assert.equal(u.cost.pfand, want + Math.ceil(price(s, 'kettle', 1) * MK.up[1]));
-  assert.deepEqual(upgradeInfo(s, line[2]), { next: 2, cost: Math.ceil(price(s, 'kettle') * MK.up[1]), open: true, ok: true, speed: MK.speed[1] }); assert.equal(upgradeInfo(s, line[1]), null);
+  s.pfand = 1e6; assert.ok(!planBlueprint(s, bp, 1, 4).ok); assert.equal(planBlueprint(s, bp, 0, 4).count, 0); s.pfand = want - 1; assert.ok(planBlueprint(s, bp, 0, 8).poor); s.pfand = 1e6;
+  s.apply({ t: 'levels', levels: { a: 1 }, shop: { u_kettle: 1 } }, 0); bp.items.find((i) => i.b === 'kettle').lv = 3; const u = planBlueprint(s, bp, 0, 8); assert.equal(u.ups, 1); assert.equal(u.low, 1); assert.equal(u.items.find((i) => i.b === 'kettle').lv, 2); assert.equal(u.cost.pfand, want + swapPrice(s, 'kettle', 1, 2));
+  s.pfand = want; const v = planBlueprint(s, bp, 0, 8); assert.ok(v.ok && v.noUps); assert.ok(v.items.every((i) => i.lv === 1)); s.pfand = 1e6;
+  const w = planBlueprint(s, bp, 0, 4); assert.equal(w.items.filter((i) => i.swap).length, 1); assert.equal(w.cost.pfand, swapPrice(s, 'kettle', 1, 2));
 });
 test('Bauauftragsschlange: gedrosselt, zählt voraus, lässt sich leeren', () => {
   const s = mk({ pfand: 1000 }), sent = [], o = createOutbox((m) => sent.push(m), { perSec: 40 });
@@ -194,3 +195,35 @@ test('Harpune, Boje, Drohne: werfen beim Loslassen, Abklingzeit, Rückruf', () =
   assert.deepEqual(TOOL.drohne().step(0.016, ctx({ r: true, rDown: true }))[0].send, { t: 'drone', back: true });
 });
 test('Annahmeregeln: Kiste sortenrein, Steg nach Auftrag', () => { assert.ok(accepts('storage', 'treber')); assert.ok(!accepts('storage', 'treber', null, 'malt')); assert.ok(accepts('versand', 'bock', { kind: 'bock', n: 5, done: 1 })); assert.ok(!accepts('versand', 'bock')); assert.ok(accepts('filler', 'dose') && !accepts('filler', 'warm')); });
+
+// ---------------------------------------------------------------- Nachtrag 4: Pontons, Stufen, Korb
+import { swapPrice, pontonPrice } from '../client/src/ui/tiers.js';
+import { swapAt, pontonAt } from '../client/src/gameplay/placement.js';
+import { findFree } from '../client/src/gameplay/physics.js';
+import { makeDeck, pontonError } from '../shared/defs.js';
+const SIDE = [[12, 0], [12, -8], [8, -16], [0, -20], [-8, -20]];
+test('Fläche: Pontons begehbar, Lücken sind Wasser, überall wieder hoch', () => {
+  const w = buildWorld(2, [], SIDE), e = env(w); assert.ok(w.deck.has(15, -5) && w.deck.has(-5, -15) && !w.deck.has(-15, -5));
+  const b = newBody(15, 0, 2); b.yaw = 0; run(b, { f: 1 }, 2.5, e); assert.equal(b.mode, 'walk'); assert.ok(b.z < -6);
+  const cells = []; for (let x = w.deck.bounds.x0; x < w.deck.bounds.x1; x++) for (let z = w.deck.bounds.z0; z < w.deck.bounds.z1; z++) if (w.deck.has(x, z)) cells.push([x, z]);
+  let n = 0; for (const [x, z] of cells) for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    if (w.deck.has(x + i + 0.5, z + j + 0.5)) continue; const px = x + 0.5 + i * 1.3, pz = z + 0.5 + j * 1.3; if (w.deck.has(px, pz) || blocked(w, px, pz)) continue;
+    const q = newBody(px, WATER_Y - 1.3, pz); q.mode = 'swim'; q.ground = false; q.yaw = Math.atan2(i, j); for (let k = 0; k < 240 && q.mode !== 'walk'; k++) stepBody(q, { f: 1, s: 0 }, 1 / 60, e);
+    assert.equal(q.mode, 'walk', `Kante ${x},${z} → ${i},${j}: ${q.x} ${q.z}`); assert.ok(onDeck(w, q.x, q.z)); assert.ok(Math.hypot(q.x - px, q.z - pz) < 3); n++;
+  }
+  assert.ok(n > 60);
+});
+test('Zufallslauf auf zerklüfteter Fläche: nie im Rumpf, nie in der Kajüte', () => {
+  const rnd = seeded(7), w = buildWorld(2, [], SIDE), e = env(w), b = newBody(15, 0, 2);
+  for (let i = 0; i < 500; i++) { b.yaw = rnd() * 6.28; run(b, { f: 1, jump: rnd() > 0.6, sprint: rnd() > 0.5 }, 0.5, e, (q) => { if (q.mantle) return; assert.ok(!blocked(w, q.x, q.z, 0.2, q.y)); if (q.y < -0.3) assert.ok(!(w.deck.has(q.x, q.z)), `${q.x} ${q.y} ${q.z}`); }); }
+});
+test('Neuer Ponton über dem Schwimmer schiebt ihn an den Rand', () => { const b = newBody(15, WATER_Y - 1.3, 4); b.mode = 'swim'; b.ground = false; const e = env(buildWorld(2, [])); run(b, {}, 0.5, e); e.world = buildWorld(2, [], [[12, 0]]); run(b, {}, 0.3, e); assert.ok(!e.world.deck.has(b.x, b.z)); assert.ok(findFree(e.world, 15, 4)); });
+test('Stufen: Tausch, Bänder aufrüsten, Pontonpreis und Einrasten', () => {
+  const s = mk({ pfand: 1e5, buildings: [{ id: 1, b: 'belt', x: 0, z: 3, r: 1, lv: 1 }, { id: 2, b: 'kettle', x: 4, z: 6, r: 0, lv: 1 }], shop: { u_belt: 1, u_kettle: 1 } });
+  assert.equal(swapAt(s, 'kettle', 4, 6, 2).cost, swapPrice(s, 'kettle', 1, 2)); assert.equal(swapAt(s, 'kettle', 4, 6, 3), null); assert.equal(tierName('kettle', 2), 'Braukessel');
+  const p = planPath(s, beltPath(0, 3, 2, 3, true), 'belt', 2); assert.equal(p.ups, 1); assert.equal(p.count, 2); assert.ok(p.cells[0].up && p.cells[0].lv === 2); assert.ok(p.cost > 3 * swapPrice(s, 'belt', 1, 2) - 1e-9);
+  assert.ok(!validate(s, 'belt', HULL.x0, 0).ok); assert.ok(validate(s, 'belt', -8, 0).ok);
+  const t = pontonAt(s, 16, 4); assert.equal(t.reason, null); assert.equal(pontonError(2, [], t.x, t.z), null); s.pontonFree = 1; assert.equal(pontonPrice(s), 0);
+  s.apply({ t: 'deck', pontons: [[12, 0]], free: 0 }, 0); assert.ok(s.deck.has(15, 3)); assert.ok(validate(s, 'kettle', 14, 3).ok); s.apply({ t: 'act', act: 3 }, 0); assert.equal(s.deck.rect.x1, makeDeck(3).rect.x1);
+});
+test('Korb nimmt jedes Bier, sonst nichts', () => { assert.ok(accepts('korb', 'cold') && accepts('korb', 'bock')); assert.ok(!accepts('korb', 'malt') && !accepts('korb', 'empty')); });

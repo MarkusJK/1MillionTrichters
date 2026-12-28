@@ -70,7 +70,6 @@ export const SFX = {
   orderFail: (k, t, o) => { horn(k, t, o, 165, 0.32, 0.14); horn(k, t + 0.36, o, 123, 0.75, 0.15); return 1.15; },
   gulp2: (k, t, o) => { glug(k, t, o, 0.3, 0.82); glug(k, t + 0.045, o, 0.26, 1.24); return 0.17; },
   net2: (k, t, o) => { k.noise(t, o, { f: 480, f2: 1900, q: 1.1, v: 0.3, a: 0.05, d: 0.2 }); k.noise(t + 0.13, o, { f: 2600, q: 5, v: 0.13, d: 0.05 }); return 0.3; },
-  wrench: (k, t, o) => { for (const [f, v] of [[830, 0.2], [1370, 0.13], [2210, 0.09], [3170, 0.05]]) k.tone(t, o, { f: f * (0.98 + R() * 0.04), v, d: 0.42 }); k.noise(t, o, { f: 2600, q: 1.5, v: 0.4, d: 0.03 }); k.tone(t + 0.12, o, { f: 90, f2: 180, type: 'sawtooth', lp: 500, v: 0.12, a: 0.05, d: 0.35 }); return 0.6; },
   mega: (k, t, o) => { k.noise(t, o, { f: 1500, q: 2, v: 0.15, d: 0.07 }); k.tone(t + 0.05, o, { f: 1900, f2: 2500, v: 0.05, a: 0.05, d: 0.22 }); return 0.3; },
   gun: (k, t, o) => { k.noise(t, o, { type: 'highpass', f: 3800, f2: 1300, v: 0.24, d: 0.1 }); k.tone(t, o, { f: 640 + R() * 80, f2: 190, v: 0.26, d: 0.09 }); return 0.13; },
   splat: (k, t, o) => { k.noise(t, o, { type: 'lowpass', f: 1900, f2: 420, v: 0.32, d: 0.11 }); glug(k, t + 0.05, o, 0.2, 1.3); return 0.2; },
@@ -81,10 +80,14 @@ export const SFX = {
   kiosk: (k, t, o) => { for (const at of [0, 0.16]) { k.tone(t + at, o, { f: 2093, v: 0.15, d: 0.7 }); k.tone(t + at, o, { f: 5620, v: 0.05, d: 0.35 }); } k.noise(t + 0.02, o, { f: 380, q: 1, v: 0.12, d: 0.16 }); return 0.95; },
   purchase: (k, t, o) => { k.noise(t, o, { f: 1500, q: 1.5, v: 0.3, d: 0.035 }); k.tone(t + 0.05, o, { f: 2637, v: 0.17, d: 0.55 }); k.tone(t + 0.05, o, { f: 3951, v: 0.08, d: 0.4 }); k.noise(t + 0.12, o, { type: 'lowpass', f: 520, v: 0.32, a: 0.02, d: 0.13 }); for (let i = 0; i < 4; i++) k.tone(t + 0.22 + i * 0.045, o, { f: 2100 + R() * 1400, v: 0.06, d: 0.11 }); return 0.75; },
   thirst: (k, t, o) => { jingle(k, t, o, [[587, 0, 0.16], [784, 0.13, 0.16], [698, 0.26, 0.4]], { v: 0.17 }); glug(k, t + 0.5, o, 0.24, 0.9); glug(k, t + 0.63, o, 0.24, 1.05); glug(k, t + 0.76, o, 0.24, 1.2); return 1; },
+  ponton: (k, t, o) => { k.tone(t, o, { f: 95, f2: 42, v: 0.5, d: 0.28 }); k.noise(t + 0.02, o, { type: 'lowpass', f: 3000, f2: 260, v: 0.55, a: 0.02, d: 0.95 }); k.noise(t + 0.2, o, { f: 3800, f2: 1300, q: 0.6, v: 0.18, a: 0.08, d: 0.7 }); for (const at of [0.55, 0.72]) { k.tone(t + at, o, { f: 165, f2: 80, v: 0.26, d: 0.1 }); k.noise(t + at, o, { f: 1100, q: 2, v: 0.16, d: 0.05 }); } for (let i = 0; i < 5; i++) k.tone(t + 0.4 + R() * 0.8, o, { f: 350 + R() * 400, f2: 1000, v: 0.05, d: 0.05 }); return 1.4; },
+  basket: (k, t, o) => { for (let i = 0; i < 6; i++) { const at = i * 0.05 + R() * 0.02, f = 900 + R() * 900; k.tone(t + at, o, { f, f2: f * 0.8, type: 'triangle', v: 0.14, d: 0.07 }); k.tone(t + at, o, { f: f * 2.76, v: 0.05, d: 0.05 }); k.noise(t + at, o, { f: 2800, q: 4, v: 0.13, d: 0.03 }); } k.tone(t + 0.3, o, { f: 190, f2: 110, v: 0.2, d: 0.09 }); return 0.5; },
+  tier: (k, t, o) => { k.noise(t, o, { f: 1700, f2: 500, q: 1.3, v: 0.26, d: 0.14 }); for (let i = 0; i < 3; i++) k.noise(t + 0.16 + i * 0.07, o, { f: 2600 + i * 350, q: 5, v: 0.26, d: 0.03 }); k.tone(t + 0.4, o, { f: 115, f2: 52, v: 0.48, d: 0.2 }); jingle(k, t + 0.42, o, [[523, 0, 0.12], [784, 0.08, 0.12], [1047, 0.16, 0.5]]); k.noise(t + 0.55, o, { type: 'highpass', f: 5600, f2: 2400, v: 0.13, a: 0.03, d: 0.4 }); return 1.1; },
+  pop: (k, t, o) => { const f = 320 + R() * 160; k.tone(t, o, { f, f2: f * 2.6, v: 0.26, d: 0.06 }); return 0.08; },
   win: (k, t, o) => { jingle(k, t, o, [[523, 0, 0.2], [523, 0.18, 0.2], [523, 0.36, 0.2], [698, 0.54, 0.5], [659, 1.0, 0.2], [698, 1.18, 0.2], [784, 1.36, 0.9], [1047, 1.36, 1.4]], { v: 0.18 }); horn(k, t + 1.36, o, 131, 1.8, 0.12); return 3.3; },
 };
 // Gängige Zweitnamen, damit Aufrufer nicht raten müssen.
-export const ALIAS = { kescher: 'net2', swish: 'net2', zange: 'wrench', megafon: 'mega', megaphone: 'mega', pistole: 'gun', shoot: 'gun', boje: 'buoy', drohne: 'drone', shop: 'kiosk', shopBuy: 'purchase', ablegen: 'drop', select: 'tool', haul: 'net', harpune: 'harpoon', mk: 'upgrade', order: 'orderDone', orderOk: 'orderDone', doubleGulp: 'gulp2', can: 'open', zisch: 'open', openCan: 'open', coin: 'coins', deposit: 'coins', pfand: 'coins', foamfail: 'foam', funnel: 'done', funnelDone: 'done', finish: 'done', place: 'build', destroy: 'remove', act: 'horn', police: 'siren', wapo: 'siren', footstep: 'step', land: 'step', vacuum: 'suck', sync: 'event', bell: 'event', put: 'build', take: 'pick', ui: 'click', gluck: 'gulp' };
+export const ALIAS = { kescher: 'net2', swish: 'net2', korb: 'basket', put: 'basket', tierUp: 'tier', deck: 'ponton', plop: 'pop', megafon: 'mega', megaphone: 'mega', pistole: 'gun', shoot: 'gun', boje: 'buoy', drohne: 'drone', shop: 'kiosk', shopBuy: 'purchase', ablegen: 'drop', select: 'tool', haul: 'net', harpune: 'harpoon', mk: 'upgrade', order: 'orderDone', orderOk: 'orderDone', doubleGulp: 'gulp2', can: 'open', zisch: 'open', openCan: 'open', coin: 'coins', deposit: 'coins', pfand: 'coins', foamfail: 'foam', funnel: 'done', funnelDone: 'done', finish: 'done', place: 'build', destroy: 'remove', act: 'horn', police: 'siren', wapo: 'siren', footstep: 'step', land: 'step', vacuum: 'suck', sync: 'event', bell: 'event', take: 'pick', ui: 'click', gluck: 'gulp' };
 
 // Dauerklänge: liefern {gain, stop()}, Lautstärke regelt der Aufrufer.
 export const LOOPS = {
@@ -103,7 +106,11 @@ export const LOOPS = {
   belt: (k, out) => bed(k, out, [['bandpass', 240, 2, 0.5]], [[55, 'sawtooth', 0.12, 220]], 7),
   machine: (k, out) => bed(k, out, [['bandpass', 420, 1.2, 0.35]], [[73, 'square', 0.07, 260], [110, 'triangle', 0.13, 500]], 3.2),
   wasps: (k, out) => bed(k, out, [], [[223, 'sawtooth', 0.09, 1500], [251, 'sawtooth', 0.08, 1700], [198, 'sawtooth', 0.06, 1300]], 9, 26),
-  suck: (k, out) => bed(k, out, [['bandpass', 1300, 1, 0.45]], [[150, 'sawtooth', 0.08, 600]], 11),
+  suck(k, out) { // Motor, Luftzug und Dosen, die durch den Schlauch ploppen
+    const air = bed(k, out, [['bandpass', 1250, 0.8, 0.4], ['highpass', 4200, 0.5, 0.07]], [[118, 'sawtooth', 0.09, 520], [236.500, 'square', 0.03, 900]], 12, 14), g = k.ctx.createGain(); g.gain.value = 0; g.connect(out); let next = k.ctx.currentTime + 0.15, p = 1;
+    const run = () => { const t = Math.max(next, k.ctx.currentTime); if (t > k.ctx.currentTime + 0.15) return; const f = (330 + R() * 160) * p; k.tone(t, g, { f, f2: f * 2.7, v: 0.3, d: 0.06, a: 0.006 }); k.noise(t + 0.045, g, { f: 2300 + R() * 900, q: 7, v: 0.2, d: 0.04 }); next = t + (0.13 + R() * 0.12) / p; }; const id = setInterval(run, 50);
+    return { gain: { setTargetAtTime: (v, ...x) => { air.gain.setTargetAtTime(v, ...x); g.gain.setTargetAtTime(v * 0.8, ...x); } }, pitch: (v) => { p = v; }, stop: () => { clearInterval(id); air.stop(); k.tone(k.ctx.currentTime, g, { f: 420, f2: 90, type: 'sawtooth', lp: 700, v: 0.1, d: 0.25 }); setTimeout(() => g.disconnect(), 600); } };
+  },
   lake: (k, out) => bed(k, out, [['lowpass', 420, 0.4, 0.5], ['bandpass', 900, 0.7, 0.1]], [], 0.21),
 };
 function bed(k, out, noises, tones, rate, wobble = 3) {

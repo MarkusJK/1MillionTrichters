@@ -2,30 +2,32 @@
 //   node tools/bot.js [--seeds 1,2,3] [--players 4] [--builders 2] [--place 1.5] [--skill 0.75] [--hours 9] [--base] [--skip D,E] [--log] [--json]
 // place = Sekunden je Bauteil, skill = Anteil sauberer Trichter, --base = Vergleich: baut nur die Grundkette (Malz bis Pfand), davon beliebig viele. --skip = einzelne Projekte weglassen.
 import { createGame } from '../server/engine/game.js';
-import { ACTS, BUILDINGS, FIXTURES, MK, canUpgrade, fmt } from '../shared/defs.js';
+import { ACTS, BUILDINGS, FIXTURES, PONTON, TIERS, canUpgrade, fmt, maxTier, pontonError, tierName, tierOpen } from '../shared/defs.js';
 import { nodeCost } from '../shared/stats.js';
 import { TREE } from '../shared/tree.js';
-import { SHOP, shopById } from '../shared/shop.js';
-import { PROJECTS, BASE_ONLY, SUPPORT, SWITCHES, GATES } from './blueprints.js';
+import { SHOP, shopAct, shopById, shopCost } from '../shared/shop.js';
+import { PROJECTS, BASE_ONLY, RING, SUPPORT, SWITCHES, GATES } from './blueprints.js';
 
 const CREWS = ['markus', 'richard', 'max', 'franz', 'erik', 'sebastian', 'plinski', 'paul'];
 // Was ein Team ungefähr für wichtig hält. Fabrikmenge vor Punkten vor Bequemlichkeit.
 const WEIGHT = { npcCount: 4, handSize: 5, gulpCans: 4, maltBatch: 8, brewBatch: 8, funnelMult: 7, funnelSpeed: 3, machineSpeed: 5, pointMult: 4, coldQ: 2, exportQ: 2, premiumQ: 4, radlerQ: 2, bockQ: 4, kosmosQ: 6, wurstMax: 4, thirstMult: 2,
-  handPoints: 2, carryCap: 1.6, handTime: 2, spawnRate: 2, canSize: 3, npcSize: 2, brewSpeed: 3, coolSpeed: 2, refineSpeed: 2, hopsSpeed: 2, mixSpeed: 2, bockSpeed: 3, domSpeed: 4, looCap: 2, powerCap: 2, buildCost: 3, pfandMult: 4, wrenchBoost: 1.5 };
-const weight = (n) => Math.max(...n.effects.map((e) => (e.unlock ? 9 : WEIGHT[e.stat] || 1)));
+  handPoints: 2, carryCap: 1.6, handTime: 2, spawnRate: 2, canSize: 3, npcSize: 2, brewSpeed: 3, coolSpeed: 2, refineSpeed: 2, hopsSpeed: 2, mixSpeed: 2, bockSpeed: 3, domSpeed: 4, looCap: 2, powerCap: 2, buildCost: 3, pfandMult: 4, korbCap: 1.5 };
+const weight = (n) => Math.max(...n.effects.map((e) => WEIGHT[e.stat] || 1));
 
 export function simulate({ seed = 1, players = 4, builders = 2, place = 1.5, skill = 0.75, hours = 9, log = false, base = false, skip = [] } = {}) {
   const g = createGame({ seed }), S = g.state, dt = 0.1, PLAN = (base ? BASE_ONLY : PROJECTS).filter((P) => !skip.some((s) => P.id === s || P.id.replace(/-?\d+$/, '') === s));
   let r = seed * 7919 + 13; const rnd = () => { r = (r * 48271) % 2147483647; return r / 2147483647; };
   const vary = (v, s = 0.25) => v * (1 + (rnd() * 2 - 1) * s);
   const T = () => S.rt, zero = () => [0, 0, 0, 0, 0];
-  const R = { seed, acts: [], rates: [], buys: [], gaps: [], hand: zero(), gun: zero(), auto: zero(), sync: zero(), mach: zero(), loo: [], pow: [], kiosk: [], purse: [], errors: {}, events: {}, placed: 0, firstBuy: 0, mk: 0, orders: [0, 0, 0], limit: {}, busy: { hand: zero(), all: zero() }, snap: {}, made: {}, marks: [] };
+  const R = { seed, acts: [], rates: [], buys: [], gaps: [], hand: zero(), gun: zero(), auto: zero(), sync: zero(), mach: zero(), loo: [], pow: [], kiosk: [], purse: [], errors: {}, events: {}, placed: 0, firstBuy: 0, mk: 0, pontons: [], orders: [0, 0, 0], limit: {}, busy: { hand: zero(), all: zero() }, snap: {}, made: {}, marks: [] };
   const queue = [], most = {}, done = new Set(), util = new Map();
-  let pending = 0, wish = null, advancer = null, turned = [], closed = new Set(), earn = 0, lastPf = 0, spentPf = 0, thirstT = 0;
+  let pending = 0, wish = null, advancer = null, turned = [], closed = new Set(), earn = 0, lastPf = 0, spentPf = 0, tight = null;
 
   const say = (s) => log && console.log(`${clock(T())}  ${s}`);
   const bought = (what) => { R.buys.push(T()); if (!R.firstBuy) R.firstBuy = T(); say(what); };
   const has = (t) => g.unlock.has('tool:' + t);
+  const kiosk = (s) => shopCost(s, S.shop[s.id] || 0);
+  const openShop = () => SHOP.filter((s) => (S.shop[s.id] || 0) < s.max && shopAct(s, S.shop[s.id] || 0) <= S.act && s.req.every((q) => S.shop[q]));
   const bots = CREWS.slice(0, players).map((crew, i) => {
     const pid = g.join(crew, 't' + i);
     return { pid, p: S.players.get(pid), i, builder: i < builders, wake: vary(2), look: vary(60), rest: vary(900), pizza: vary(4200), it: null, cd: {} };
@@ -105,6 +107,12 @@ export function simulate({ seed = 1, players = 4, builders = 2, place = 1.5, ski
     }
     const d = ACTS[S.act - 1].deck; if (b.p.y < 0) yield* walk(b, Math.max(d.x0 + 1, Math.min(d.x1 - 1, b.p.x)), Math.min(d.z1 - 1, b.p.z), 1);
   }
+  /** Volle Dosen in den nächsten Korb, solange der nicht überquillt */
+  function* fillKorb(b) {
+    if (S.event?.type === 'sync' || !beers(b)) return;
+    const l = S.buildings.filter((m) => m.b === 'korb' && m.nx && m.out.length < Math.min(m.cap * 0.6, 30)).map((m) => ({ m, d: Math.hypot(m.x + 1 - b.p.x, m.z + 1 - b.p.z) })).filter((e) => e.d < 25).sort((p, q) => p.d - q.d)[0];
+    if (!l) return; yield* near(b, l.m.x + 1, l.m.z + 1, b.p.stats.reach); yield vary(0.6); act(b, { t: 'put', id: l.m.id }); if (b.p.tank.length) for (let i = 0; i < 6 && b.p.tank.length && l.m.out.length < l.m.cap; i++) { yield 0.5; act(b, { t: 'blow', id: l.m.id }); }
+  }
   function* deposit(b) {
     const e = b.p.carry.find((c) => c.k === 'empty'); if (!e) return;
     if (e.n * 0.25 * g.stats.pfandMult < Math.max(1.5, earn * 12)) return; // lohnt den Weg nicht
@@ -125,63 +133,81 @@ export function simulate({ seed = 1, players = 4, builders = 2, place = 1.5, ski
       }
       if (!ok) break;
     }
-    const gear = open(SHOP, S.shop).filter((s) => s.cat !== 'machine').map((s) => ({ s, c: nodeCost(s, S.shop[s.id] || 0) })).sort((a, c) => a.c - c.c);
-    for (const { s, c } of gear) if (c <= S.pfand * (S.act === 1 ? 1 : S.shop[s.id] ? 0.2 : 0.6)) { yield* buyShop(b, s.id); break; }
+    if (S.act === 1 && !done.has('A1') && S.shop.w_kescher) return; // erst die Minifabrik
+    const gear = openShop().filter((s) => s.cat === 'tool' || s.cat === 'gear').map((s) => ({ s, c: kiosk(s) })).sort((a, c) => a.c - c.c);
+    for (const { s, c } of gear) if (c <= S.pfand * (S.act === 1 ? (queue.length ? 0 : 1) : S.shop[s.id] ? 0.2 : 0.6)) { yield* buyShop(b, s.id); break; }
   }
   function* buyShop(b, id) {
     const s = shopById[id]; yield vary(1.5);
-    const l = S.shop[id] || 0, c = nodeCost(s, l); if (l >= s.max || S.pfand < c) return false;
+    const l = S.shop[id] || 0, c = kiosk(s); if (l >= s.max || S.pfand < c) return false;
     pay(b, { t: 'shop', id }); if ((S.shop[id] || 0) === l) return false;
-    if (!l) R.kiosk.push([T(), s.name]); bought(`Kiosk: ${s.name}${s.max > 1 ? ` ${l + 1}/${s.max}` : ''} (${fmt(c)} €)`); return true;
+    if (!l || s.cat === 'tier') R.kiosk.push([T(), s.cat === 'tier' ? tierName(s.b, l + 2) : s.name]); bought(`Kiosk: ${s.name}${s.max > 1 ? ` ${l + 1}/${s.max}` : ''} (${fmt(c)} €)`); return true;
   }
   /** Fehlende Baupläne samt Vorstufen */
-  const plansFor = (parts) => { const out = []; const add = (id) => { if (S.shop[id] || out.includes(id)) return; shopById[id].req.forEach(add); out.push(id); }; for (const [b] of parts) add('b_' + b); return out; };
+  const plansFor = (parts) => { const out = []; const add = (id) => { if (!shopById[id] || S.shop[id] || out.includes(id)) return; shopById[id].req.forEach(add); out.push(id); }; for (const [b] of parts) add('b_' + b); return out; };
   /** Was fehlt gerade am meisten: Versorgung, nächstes Projekt oder Ausbau der Engpassmaschine? */
-  const hub = (m) => (['megafunnel', 'moonfunnel', 'dom', 'sudhaus', 'packer', 'refiner'].includes(m.b) || (m.b === 'pfand' && m.z > 30) ? 0 : 1); // durch die muss alles durch
+  const hub = (m) => (['megafunnel', 'moonfunnel', 'dom', 'sudhaus', 'packer', 'refiner', 'hops', 'bocktank'].includes(m.b) || (m.b === 'pfand' && m.z > 30) ? 0 : 1); // durch die muss alles durch
+  const needPontons = (parts) => { const out = []; for (const [b, x, z] of parts) { const want = RING.find(([a, c]) => x >= a && x < a + 8 && z >= c && z < c + 8); if (want && !g.deck.has(x, z)) { const i = RING.indexOf(want); for (const j of [i % 2 && i !== 5 ? i - 2 : i === 5 ? 3 : i - 2, i]) if (j >= 0 && !g.deck.has(...RING[j]) && !out.includes(RING[j])) out.push(RING[j]); } } return out; };
+  /** Nächster Ausbau eines Bauteils: Kioskstufe, falls noch zu, und die ausgelasteten Exemplare der niedrigsten Stufe */
+  function upgradesOf(b) {
+    const own = S.buildings.filter((m) => m.b === b); if (!own.length) return null;
+    const passive = b === 'korb' || b === 'belt' || b === 'solar' || b === 'loo', hot = own.filter((m) => m.lv < maxTier(b) && (passive || (util.get(m.id) || 0) > 0.8)).sort((p, q) => p.lv - q.lv); if (!hot.length) return null;
+    const lv = hot[0].lv, list = hot.filter((m) => m.lv === lv), s = shopById['u_' + b], closed = !tierOpen(S.shop, b, lv + 1); if (closed && shopAct(s, lv - 1) > S.act) return null;
+    const t0 = TIERS[b][lv - 1], t1 = TIERS[b][lv], unit = g.tierPrice(b, lv, lv + 1), n = b === 'belt' ? list.length : Math.max(1, Math.min(list.length, closed ? 4 : 1)), c = (closed ? kiosk(s) : 0) + unit * n;
+    const v = b === 'korb' ? [2, 6][lv - 1] * n : b === 'belt' ? (S.act >= 4 ? 12 : 2) * lv : (t1.speed - t0.speed) * (hub({ b, z: 99 }) ? 0.4 : 1) * (b === 'grill' ? 1.2 : 1) * n * t0.speed ** 0.3 * (b === tight ? 5 : 1); // Leitstand sagt: hier klemmt es
+    return { b, lv, list: list.slice(0, n), closed, c, unit, v };
+  }
   function plan() {
     wish = null;
-    if (queue.length || pending || S.act < 2) return;
-    const i = g.info, spot = (k) => { for (let a = 3; a <= S.act; a++) for (const [x, z] of SUPPORT[k][a] || []) if (g.unlock.has(k) && !g.canPlace(k, x, z)) return [x, z]; return null; };
+    if (queue.length || pending) return;
+    const i = g.info, spot = (k) => { for (let a = 3; a <= S.act; a++) for (const [x, z] of SUPPORT[k][a] || []) if (g.unlock.has(k) && (!g.canPlace(k, x, z) || (needPontons([[k, x, z]]).length && !g.at(x, z)))) return [x, z]; return null; };
     if (S.act >= 3) for (const [k, need] of [['loo', i.loo], ['solar', i.pow]]) if (need[0] > need[1] * 0.97) {
-      if (!g.unlock.has(k)) { wish = { plans: ['b_' + k], c: nodeCost(shopById['b_' + k], 0) }; return; }
-      const p = spot(k); if (p) { queue.push({ b: k, x: p[0], z: p[1], r: 0 }); if (need[0] > need[1] * 1.1) return; }
+      if (!g.unlock.has(k)) { wish = { plans: ['b_' + k], c: kiosk(shopById['b_' + k]) }; return; }
+      const old = upgradesOf(k), p = spot(k); if (old && (!p || !old.closed || old.c < S.pfand) && (!p || S.buildings.filter((m) => m.b === k).length >= 2)) { wish = old; return; }
+      if (p) { const no = needPontons([[k, ...p]]); for (const q of no) queue.push({ ponton: q }); queue.push({ b: k, x: p[0], z: p[1], r: 0 }); if (need[0] > need[1] * 1.1) return; }
     }
     if (queue.length) return;
-    if (S.act >= 4 && S.shop.b_kettle && !S.shop.b_dj && S.pfand > shopById.b_dj.cost * 3) { wish = { plans: ['b_dj'], c: shopById.b_dj.cost }; return; }
+    if (S.act >= 4 && !S.shop.b_dj && S.pfand > shopById.b_dj.cost * 3) { wish = { plans: ['b_dj'], c: shopById.b_dj.cost }; return; }
     if (g.unlock.has('dj') && S.pfand > g.price('dj') * 2) { const p = spot('dj'); if (p) { queue.push({ b: 'dj', x: p[0], z: p[1], r: 0 }); return; } }
-    const lvl = [0, 0, 1, 1.5, 3, 7][S.act]; // Wert einer Ausbaustufe wächst mit dem, was hinten herauskommt
-    const ups = S.buildings.filter((m) => canUpgrade(m.b) && m.b !== 'versand' && m.lv < 3 && g.unlock.has(MK.unlock[m.lv]) && (util.get(m.id) || 0) > 0.85)
-      .map((m) => ({ m, c: g.price(m.b) * MK.up[m.lv] })).sort((p, q) => hub(p.m) - hub(q.m) || p.m.lv - q.m.lv || p.c - q.c), up = ups[0];
+    const ups = Object.keys(TIERS).filter((b) => b !== 'solar' && b !== 'loo').map(upgradesOf).filter(Boolean);
     const cands = PLAN.filter((P) => !done.has(P.id) && P.act <= S.act && (P.after || []).every((d) => done.has(d)) && !(P.unless || []).some((d) => done.has(d))).map((P) => {
-      const plans = plansFor(P.parts), n = {}; let c = plans.reduce((a, id) => a + nodeCost(shopById[id], 0), 0);
+      const plans = plansFor(P.parts), n = {}; let c = plans.reduce((a, id) => a + kiosk(shopById[id]), 0);
+      const pont = (P.pontons || []).filter(([x, z]) => !g.deck.has(x, z)); c += pont.reduce((a, _, j) => a + PONTON.cost * PONTON.growth ** (S.pontons.length + j) * g.stats.buildCost, 0);
       for (const [b] of P.parts) { const x = BUILDINGS[b]; c += x.cost * x.growth ** ((i.counts[b] || 0) + (n[b] || 0)) * g.stats.buildCost; n[b] = (n[b] || 0) + 1; }
       for (const m of new Set((P.del || []).map(([x, z]) => g.at(x, z)).filter(Boolean))) c -= m.paid; // Abriss erstattet alles
-      return { P, plans, c: Math.max(1, c) };
+      return { P, plans, pont, c: Math.max(1, c) };
     }).sort((p, q) => p.c / p.P.gain - q.c / q.P.gain);
-    const wait = 240 + 60 * S.act, next = cands.find((e) => e.c < S.pfand + (e.P.del && e.P.save ? 0 : wait) * Math.max(0.05, earn)); // die Mitte wird erst umgebaut, wenn alles bezahlt ist
-    // Auf Meilensteine (erstes Edelhell, Gärdom) wird gespart, sobald sie in Sicht sind. Ausgebaut wird dann nur noch nebenbei.
-    const big = cands.find((e) => e.P.save); if (big && big !== next && (!next || next.c / next.P.gain > big.c / big.P.gain) && big.c < S.pfand + big.P.save * earn) { if (up && up.c < S.pfand * 0.04) wish = { m: up.m, c: up.c }; return; }
-    if (up && (!next || next.P.act < 5 && up.c / (0.12 * lvl) < next.c / next.P.gain)) { wish = { m: up.m, c: up.c }; return; }
+    const have = S.pfand, wait = 180 + 30 * S.act, all = [...cands.map((e) => ({ ...e, v: e.P.gain * [0, 1, 1, 2, 5, 12][S.act] })), ...ups].sort((p, q) => p.c / p.v - q.c / q.v);
+    const next = all.find((e) => e.c < have + (e.P?.del && e.P.save ? 0 : wait) * Math.max(0.05, earn)); // die Mitte wird erst umgebaut, wenn alles bezahlt ist
+    // Auf Meilensteine wird gespart, sobald sie in Sicht sind. Ausgebaut wird dann nur noch nebenbei.
+    const big = all.find((e) => e.P?.save); if (big && big !== next && (!next || next.c / next.v > big.c / big.v) && big.c < have + big.P.save * earn) { wish = ups.find((u) => (u.b === tight ? u.c < have && u.c < big.c * 0.4 : u.c < have * 0.05)) || null; return; }
     if (!next) return;
+    if (!next.P) { wish = next; return; }
     done.add(next.P.id); say(`-> Projekt ${next.P.id} (${fmt(next.c)} €)`); R.marks.push([T(), next.P.id]);
     for (const id of next.plans) queue.push({ shop: id });
+    for (const q of next.pont) queue.push({ ponton: q });
     for (const [x, z] of next.P.del || []) if (g.at(x, z)) queue.push({ del: true, x, z });
     for (const [b, x, z, r] of next.P.parts) queue.push({ b, x, z, r });
   }
   function* buildSome(b) {
     plan();
     if (wish && S.pfand >= wish.c) {
-      const { m, plans, c } = wish; wish = null;
+      const { b: kind, lv, list, closed, plans } = wish; wish = null;
       if (plans) { yield* buyShop(b, plans[0]); return; }
-      if (!S.buildings.includes(m)) return;
-      yield* walk(b, m.x, m.z - 1); yield vary(place); const lv = m.lv;
-      pay(b, { t: 'upgrade', x: m.x, z: m.z }); if (m.lv > lv) { util.set(m.id, 0.5); R.mk++; bought(`${m.b} auf Mk ${m.lv} (${fmt(c)} €)`); }
+      if (closed && !(yield* buyShop(b, 'u_' + kind))) return;
+      let n = 0;
+      for (const m of list) { if (!S.buildings.includes(m) || m.lv !== lv) continue; if (S.pfand < g.tierPrice(kind, lv, lv + 1)) break; if (kind !== 'belt') { yield* walk(b, m.x, m.z - 1); yield vary(place); } else yield 0.15; if (!S.buildings.includes(m)) continue; pay(b, { t: 'upgrade', x: m.x, z: m.z }); if (m.lv > lv) { n++; util.set(m.id, 0.5); } }
+      if (n) { R.mk += n; bought(`${n}x ${tierName(kind, lv + 1)}`); }
       return;
     }
     for (let k = 0; k < 25 && queue.length; k++) {
       const j = queue[0]; if (j.b && !g.unlock.has(j.b)) { yield 0.5; continue; } // der Kollege steht noch am Kiosk
-      if (j.shop) { if (S.pfand < nodeCost(shopById[j.shop], 0)) return; queue.shift(); if (!S.shop[j.shop]) { pending++; const paid = yield* buyShop(b, j.shop); pending--; if (!paid && !S.shop[j.shop]) { queue.unshift(j); return; } } continue; }
+      if (j.shop) { if (S.pfand < kiosk(shopById[j.shop])) return; queue.shift(); if (!S.shop[j.shop]) { pending++; const paid = yield* buyShop(b, j.shop); pending--; if (!paid && !S.shop[j.shop]) { queue.unshift(j); return; } } continue; }
       if (j.del) { queue.shift(); if (!g.at(j.x, j.z)) continue; pending++; if (Math.hypot(b.p.x - j.x, b.p.z - j.z) > 6) yield* walk(b, j.x, j.z - 1); yield vary(0.35); pay(b, { t: 'remove', x: j.x, z: j.z }); pending--; continue; }
+      if (j.ponton) {
+        if (S.pfand < g.pontonPrice()) return; queue.shift(); if (g.deck.has(...j.ponton)) continue; pending++; yield vary(3); pending--; const no = pontonError(S.act, S.pontons, ...j.ponton), n = S.pontons.length;
+        pay(b, { t: 'ponton', x: j.ponton[0], z: j.ponton[1] }); if (S.pontons.length > n) { R.pontons.push(T()); bought('Ponton ' + j.ponton); } else R.errors[no || 'Ponton'] = (R.errors[no || 'Ponton'] || 0) + 1; continue;
+      }
       if (S.pfand < g.price(j.b)) return;
       queue.shift(); pending++;
       if (Math.hypot(b.p.x - j.x, b.p.z - j.z) > 6) yield* walk(b, j.x, Math.max(0.5, j.z - 2));
@@ -189,15 +215,9 @@ export function simulate({ seed = 1, players = 4, builders = 2, place = 1.5, ski
       const no = g.canPlace(j.b, j.x, j.z), c = g.price(j.b); pending--; if (no) { R.errors[no] = (R.errors[no] || 0) + 1; say(`! ${j.b} ${j.x},${j.z} ${no} ${g.at(j.x, j.z)?.b}`); continue; }
       if (S.pfand < c) { queue.unshift(j); return; }
       pay(b, { t: 'build', b: j.b, x: j.x, z: j.z, r: j.r }); R.placed++;
-      const now = g.info.counts[j.b] || 0; if (now > (most[j.b] || 0)) { most[j.b] = now; if (j.b !== 'belt') bought(`baut ${j.b} Nr. ${now}`); } // Bänder und Umbau zählen nicht als Kauf
+      const now = g.info.counts[j.b] || 0; if (now > (most[j.b] || 0)) { most[j.b] = now; if (j.b === 'funnelbot' && now === 1) R.mini = T(); if (j.b !== 'belt') bought(`baut ${j.b} Nr. ${now}`); } // Bänder und Umbau zählen nicht als Kauf
     }
     if (!queue.length) yield vary(6); // Nachdenken, Streiten, Bier holen
-  }
-  /** Rundgang mit der Rohrzange zu den Maschinen, die am Anschlag laufen */
-  function* tend(b) {
-    if (!has('zange')) return;
-    const l = S.buildings.filter((m) => m.machine && m.b !== 'pfand' && m.b !== 'versand' && (util.get(m.id) || 0) > 0.9 && m.boostEnd < T() + 2).map((m) => ({ m, d: Math.hypot(m.x - b.p.x, m.z - b.p.z) - (['dom', 'sudhaus', 'bocktank'].includes(m.b) ? 15 : 0) })).sort((p, q) => p.d - q.d).slice(0, 6);
-    for (const { m } of l) { yield* near(b, m.x, m.z, b.p.stats.reach); yield vary(1.1); act(b, { t: 'wrench', id: m.id }); }
   }
   /** Aufträge: annehmen, was über den Steg zu schaffen ist, und dafür die Weiche umstellen. Danach zurück. */
   function* turn(b, w, toPier) {
@@ -235,11 +255,11 @@ export function simulate({ seed = 1, players = 4, builders = 2, place = 1.5, ski
       if (T() > b.rest) { b.rest = T() + vary(900); yield vary(60, 0.6); }
       if (T() > b.look) { b.look = T() + vary(45, 0.4); yield* shop(b); }
       if (has('megafon') && T() > S.megaAt) act(b, { t: 'mega' });
-      if (b.builder && S.act > 1) { yield* buildSome(b); if (!queue.length && !wish?.m) yield* tend(b); }
+      if (b.builder) { yield* buildSome(b); }
       if (S.event?.type === 'sync' && beers(b)) yield* drinkAll(b);
       if (!base && b.i === players - 1) { yield* orders(b); yield* gates(b); }
       const t1 = T(); // Handarbeit macht jeder in jeder freien Minute, bis zum Schluss
-      yield* gather(b); yield* drinkAll(b); yield* deposit(b); R.busy.hand[S.act - 1] += T() - t1;
+      yield* gather(b); yield* fillKorb(b); yield* drinkAll(b); yield* deposit(b); R.busy.hand[S.act - 1] += T() - t1;
       yield vary(0.8);
     }
   }
@@ -257,13 +277,13 @@ export function simulate({ seed = 1, players = 4, builders = 2, place = 1.5, ski
     if (n % 600 === 0 && S.act >= 3) { // welcher Maschinentyp läuft am Anschlag und bremst damit?
       const by = {}; for (const m of S.buildings) if (m.machine && util.has(m.id)) (by[m.b] ||= []).push(util.get(m.id));
       const top = g.info.powF < 0.97 ? 'Strom' : g.info.looF < 0.97 ? 'Klo' : Object.entries(by).filter(([k]) => k !== 'versand' && k !== 'pfand' && k !== 'grill').map(([k, v]) => [k, v.reduce((a, c) => a + c, 0) / v.length]).sort((a, c) => c[1] - a[1])[0]?.[0];
-      if (top) { const L = (R.limit[S.act] ||= {}); L[top] = (L[top] || 0) + 1; }
+      tight = top; if (top) { const L = (R.limit[S.act] ||= {}); L[top] = (L[top] || 0) + 1; }
     }
     if (g.info.looF < 0.97) looLow++; if (g.info.powF < 0.97) powLow++;
     if (S.act !== lastAct || S.won) {
       R.acts.push(T()); R.rates.push(S.rate + R.hand[lastAct - 1] / Math.max(1, T() - (R.acts.at(-2) || 0))); say(`===== Akt ${lastAct} fertig, ${fmt(S.total)} Trichter, Rate ${S.rate.toFixed(2)}/s, ${fmt(S.pps)} P/s, ${S.buildings.length} Gebäude`);
       R.loo.push(looLow / ticks); R.pow.push(powLow / ticks); looLow = powLow = ticks = 0;
-      R.snap[lastAct] = S.buildings.map((m) => [m.b, m.x, m.z, m.r, m.lv, ...(m.k ? [m.k] : [])]); R.purse.push([S.points, S.pfand, S.legends].map(Math.round)); lastAct = S.act;
+      R.snap[lastAct] = { pontons: S.pontons.map((p) => [...p]), b: S.buildings.map((m) => [m.b, m.x, m.z, m.r, m.lv, ...(m.filter ? [m.k] : [])]) }; R.purse.push([S.points, S.pfand, S.legends].map(Math.round)); lastAct = S.act;
     }
     if (T() > next) {
       next += 300; const f = S.flow;
@@ -275,7 +295,7 @@ export function simulate({ seed = 1, players = 4, builders = 2, place = 1.5, ski
   const pct = (list, have) => list.reduce((a, x) => a + (have[x.id] || 0), 0) / list.reduce((a, x) => a + x.max, 0);
   R.tree = pct(TREE, S.levels); R.shop = pct(SHOP, S.shop);
   R.missing = [...TREE.map((x) => [x, S.levels]), ...SHOP.map((x) => [x, S.shop])].filter(([x, h]) => (h[x.id] || 0) < x.max).map(([x, h]) => `${x.id}(${h[x.id] || 0}/${x.max})`);
-  R.counts = g.info.counts; R.lv = [1, 2, 3].map((l) => S.buildings.filter((m) => canUpgrade(m.b) && m.lv === l).length);
+  R.counts = g.info.counts; R.lv = [1, 2, 3, 4].map((l) => S.buildings.filter((m) => canUpgrade(m.b) && m.lv === l).length);
   const all = [0, ...R.buys, T()]; for (let i = 1; i < all.length; i++) R.gaps.push([all[i] - all[i - 1], all[i - 1]]);
   R.gaps.sort((a, b) => b[0] - a[0]);
   return R;
@@ -288,9 +308,9 @@ export function report(R) {
   return [
     `Seed ${R.seed}: ${R.won ? 'SIEG' : 'NICHT FERTIG'} nach ${clock(R.time)} | Aktenden ${R.acts.map(clock).join(' ')} | Rate am Aktende ${R.rates.map((v) => v.toFixed(1)).join(' / ')} | letzte 100.000 in ${R.last ? Math.round(R.last) + ' s' : '-'}`,
     `  Handanteil je Akt ${R.hand.map((h, i) => pc(h / sum(i))).join(' ')} (davon Pistole ${R.gun.map((h, i) => pc(h / sum(i))).join(' ')}; Maschinen ${R.mach.map((h, i) => pc(h / sum(i))).join(' ')}; Synchron ${R.sync.map((h, i) => pc(h / sum(i))).join(' ')}) | Zeit mit Handarbeit ${R.busy.hand.map((h, i) => pc(h / Math.max(1, R.busy.all[i]))).join(' ')}`,
-    `  Käufe je 10 min ${per.join(' ')} | erster ${Math.round(R.firstBuy)} s | längste Lücken ${R.gaps.slice(0, 3).map(([d, t]) => `${Math.round(d)} s @${clock(t)}`).join(', ')} | Skilltree ${pc(R.tree)}, Kiosk ${pc(R.shop)}`,
+    `  Käufe je 10 min ${per.join(' ')} | Minifabrik ${clock(R.mini || 0)} | längste Lücken ${R.gaps.slice(0, 3).map(([d, t]) => `${Math.round(d)} s @${clock(t)}`).join(', ')} | Skilltree ${pc(R.tree)}, Kiosk ${pc(R.shop)}`,
     `  Engpass (Minuten) ${JSON.stringify(R.limit)} | Zeitanteil Klo ${R.loo.map(pc).join(' ')}, Strom ${R.pow.map(pc).join(' ')}`,
-    `  Kasse je Aktende [Punkte, Pfand, Legenden] ${JSON.stringify(R.purse)} | Mk1/2/3 ${R.lv.join('/')} | Aufträge ${R.orders.join('/')} | Durst-Schieber ${R.gates || 0} | Ablehnungen ${JSON.stringify(R.errors)}`,
+    `  Kasse je Aktende [Punkte, Pfand, Legenden] ${JSON.stringify(R.purse)} | Stufe 1-4 ${R.lv.join('/')} | Pontons ${R.pontons.map(clock).join(' ')} | Aufträge ${R.orders.join('/')} | Durst-Schieber ${R.gates || 0} | Ablehnungen ${JSON.stringify(R.errors)}`,
     `  Projekte ${R.marks.map(([t, p]) => `${p} ${clock(t)}`).join(', ')}`,
     `  Kiosk ${R.kiosk.map(([t, b]) => `${b} ${clock(t)}`).join(', ')}`,
     `  offen: ${R.missing.join(' ') || 'nichts'}`,

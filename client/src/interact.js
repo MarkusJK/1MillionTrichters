@@ -1,11 +1,10 @@
 // Fadenkreuz-Interaktion: Dosen, Sauger, Bordgeräte, Maschinen, Ping, Emote.
-import { BUILDINGS, GRILL, ITEMS, ITEM_KINDS, fmt } from '../../shared/defs.js';
-import { upgradeInfo, lvOf } from './gameplay/blueprint.js';
-import { euro } from './gameplay/placement.js';
+import { BUILDINGS, GRILL, ITEMS, ITEM_KINDS, canUpgrade, fmt, tierName } from '../../shared/defs.js';
+import { lvOf } from './gameplay/blueprint.js';
+import { upgradePrompt } from './ui/tiers.js';
 import { accepts, createHoldKey } from './gameplay/tools/logic.js';
 import { lookDir, hitBuilding, hitPickup, hitFixture, hitWorld } from './gameplay/targeting.js';
 
-export const upText = (b, u) => (!u ? '' : u.max ? '' : !u.open ? '' : `[U] Mk ${u.next}: ${euro(u.cost)}${u.ok ? '' : ' (zu teuer)'}`);
 const ROLLBACK = 1500;
 
 const HAND = new Set(ITEM_KINDS.filter((k) => k !== 'empty'));
@@ -34,20 +33,21 @@ export function createInteract({ store, send, player, models, ui, audio, toast, 
       if (sticky) promptAt = now + sticky;
       if (t === prompt) return; prompt = t; ui.setPrompt(t);
     },
-    ping() { const n = performance.now(); if (n - pingAt < 700) return; pingAt = n; const [x, y, z] = hitWorld(store.buildings, store.act, player.eye, dir()); send({ t: 'ping', x: r2(x), y: r2(y), z: r2(z) }); },
+    ping() { const n = performance.now(); if (n - pingAt < 700) return; pingAt = n; const [x, y, z] = hitWorld(store.buildings, store.deck, player.eye, dir()); send({ t: 'ping', x: r2(x), y: r2(y), z: r2(z) }); },
     emote(id = 'dosenbier') { const n = performance.now(); if (n - emoteAt < 2500) return false; emoteAt = n; send({ t: 'emote', id }); return true; },
     fishing: null,
     /** Harpune: Dosen gehören schon uns, bleiben aber liegen, bis nach delay ms das Netz da ist. */
     expect(list, delay) { const at = performance.now(); for (const p of list) { pending.set(p.id, { at, into: 'hand' }); flights.push({ at, p, dur: delay, still: true }); } },
     /** Kescher: Dosen fliegen erst in den Netzkreis, dann zur Hand. */
     scoop(list, via) { const at = performance.now(); list.forEach((p, i) => { pending.set(p.id, { at, into: 'hand' }); flights.push({ at: at + i * 14, p, dur: 330, via }); }); },
-    take(list, into = 'hand') { const now = performance.now(); for (const p of list) { pending.set(p.id, { at: now, into }); flights.push({ at: now, p, dur: 110 + 40 * Math.hypot(p.x - player.eye[0], p.y - player.eye[1], p.z - player.eye[2]) }); } },
+    take(list, into = 'hand') { const now = performance.now(); for (const p of list) { pending.set(p.id, { at: now, into }); if (into === 'tank') continue;           // den Flug in die Düse zeichnen die Modelle
+      flights.push({ at: now, p, dur: 110 + 40 * Math.hypot(p.x - player.eye[0], p.y - player.eye[1], p.z - player.eye[2]) }); } },
     /** Gebäude eine Stufe ausbauen; ohne Argument das anvisierte. */
     upgrade(b = I.target?.type === 'building' ? I.target.b : null) {
-      if (!b) return false; const u = upgradeInfo(store, b); if (!u) { deny('Da gibt es nichts auszubauen.'); return false; }
-      if (u.max) { deny('Mehr Mk geht nicht.'); return false; }
-      if (!u.open) { deny(`Mk ${u.next} gibt es im Skilltree.`); return false; }
-      if (!u.ok) { deny('Zu wenig Pfand'); return false; }
+      if (!b) return false; if (!canUpgrade(b.b)) { deny('Da gibt es keine bessere Stufe.'); return false; }
+      const u = upgradePrompt(store, b); if (!u.next) { deny(`${u.name}: besser geht nicht.`); return false; }
+      if (!u.open) { deny(u.text ? u.text.replace('[K]', '(K)') + '.' : `${tierName(b.b, u.next)} kommt erst später.`); return false; }
+      if (!u.ok) { deny(u.text); return false; }
       if (performance.now() - upAt < 250) return false; upAt = performance.now();
       send({ t: 'upgrade', x: b.x, z: b.z }); models.viewmodel.swing(); return true;
     },
@@ -74,7 +74,7 @@ export function createInteract({ store, send, player, models, ui, audio, toast, 
       const k = eKey.k || (store.you.carry.length ? tKey.k : 0); store.holdRing = k > 0.12 ? { k, what: eKey.k ? 'take' : 'drop' } : null;
       pickCd -= dt;
       if (!busy && store.tool === 'hand' && player.mouse.l && pickCd <= 0) { pickCd = 0.14; if (I.target?.type === 'pickup') act('grab', true); }
-      if (!busy && player.keys.has('KeyU')) { upHold += dt; if (upHold > 0.7) { upHold = 0.2; const u = I.target?.type === 'building' && upgradeInfo(store, I.target.b); if (u && u.ok) I.upgrade(); } } else upHold = 0;
+      if (!busy && player.keys.has('KeyU')) { upHold += dt; if (upHold > 0.7) { upHold = 0.2; const u = I.target?.type === 'building' && upgradePrompt(store, I.target.b); if (u && u.ok) I.upgrade(); } } else upHold = 0;
       if (I.enabled && !player.drinking) I.setPrompt(player.active ? mix() : null);
     },
   };
@@ -119,13 +119,13 @@ export function createInteract({ store, send, player, models, ui, audio, toast, 
   // Werkzeugtext gewinnt, wo das Werkzeug gerade etwas Bestimmtes tun würde.
   function mix() {
     const T = I.toolText, t = I.target?.type, w = store.tool; if (!T || w === 'hand') return text();
-    return !t || t === 'pickup' || I.toolBusy || (t === 'building' && !I.target.wasps && ['zange', 'sauger', 'pistole'].includes(w)) ? T : text();
+    return !t || t === 'pickup' || I.toolBusy || (t === 'building' && !I.target.wasps && ['sauger', 'pistole'].includes(w)) ? T : text();
   }
   function text() {
     if (player.seat) return '[E] Aufstehen';
     const t = I.target; if (!t) return null;
     if (t.type === 'gimmick') return gimmickText(t.f);
-    if (t.type === 'pickup') { const n = t.p.n || 1, k = t.p.k || 'cold', what = k === 'cold' ? (n > 1 ? fmt(n) + ' Dosen' : 'Dose') : `${n > 1 ? fmt(n) + '× ' : ''}${ITEMS[k].name}`; return I.free() || k === 'empty' ? `[${store.tool === 'hand' ? 'LMB' : 'E'}] ${what} nehmen` : store.beers() ? 'Hände voll. [F] trichtern' : 'Hände voll. [T] ablegen'; }
+    if (t.type === 'pickup') { const n = t.p.n || 1, k = t.p.k || 'cold', what = k === 'cold' ? (t.p.g === 2 ? `Kiste, ${fmt(n)} Dosen,` : t.p.g === 1 ? `Sixpack, ${fmt(n)} Dosen,` : n >= 2 ? fmt(n) + ' Dosen' : 'Dose') : `${n > 1 ? fmt(n) + '× ' : ''}${ITEMS[k].name}`; return I.free() || k === 'empty' ? `[${store.tool === 'hand' ? 'LMB' : 'E'}] ${what} nehmen` : store.beers() ? 'Hände voll. [F] trichtern' : 'Hände voll. [T] ablegen'; }
     if (t.type === 'fixture') {
       if (t.id === 'helm') return helm();
       if (t.id === 'pfandbox') { const n = store.empties(); return n ? `[E] ${fmt(n)}× Leergut abgeben` : 'Pfandkiste. Kein Leergut dabei'; }
@@ -137,9 +137,9 @@ export function createInteract({ store, send, player, models, ui, audio, toast, 
     if (t.wasps) return '[E] Wespen verscheuchen';
     if (d.filter) return `Sortierer: ${b.k ? ITEMS[b.k].name + ' geradeaus, Rest zur Seite' : 'lässt alles durch'} · [E] einstellen`;
     if (d.size === 1 && b.b !== 'loo') return last() ? `[T] ${nameOf(last())} aufs Band` : null;
-    const u = upText(b.b, upgradeInfo(store, b)), name = d.name + (lvOf(b) > 1 ? ` Mk ${lvOf(b)}` : '');
+    const u = upgradePrompt(store, b).text, name = tierName(b.b, lvOf(b));
     const put = putItem(b), n = buf(b), parts = [];
-    if (put) parts.push(`[E] ${nameOf(put)} einlegen`);
+    if (put) { const all = b.b === 'korb' ? store.you.carry.filter((c) => accepts(b, c.k)).length : 0; parts.push(all > 1 ? `[E] alle ${all} Biere einlegen` : `[E] ${nameOf(put)} einlegen`); }
     if (n > 0 && canTake(b)) parts.push(I.free() || d.out === 'empty' ? `[E] halten: entnehmen (${n})` : 'Hände voll');
     const st = store.machines[b.id]?.state, A = store.orders.active;
     const say = parts.length ? ': ' + parts.join(' · ') : b.b === 'versand' ? (A ? `: ${fmt(A.done || 0)} / ${fmt(A.n)} ${ITEMS[A.kind]?.name}` : ': kein Auftrag. [L] Leitstand') : st === 1 ? ': wartet auf Nachschub' : st === 2 ? ': Ausgang voll' : '';
@@ -153,7 +153,7 @@ export function createInteract({ store, send, player, models, ui, audio, toast, 
   }
   function dropNow(all) {
     const t = I.target, m = { t: 'drop' }, L = last(); if (!L) return; if (all) m.all = true;
-    if (t?.type === 'building') { const b = t.b, d = BUILDINGS[b.b]; if (['belt', 'splitter', 'tunnel', 'filter'].includes(b.b)) { m.x = b.x; m.z = b.z; m.id = b.id; } else if ((all ? store.you.carry : [L]).some((c) => accepts(b, c.k, store.orders.active, I.held(b)))) m.id = b.id; else if (d.size > 1) toast(`${d.name} will kein ${nameOf(L)}. Liegt jetzt davor.`, 'info'); }
+    if (t?.type === 'building') { const b = t.b, d = BUILDINGS[b.b]; if (['belt', 'splitter', 'tunnel', 'filter'].includes(b.b)) { m.x = b.x; m.z = b.z; m.id = b.id; } else if ((all ? store.you.carry : [L]).some((c) => accepts(b, c.k, store.orders.active, I.held(b)))) m.id = b.id; else if (d.size > 1) toast(`${tierName(b.b, lvOf(b))} will kein ${nameOf(L)}. Liegt jetzt davor.`, 'info'); }
     send(m); models.viewmodel.swing(); audio.play('drop', { vol: 0.7 });
   }
   function takeOut(quiet) {
@@ -161,7 +161,7 @@ export function createInteract({ store, send, player, models, ui, audio, toast, 
     if (!I.free() && BUILDINGS[t.b.b].out !== 'empty') { if (!quiet) deny('Hände voll. T legt was ab.'); return; }
     send({ t: 'take', id: t.id }); models.viewmodel.swing(); audio.play('take', { vol: 0.6 });
   }
-  const canTake = (b) => b.b === 'storage' || !!BUILDINGS[b.b].out || !!BUILDINGS[b.b].out2;
+  const canTake = (b) => b.b === 'storage' || b.b === 'korb' || !!BUILDINGS[b.b].out || !!BUILDINGS[b.b].out2;
   function act(how, quiet) {
     const t = I.target; if (!t || !I.enabled) return;
     if (t.type === 'pickup') return pick(t.p, quiet);

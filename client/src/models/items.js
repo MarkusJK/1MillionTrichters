@@ -35,6 +35,8 @@ export function itemGeo(kind, tier) {
   else { for (const z of [-1, 1]) g.box(0.44, 0.1, 0.06, 0, 0, z * 0.18, C.dark); g.cyl(0.24, 0.24, 0.5, 0, 0.06, 0, '#d5dde0', { r: [Math.PI / 2, 0, 0], seg: 16, m: 'metal' }); for (const z of [-1, 1]) { g.ball(0.24, 0, 0.31, z * 0.25, '#c2ccd0', { s: [1, 1, 0.35], m: 'metal' }); } g.cyl(0.25, 0.25, 0.2, 0, 0.21, 0, col, { r: [Math.PI / 2, 0, 0], seg: 16 }); g.cyl(0.06, 0.06, 0.08, 0, 0.53, 0, acc); }
   return g.build({ ao: 0.25, aoH: 0.15 });
 }
+/** Fundstücke: 6er-Träger ab 6, Kiste ab 18 */
+export const packOf = (n) => n < 6 ? 0 : n < 18 ? 1 : Math.max(2, tierOf(n));
 export const tierOf = (n) => n < 6 ? 0 : n < 24 ? 1 : n < 100 ? 2 : n < 1000 ? 3 : 4;
 const _geos = new Map();
 export const sharedItemGeo = (k, t) => { const id = k + t; if (!_geos.has(id)) _geos.set(id, itemGeo(k, t)); return _geos.get(id); };
@@ -45,7 +47,7 @@ export class Items {
   /** visible(cx,cz) → false blendet Items unter Deck (Tunnel) aus */
   constructor(parent, visible, cam) { this.cam = cam; this.parent = parent; this.visible = visible; this.map = new Map(); this.list = []; this.free = []; this.gen = 0; this.sets = new Map(); this.dt = 0.1; this.last = 0; this.now = 0; this.beltSpeed = 2; this.fast = 0; this.gx = []; }
   far(kind, tier) { const id = 100 + kind * 5 + tier; let s = this.sets.get(id); if (!s) { s = new Inst(this.parent, lodGeo(sharedItemGeo(ITEM_KINDS[kind], tier), 0.085), solidMat(), { cap: 64, cast: false }); s.k = 0; this.sets.set(id, s); } return s; }
-  set(kind, tier) { const id = kind * 5 + tier; let s = this.sets.get(id); if (!s) { s = new Inst(this.parent, sharedItemGeo(ITEM_KINDS[kind], tier), solidMat(), { cap: 64, cast: false }); s.k = 0; this.sets.set(id, s); } return s; }
+  set(kind, tier) { const id = kind * 5 + tier; let s = this.sets.get(id); if (!s) { s = new Inst(this.parent, sharedItemGeo(ITEM_KINDS[kind], tier), solidMat(), { cap: 64, cast: false }); s.k = s.fs = 0; this.sets.set(id, s); } return s; }
   sync(arr) {
     if (!arr || arr === this.arr) return; this.arr = arr; const g = ++this.gen, iv = this.now - this.last; this.last = this.now; if (iv > 0.03 && iv < 0.4) this.dt += (iv - this.dt) * 0.15; let vmax = 0;
     for (let i = 0; i < arr.length; i++) {
@@ -58,14 +60,14 @@ export class Items {
     for (let i = 0; i < this.list.length; i++) { const o = this.list[i]; if (o.gen !== g && !o.dead) { o.dead = this.now + 0.12; o.vx = (o.tx - o.fx) / this.dt; o.vz = (o.tz - o.fz) / this.dt; } }
   }
   update(dt, t) {
-    this.now = t; for (const s of this.sets.values()) s.k = 0;
+    this.now = t; for (const s of this.sets.values()) { s.many = s.fs > (s.many ? 30 : 45); s.fs = 0; s.k = 0; }
     for (let i = this.list.length - 1; i >= 0; i--) {
       const o = this.list[i]; let sc = Math.min(1, 0.3 + (t - o.born) * 7);
       if (o.dead) { sc = Math.min(sc, (o.dead - t) / 0.12); if (sc <= 0) { this.map.delete(o.id); this.free.push(o); this.list[i] = this.list[this.list.length - 1]; this.list.pop(); continue; } const l = Math.hypot(o.vx, o.vz), q = l > 3 ? 3 / l : 1; o.x += o.vx * q * dt; o.z += o.vz * q * dt; }
       else { const k = Math.min(1.15, (t - o.at) / this.dt); o.x = o.fx + (o.tx - o.fx) * k; o.z = o.fz + (o.tz - o.fz) * k; }
       o.yaw = lerpAngle(o.yaw, o.tyaw, Math.min(1, dt * 12));
       if (!this.visible(Math.floor(o.x), Math.floor(o.z), o)) continue;
-      const c = this.cam.position, s = (o.x - c.x) ** 2 + (o.z - c.z) ** 2 > 260 && (o.tier || o.k === 0) ? this.far(o.k, o.tier) : this.set(o.k, o.tier); s.need(s.k + 1); V.set(o.x, BELT_Y + 0.005, o.z); Q.setFromAxisAngle(UP, o.yaw + (o.tier === 2 || o.k === 5 ? Math.PI / 2 : 0)); SC.setScalar(sc); M.compose(V, Q, SC); s.set(s.k++, M);
+      const c = this.cam.position, s = (o.x - c.x) ** 2 + (o.z - c.z) ** 2 > 260 && (o.tier || o.k === 0) && this.set(o.k, o.tier).fs++ >= 0 && this.set(o.k, o.tier).many ? this.far(o.k, o.tier) : this.set(o.k, o.tier); s.need(s.k + 1); V.set(o.x, BELT_Y + 0.005, o.z); Q.setFromAxisAngle(UP, o.yaw + (o.tier === 2 || o.k === 5 ? Math.PI / 2 : 0)); SC.setScalar(sc); M.compose(V, Q, SC); s.set(s.k++, M);
     }
     for (const s of this.sets.values()) { s.setCount(s.k); if (s.k) s.flush(); }
   }
@@ -73,7 +75,8 @@ export class Items {
 }
 
 export class Pickups {
-  constructor(parent) {
+  constructor(parent, cam) {
+    this.cam = cam;
     this.parent = parent; this.map = new Map(); this.list = []; this.gen = 0; this.hi = null; this.t = 0; this.sets = new Map();
     // Leuchtring unter jeder Dose, damit man sie auf Deck und im Wasser findet
     const rg = new Geo(); rg.tor(0.2, 0.012, 0, 0, 0, C.amber, { glow: 0.8, segT: 4, seg: 20 }); this.ring = new Inst(parent, rg.build({ ao: 0 }), solidMat(), { cap: 32, cast: false, recv: false });
@@ -83,17 +86,17 @@ export class Pickups {
     const g = ++this.gen; this.wave = wave; if (t != null) this.t = t; const map = this.map;
     this._add ||= (p) => { let o = this.map.get(p.id); if (!o) { o = { id: p.id, born: this.t, seed: (p.id * 2.399) % 6.28 || Math.random() * 6, m: new THREE.Matrix4() }; this.map.set(p.id, o); this.list.push(o); } o.p = p; o.gen = this.gen; };
     each(list, this._add);
-    for (let i = this.list.length - 1; i >= 0; i--) if (this.list[i].gen !== g) { map.delete(this.list[i].id); this.list[i] = this.list[this.list.length - 1]; this.list.pop(); }
+    for (let i = this.list.length - 1; i >= 0; i--) if (this.list[i].gen !== g) { if (this.onGone) this.onGone(this.list[i]); map.delete(this.list[i].id); this.list[i] = this.list[this.list.length - 1]; this.list.pop(); }
   }
   update(dt, t) {
     this.t = t; for (const s of this.sets.values()) s.k = 0; let r = 0;
     this.ring.need(this.list.length + 1);
     for (const o of this.list) {
-      const p = o.p, tier = tierOf(p.n || 1), s = this.set(p.k || 'cold', tier), a = Math.min(1, (t - o.born) * 4), hi = this.hi === o.id; s.need(s.k + 1); if (o.sx === undefined) { o.sx = p.x; o.sz = p.z; } const gl = Math.min(1, dt * 7); o.sx += (p.x - o.sx) * gl; o.sz += (p.z - o.sz) * gl;
+      const p = o.p, tier = packOf(p.n || 1), s = this.set(p.k || 'cold', tier), a = Math.min(1, (t - o.born) * 4), hi = this.hi === o.id; s.need(s.k + 1); if (o.sx === undefined) { o.sx = p.x; o.sz = p.z; } const gl = Math.min(1, dt * 7); o.sx += (p.x - o.sx) * gl; o.sz += (p.z - o.sz) * gl;
       let y = p.y; if (p.w) { y = this.wave ? this.wave(o.sx, o.sz, t) : WATER_Y; if (!Number.isFinite(y)) y = WATER_Y; V.set(o.sx, y - 0.07, o.sz); E.set(0.9 + Math.sin(t * 1.7 + o.seed) * 0.25, o.seed + t * 0.15, Math.cos(t * 1.3 + o.seed) * 0.3); }
       else { V.set(o.sx, y + Math.max(0, 1 - (t - o.born) * 3.2) * 1.2 + (hi ? 0.06 + 0.03 * Math.sin(t * 8) : 0), o.sz); E.set(0, o.seed, 0); }
       const k = a * (hi ? 1.22 : 1.05); SC.setScalar(k); Q.setFromEuler(E); if (p.w) { W.set(0, tier ? 0.12 : 0.17, 0).multiplyScalar(k).applyQuaternion(Q); V.sub(W); V.y += tier ? 0.1 : 0.08; } M.compose(V, Q, SC); if (p.w) { V.x = o.sx; V.z = o.sz; } o.m.copy(M); o.y = V.y; s.set(s.k++, M);
-      const q = (hi ? 1.45 + 0.12 * Math.sin(t * 8) : 0.8 + 0.08 * Math.sin(t * 2.4 + o.seed)) * (tier ? 1.7 : 1); SC.set(q, hi ? 2 : 1, q); V.y = p.w ? y + 0.03 : y + 0.02; M.compose(V, Q.identity(), SC); this.ring.set(r++, M);
+      const q = (hi ? 1.45 + 0.12 * Math.sin(t * 8) : 0.8 + 0.08 * Math.sin(t * 2.4 + o.seed)) * (tier ? 1.7 : 1); SC.set(q, hi ? 2 : 1, q); V.y = p.w ? y + 0.03 : y + 0.02; if (hi || !this.cam || (V.x - this.cam.position.x) ** 2 + (V.z - this.cam.position.z) ** 2 < 500) { M.compose(V, Q.identity(), SC); this.ring.set(r++, M); }
     }
     for (const s of this.sets.values()) { s.setCount(s.k); if (s.k) s.flush(); } this.ring.setCount(r); if (r) this.ring.flush();
   }

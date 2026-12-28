@@ -5,6 +5,7 @@
 // store.eco       letzte eco-Nachricht {total,points,pfand,legends,rate,pps,looF,powF,loo,pow,kater,counts,flow,mach}
 // store.orders    {offers:[O], active:A|null, next, ends}   (ends = performance.now()-Zeit des Auftragsendes)
 // store.shop      {shopId: Stufe};  store.unlock enthält auch Kioskdinge ('kettle', 'tool:kescher');  store.hasTool(id)
+// store.pontons   [[x,z]];  store.pontonFree Gutschriften;  store.deck = makeDeck(act, pontons), immer aktuell
 // store.tool      gewähltes Werkzeug (id aus TOOLS), lokal. Wechsel: Evt 'tool' {id, by:'key'|'buy'|'auto'}
 // store.cooldowns {toolId: {until, dur}}   until = performance.now()-Zeit in ms, dur in s;  store.cdLeft(id) → s
 // store.tank      Kanister [{k,n}];  Kapazität floor(stats.suckTank)
@@ -23,14 +24,14 @@
 // Evts: jedes Protokoll-t nach dem Einpflegen (data = Nachricht), dazu
 //   'players' (Mannschaft geändert), 'stats' (stats/unlock neu), 'conn' (Status), 'settings', 'result' (Trichterergebnis, s. main.js), 'ui:*'
 import { STATS, computeStats, withPerk } from '../../shared/stats.js';
-import { CREW, ACTS, DRINKS } from '../../shared/defs.js';
+import { CREW, ACTS, DRINKS, FREE, makeDeck } from '../../shared/defs.js';
 import { SHOP } from '../../shared/shop.js';
 
 export function createStore(tree = []) {
   const handlers = new Map();
   const s = {
     act: 1, total: 0, points: 0, pfand: 0, legends: 0, levels: {},
-    buildings: [], pickups: [], players: [], npcs: [], records: [], shop: {}, things: [],
+    buildings: [], pickups: [], players: [], npcs: [], records: [], shop: {}, things: [], pontons: [], pontonFree: 0, deck: makeDeck(1),
     event: null, won: false, speed: 1, playtime: 0,
     me: null, myCrew: null, conn: 'connecting', settings: {},
     eco: { total: 0, points: 0, pfand: 0, legends: 0, rate: 0, pps: 0, looF: 1, powF: 1, loo: [0, 0], pow: [0, 0], kater: 0, counts: {}, flow: {}, mach: {} }, orders: { offers: [], active: null, next: 0, ends: 0 }, tool: 'hand', cooldowns: {}, tank: [], thirst: null, wurst: 0, holdRing: null,
@@ -58,7 +59,7 @@ export function createStore(tree = []) {
   };
   function recompute() {
     const r = computeStats({ ...s.levels, ...s.shop }, [...s.tree, ...SHOP]);
-    s.teamStats = r.stats; s.unlock = r.unlock;
+    s.teamStats = r.stats; s.unlock = r.unlock; for (const b of FREE) s.unlock.add(b);
     s.stats = s.myCrew ? withPerk(r.stats, s.myCrew.perk) : r.stats;
     s.emit('stats', s.stats);
   }
@@ -90,6 +91,7 @@ export function applyMessage(s, m, now, recompute) {
       for (const k of ['buildings', 'pickups', 'players', 'npcs', 'records', 'things']) s[k] = f[k] || [];
       for (const p of f.pickups || []) p.k ||= 'cold';
       if (f.tools && !f.things) s.things = f.tools;
+      s.pontons = f.pontons || []; s.pontonFree = f.pontonFree || 0; s.deck = makeDeck(s.act, s.pontons);
       s.shop = f.shop || {}; s.cooldowns = {};
       s.levels = f.levels || {}; s.machines = {}; s.items = [];
       s.me = m.you;
@@ -104,7 +106,7 @@ export function applyMessage(s, m, now, recompute) {
       for (const [id, x, y, z, load] of m.dr || []) setPose(s.things, id, { x, y, z, load });
       for (const [id, x, y, z, yaw, a] of m.np || []) setPose(s.npcs, id, { x, y, z, yaw, pitch: 0, a });
       if (m.it) s.items = m.it;
-      for (const [id, progress, state, buf, boost = 0, buf2 = 0] of m.m || []) s.machines[id] = { progress, state, buf, buf2, boost, boostEnds: boost > 0 ? now + boost * 1000 : 0 };
+      for (const [id, progress, state, buf, , buf2 = 0] of m.m || []) s.machines[id] = { progress, state, buf, buf2 };
       break;
     }
     case 'eco':
@@ -123,7 +125,8 @@ export function applyMessage(s, m, now, recompute) {
       if ([...(m.add || []), ...(m.upd || [])].some((o) => o.e === 'pl') || (m.del || []).some((d) => d[0] === 'pl')) s.emit('players', s.players);
       break;
     case 'levels': s.levels = m.levels || {}; if (m.shop) s.shop = m.shop; recompute(); break;
-    case 'act': s.act = m.act; break;      // m.legends = Zuwachs, Kontostand kommt mit eco
+    case 'deck': s.pontons = m.pontons || []; s.pontonFree = m.free || 0; s.deck = makeDeck(s.act, s.pontons); break;
+    case 'act': s.act = m.act; s.deck = makeDeck(s.act, s.pontons); break;      // m.legends = Zuwachs, Kontostand kommt mit eco
     case 'event': setEvent(s, m.ev, now); break;
     case 'orders': setOrders(s, m, now); break;
     case 'records': s.records = m.records || []; break;

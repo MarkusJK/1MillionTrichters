@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TREE, BRANCHES, ICONS } from '../shared/tree.js';
-import { MK } from '../shared/defs.js';
 import { STATS, computeStats, nodeCost } from '../shared/stats.js';
 
 const by = new Map(TREE.map((n) => [n.id, n]));
@@ -33,8 +32,8 @@ test('Wirkungen verweisen auf echte Stats', () => {
   for (const n of TREE) {
     assert.ok(n.effects.length, n.id);
     for (const e of n.effects) {
-      if (e.unlock) assert.ok(MK.unlock.includes(e.unlock), n.id);
-      else assert.ok(e.stat in STATS && ['add', 'mult'].includes(e.op) && Number.isFinite(e.value), `${n.id} ${e.stat}`);
+      assert.ok(!e.unlock, `${n.id}: Freischaltungen gehören in den Kiosk`);
+      assert.ok(e.stat in STATS && ['add', 'mult'].includes(e.op) && Number.isFinite(e.value), `${n.id} ${e.stat}`);
     }
   }
   const { stats } = computeStats(Object.fromEntries(TREE.map((n) => [n.id, n.max])), TREE);
@@ -51,11 +50,6 @@ test('erreichbar, keine Zyklen, kein Knoten hängt an einem späteren Akt', () =
     for (const r of n.req) { assert.ok(by.has(r), `${n.id} -> ${r}`); assert.ok(by.get(r).act <= n.act, `${n.id} (Akt ${n.act}) braucht ${r}`); }
     visit(n.id);
   }
-});
-
-test('Mk 2 ab Akt 3, Mk 3 ab Akt 4', () => {
-  const at = (a) => computeStats(Object.fromEntries([...reach(a)].map((id) => [id, by.get(id).max])), TREE).unlock;
-  assert.deepEqual([2, 3, 4].map((a) => [at(a).has('mk2'), at(a).has('mk3')]), [[false, false], [true, false], [true, true]]);
 });
 
 test('Layout: Abstand mindestens 1, kaum Kreuzungen, Kanten laufen nicht durch fremde Knoten', () => {

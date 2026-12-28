@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { WATER_Y } from '../../../shared/defs.js';
 import { DISC } from '../gameplay/physics.js';
-import { GLSL_SKY, GLSL_WAVE } from './common.js';
+import { SDF, GLSL_SKY, GLSL_WAVE } from './common.js';
 
 export function createWater(U) {
   // Polares Gitter: innen fein, außen grob
@@ -16,7 +16,7 @@ export function createWater(U) {
     vertexShader: `uniform float uTime; uniform mat4 uReflM; varying vec3 vW; varying vec4 vR; varying float vH; ${GLSL_WAVE}
       void main(){ vec4 w=modelMatrix*vec4(position,1.); vH=waveH(w.xz); vR=uReflM*w; w.y+=vH; vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
     fragmentShader: `
-    uniform float uTime,uAmp,uTravel,uSpeed,uFogD,uReflOn,uDisc,uShoreC,uSceneZ,uWarm; uniform vec4 uDeck; uniform vec4 uIsles[4]; uniform sampler2D uNoise,uRefl,uShore; uniform vec3 uDeep,uShallow,uSunCol;
+    uniform float uTime,uAmp,uTravel,uSpeed,uFogD,uReflOn,uDisc,uShoreC,uSceneZ,uWarm; uniform vec4 uDeck; uniform vec4 uIsles[4]; uniform vec4 uSplash; uniform float uMorph; uniform sampler2D uNoise,uRefl,uShore,uSdf; uniform vec3 uDeep,uShallow,uSunCol;
     varying vec3 vW; varying vec4 vR; varying float vH; ${GLSL_SKY}
     float sdBox(vec2 p,vec2 c,vec2 b){ vec2 d=abs(p-c)-b; return length(max(d,0.))+min(max(d.x,d.y),0.); }
     void main(){
@@ -37,7 +37,7 @@ export function createWater(U) {
         vec2 sp=p-vec2(0.,uShoreC+uSceneZ); float sr=length(sp); float sd=texture2D(uShore,vec2(atan(sp.x,sp.y)/6.2831853+.5,.5)).r-sr;
         for(int i=0;i<4;i++) if(uIsles[i].z>0.) sd=min(sd,length(p-uIsles[i].xy-vec2(0.,uSceneZ))-uIsles[i].z);
         sd=mix(sd,60.,min(1.,step(1000.,sd)+step(uDisc,1000.)));
-        float hull=min(sdBox(p,vec2(0.,uDeck.y*.5),vec2(uDeck.x,uDeck.y*.5)),sdBox(p,vec2(0.,-4.7),vec2(5.05,4.5)));
+        vec4 dt=texture2D(uSdf,(p-vec2(${SDF.x0}.,${SDF.z0}.))/${SDF.size}.); float hull=min(mix(dt.r,dt.g,uMorph),sdBox(p,vec2(0.,-4.7),vec2(5.05,4.5)));
         float fN=texture2D(uNoise,q*.11+uTime*vec2(.012,.01)).r, fF=texture2D(uNoise,q*.5-uTime*vec2(.02,.03)).a;
         float ndv=max(dot(N,V),0.); float fres=.025+.975*pow(1.-ndv,5.); fres=min(fres,.93);
         float shal=exp(-max(sd,0.)*.16);
@@ -55,6 +55,7 @@ export function createWater(U) {
         float foam=0.; float hb=.16+.16*sin(uTime*1.4+p.x*.7+p.y*.6)+uSpeed*.35; foam+=smoothstep(hb+.42,hb-.08,hull+(fF-.5)*.8)*step(-.05,hull)*.95;
         float ring=abs(hull-1.05-.35*sin(uTime*.7)-(fN-.5)*1.3); foam+=smoothstep(.13,.0,ring)*smoothstep(.42,.58,fF)*.5;
         float sb=.8+.5*sin(uTime*.9+fN*9.); foam+=smoothstep(sb+.7,sb-.5,sd+(fF-.5)*1.4)*.75;
+        if(uSplash.z<2.2){ float sr2=sdBox(p,uSplash.xy,vec2(3.6))-uSplash.z*4.5; float am=(1.-uSplash.z/2.2)*uSplash.w; foam+=smoothstep(1.3,.1,abs(sr2+(fF-.5)*1.6))*smoothstep(.34,.55,fF+.25*am)*am*1.3; }
         if(uSpeed>.01){ float bz=-9.2-p.y; float w=smoothstep(0.,1.5,bz); float half_=3.2+bz*.16; float ed=abs(abs(p.x)-half_-bz*.22); float wake=w*exp(-bz*.028)*(smoothstep(half_,half_*.2,abs(p.x))*smoothstep(.36,.62,fF+.12*exp(-bz*.05))+smoothstep(1.4,.1,ed)*smoothstep(.38,.6,fF)*.9);
           float bow=p.y-uDeck.y; float bk=(abs(p.x)-uDeck.x); wake+=smoothstep(.9,.0,abs(bk-(-bow)*.32-.3))*step(bow,.5)*step(-uDeck.y-4.,bow)*smoothstep(.4,.65,fF)*.7; foam+=wake*uSpeed; }
         foam+=smoothstep(2.2,.0,rim)*smoothstep(.3,.6,fF+.25*smoothstep(1.2,0.,rim));

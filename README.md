@@ -41,29 +41,34 @@ Gespeichert wird automatisch in `saves/`.
 | Taste | Aktion |
 |---|---|
 | WASD, Maus, Umschalt, Leertaste | Laufen, Umsehen, Sprinten, Springen |
-| 1–9 / Mausrad | Werkzeug wählen |
+| 1–8 / Mausrad | Werkzeug wählen |
 | Linke / rechte Maustaste | Werkzeug benutzen / Zweitfunktion |
 | F | Trichtern, dann linke Maustaste halten und im grünen Bereich bleiben |
 | E | Kurz: benutzen, einlegen. Halten: Ware aus Maschine nehmen |
 | T | Ware ablegen, halten legt alles ab |
 | K / Tab | Kiosk (Pfand, für Dinge) / Skilltree (Punkte, für Werte) |
 | L | Leitstand: Warenfluss, Engpass, Aufträge |
-| B | Baumenü: 1–9 wählen, 0 blättert, R drehen, X abreißen, C kopiert einen Bereich, V fügt ihn ein |
-| U | Maschine auf Mk 2 / Mk 3 ausbauen |
+| B | Baumenü: 1–9 wählen, 0 blättert, T wechselt die Ausbaustufe, R drehen, X abreißen, C kopiert einen Bereich, V fügt ihn ein |
+| U | Bauteil gegen die nächste Ausbaustufe tauschen |
 | Q / G | Markieren / „Dosenbier saufn!“ |
 | C | Tauchen, in der Luft anhocken |
 | Esc / F9 | Menü / Admin (nur am Host-Rechner) |
 
 ## Werkzeuge
 
-Hand, Kescher, Dosensauger, Rohrzange, Megafon, Zapfpistole, Harpunennetz, Magnetboje, Trichterdrohne. Einmal am Kiosk gekauft, hat sie jeder. Tipp: Boje werfen, dann mit der Harpune in den Schwarm.
+Hand, Kescher, Dosensauger, Megafon, Zapfpistole, Harpunennetz, Magnetboje, Trichterdrohne. Einmal am Kiosk gekauft, hat sie jeder. Tipp: Boje werfen, dann mit der Harpune in den Schwarm.
 
 ## Fabrik
 
+- **Akt 1:** Dosenkorb → Holzband → Trichterständer. Volle Dosen mit E in den Korb, der Rest läuft.
 - **Akt 2:** Malz → Braukessel → Kühler → Trichterautomat. Dann der Kreislauf: Leergut → Dosenpresse → Dosenfüller → Export.
 - **Akt 3:** Kessel werfen Treber ab, die Wurstbude macht daraus einen Trichterbonus. Hopfen macht Fassbier zu Edelhell. Strom und Klos werden knapp.
 - **Akt 4:** Radler und Seebock. Der Durst wechselt und wird vorher angesagt, Lagerkisten und Sortierer helfen.
 - **Akt 5:** Edelhell, Radler und Seebock werden im Gärdom zu Kosmisch Export. Nur das nimmt der Mondtrichter.
+
+**Ausbaustufen:** Fast jede Maschine hat zwei bis vier Bauteile, zum Beispiel Einkochtopf → Braukessel → Sudwerk → Sudturm. Freischalten am Kiosk, tauschen mit U am selben Platz.
+
+**Pontons:** Seite „Platz“ im Baumenü. Andocken geht auch neben und hinter dem Boot.
 
 ## Endgame
 

@@ -32,7 +32,7 @@ const SHADOW = [1, 1.05, 1.2, 1.4, 1.5]; // Schattenbereich wächst mit dem Deck
 export function createEnvironment({ scene, renderer, camera }) {
   const U = makeUniforms(), atlas = new SignAtlas(), mats = createMaterials(U), signMat = matte(U, { map: atlas.tex, rough: 0.75 }); signMat.side = THREE.DoubleSide;
   const root = new THREE.Group(); root.name = 'world'; scene.add(root);
-  let time = 0, frame = 0, q = Q.high, W = 1280, H = 720, act = 0, cur = null, next = null, trip = null, kater = 0, katerT = 0, post = null, camUnder = 0;
+  let pontons = [], time = 0, frame = 0, q = Q.high, W = 1280, H = 720, act = 0, cur = null, next = null, trip = null, kater = 0, katerT = 0, post = null, camUnder = 0;
   const waveHeight = (x, z, t = time) => waveAt(x, z, t, U.uAmp.value, U.uTravel.value);
   const lakeWave = (x, z, t) => waveAt(x, z, t, U.uAmp.value, U.uTravel.value);
 
@@ -82,16 +82,18 @@ export function createEnvironment({ scene, renderer, camera }) {
 
   function setAct(n, { animate = false } = {}) {
     n = clamp(n | 0, 1, ACTS.length); if (trip) finish(); if (n === act) return;
-    if (!animate || !act) { if (cur) drop(cur); act = n; cur = load(n); show(cur); U.uDisc.value = PAL[n - 1].disc; mixPal(PAL[n - 1], PAL[n - 1], 0); pushPal(); boat.setDeck(n, false); fitShadow(); makeEnv(); U.uSceneZ.value = 0; return; }
+    if (!animate || !act) { if (cur) drop(cur); act = n; cur = load(n); show(cur); U.uDisc.value = PAL[n - 1].disc; mixPal(PAL[n - 1], PAL[n - 1], 0); pushPal(); boat.setDeck(n, false, pontons); fitShadow(); makeEnv(); U.uSceneZ.value = 0; return; }
     trip = { from: act, to: n, t: 0, swapped: false, lift: n === 5, grown: false }; act = n;
     if (trip.lift) { lake.visible = true; lake.position.y = WATER_Y - 0.03; U.uDisc.value = DISC.r; }
   }
+  // Pontonliste [[x,z]]; während der Reise nur merken, das neue Deck übernimmt sie dann.
+  function setPontons(l) { pontons = (l || []).map((p) => [p[0], p[1]]); if (act && !(trip && !trip.grown)) boat.setPontons(pontons); }
   function swap() {
     if (!next) next = load(trip.to); const old = cur; cur = next; next = null; show(cur); drop(old); trip.swapped = true;
     if (trip.lift) lake.visible = false; else U.uDisc.value = PAL[trip.to - 1].disc;
     mixPal(PAL[trip.to - 1], PAL[trip.to - 1], 0); pushPal(); makeEnv();
   }
-  function finish() { if (!trip) return; if (!trip.swapped) swap(); if (!trip.grown) boat.setDeck(trip.to, false); fitShadow(); trip = null; cur.group.position.set(0, 0, 0); U.uSceneZ.value = 0; U.uHaze.value = 0; U.uSpeed.value = 0; lake.visible = false; const p = PAL[act - 1]; U.uDisc.value = p.disc; mixPal(p, p, 0); }
+  function finish() { if (!trip) return; if (!trip.swapped) swap(); if (!trip.grown) boat.setDeck(trip.to, false, pontons); fitShadow(); trip = null; cur.group.position.set(0, 0, 0); U.uSceneZ.value = 0; U.uHaze.value = 0; U.uSpeed.value = 0; lake.visible = false; const p = PAL[act - 1]; U.uDisc.value = p.disc; mixPal(p, p, 0); }
   function travel(dt) {
     trip.t += dt; const dur = trip.lift ? 10 : TRAVEL, p = trip.t / dur, a = PAL[trip.from - 1], b = PAL[trip.to - 1];
     if (!next && !trip.swapped && p > 0.12) next = load(trip.to); // Aufbau im Nebel verstecken
@@ -102,7 +104,7 @@ export function createEnvironment({ scene, renderer, camera }) {
       const v = smooth(0, 0.22, p) * (1 - smooth(0.78, 1, p)); U.uSpeed.value = v; U.uTravel.value = (U.uTravel.value + dt * v * 11) % 100000; U.uHaze.value = smooth(0.1, 0.44, p) * (1 - smooth(0.56, 0.95, p));
       if (!trip.swapped && p >= 0.5) swap(); const z = trip.swapped ? SLIDE * Math.pow(1 - smooth(0.4, 1, p), 1.4) : -SLIDE_OUT[trip.from - 1] * Math.pow(smooth(0, 0.6, p), 1.4); cur.group.position.z = z; U.uSceneZ.value = z;
     }
-    if (!trip.grown && p > 0.58) { trip.grown = true; boat.setDeck(trip.to, true); fitShadow(); }
+    if (!trip.grown && p > 0.58) { trip.grown = true; boat.setDeck(trip.to, true, pontons); fitShadow(); }
     mixPal(a, b, smooth(0.3, 0.72, p)); if (p >= 1) finish();
   }
 
@@ -110,7 +112,7 @@ export function createEnvironment({ scene, renderer, camera }) {
     dt = Math.min(dt, 0.1); time = t; frame++; U.uTime.value = t; if (trip) travel(dt); boat.update(dt); events.update(dt, t, camPos || camera.position); pushPal(); cur?.update(dt, t); kater += (katerT - kater) * Math.min(1, dt * 1.5); if (kater < 0.003 && !katerT) kater = 0;
     const c = camPos || camera.position; camUnder = c.y < waveHeight(c.x, c.z) - 0.01 && Math.hypot(c.x, c.z - DISC.z) < U.uDisc.value ? 1 : 0; U.uUnder.value = camUnder;
     // Schattenkamera folgt dem Spieler, auf Texel gerastet
-    const D = U.uDeck.value, h = half; camera.getWorldDirection(fwd); const fl = Math.hypot(fwd.x, fwd.z) || 1, ahead = Math.max(0, h * 0.42 * SHADOW[act - 1] - 8) / fl, tx = clamp(c.x + fwd.x * ahead, -Math.max(0, D.x - h * 0.55), Math.max(0, D.x - h * 0.55)), tz = clamp(c.z + fwd.z * ahead, -8 + h * 0.62, Math.max(-8 + h * 0.62, D.y - h * 0.45)), s = 2 * h / q.shadow;
+    const D = U.uDeck.value, h = half; camera.getWorldDirection(fwd); const fl = Math.hypot(fwd.x, fwd.z) || 1, ahead = Math.max(0, h * 0.42 * SHADOW[act - 1] - 8) / fl, tx = clamp(c.x + fwd.x * ahead, -Math.max(0, D.x - h * 0.55), Math.max(0, D.x - h * 0.55)), tz = clamp(c.z + fwd.z * ahead, D.z + h * 0.62, Math.max(D.z + h * 0.62, D.y - h * 0.45)), s = 2 * h / q.shadow;
     right.set(P.sun.z, 0, -P.sun.x).normalize(); up.crossVectors(P.sun, right); tmp2.set(tx, 0, tz); const a = tmp2.dot(right), b = tmp2.dot(up); tmp2.addScaledVector(right, Math.round(a / s) * s - a).addScaledVector(up, Math.round(b / s) * s - b); sun.target.position.copy(tmp2); sun.position.copy(tmp2).addScaledVector(P.sun, 95);
   }
   let half = 31; const fwd = new THREE.Vector3();
@@ -132,7 +134,7 @@ export function createEnvironment({ scene, renderer, camera }) {
     if (!q.post && post) { post.dispose(); post = null; } resize(W, H); if (q.post && !post) post = createPost(renderer, scene, camera, W, H);
   }
   { const s = renderer.getSize(new THREE.Vector2()); W = s.x || 1280; H = s.y || 720; } setQuality('high');
-  return { setAct, update, waveHeight, deckGroup: boat.deckGroup, boatGroup: boat.boatGroup, render, setQuality, resize, setKater(v) { katerT = clamp(+v || 0, 0, 1); }, setEvent(t) { events.set(t || null); }, get travelling() { return !!trip; }, get act() { return act; }, uniforms: U };
+  return { setAct, setPontons, pontonGhost: boat.pontonGhost, update, waveHeight, deckGroup: boat.deckGroup, boatGroup: boat.boatGroup, render, setQuality, resize, setKater(v) { katerT = clamp(+v || 0, 0, 1); }, setEvent(t) { events.set(t || null); }, get travelling() { return !!trip; }, get act() { return act; }, uniforms: U };
 }
 
 function mergeQuads(list) {

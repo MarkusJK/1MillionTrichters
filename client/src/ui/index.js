@@ -57,7 +57,7 @@ export function createUI({ store, send, actions = {}, getIcon, models, audio }) 
     openLeitstand() { if (store.me === null) return; if (store.act < 2) return hud.toast('Den Leitstand gibt es ab Akt 2. Vorher gibt es nichts zu leiten.', 'info'); ui.closeAll(); act.unlock(); leit.show(); },
     openKiosk: (tab) => ui.openShop(tab),
     openShop(tab) { if (store.me === null) return; ui.closeAll(); act.unlock(); shop.show(tab); }, openFilter(b) { if (store.me === null) return; ui.closeAll(); act.unlock(); filter.show(b); },
-    closeAll() { leit.close(); shop.close(); filter.close(); tree.close(); menu.close(); win.close(); }, isOpen: open, setPrompt: (t) => hud.setPrompt(t), funnelHud: (o) => funnel.set(o), buildBar: (b) => build.set(b),
+    closeAll() { leit.close(); shop.close(); filter.close(); tree.close(); menu.close(); win.close(); }, isOpen: open, setPrompt: (t) => hud.setPrompt(t), funnelHud: (o) => funnel.set(o), buildBar: (b, lv) => build.set(b, lv),
     update(dt) { hud.update(dt, open()); funnel.update(dt); build.update(dt); tree.update(dt); leit.update(dt); shop.update(dt); if ((humT -= dt) <= 0) { humT = 0.25; audio?.drones?.((store.things || []).filter((t) => t.tool === 'drohne' && t.x !== undefined)); } },
     result: (r) => hud.result(r), actCard: (n) => hud.actCard(n), showWin: () => win.show(), feed: hud.feed, _tree: tree,
   };

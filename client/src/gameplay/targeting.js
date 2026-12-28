@@ -1,6 +1,8 @@
 // Zielauswahl fürs Fadenkreuz: Strahl gegen Kisten/Punkte. Rein, ohne Three.
-import { BUILDINGS, FIXTURES, GIMMICKS, ROOF, WATER_Y, ACTS } from '../../../shared/defs.js';
-const TALL = { belt: 0.35, splitter: 0.5, filter: 0.6, tunnel: 0.6, storage: 1.3, solar: 1.2 };
+import { BUILDINGS, FIXTURES, GIMMICKS, ROOF, WATER_Y, makeDeck } from '../../../shared/defs.js';
+const TALL = { belt: 0.35, splitter: 0.5, filter: 0.6, tunnel: 0.6, storage: 1.3, solar: 1.2, korb: 1.2 };
+/** Akt-Nummer oder fertige Fläche (store.deck) */
+const shape = (a) => (a?.has ? a : makeDeck(a));
 export const heightOf = (b) => TALL[b] ?? 1.9;
 export const lookDir = (yaw, pitch) => [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
 export function rayBox(o, d, lo, hi) {
@@ -69,15 +71,15 @@ export function inCone(pickups, o, d, range, cos, skip) {
 export function hitWorld(buildings, act, o, d, max = 60) {
   const h = hitBuilding(buildings, o, d, max); let t = h ? h.t : max;
   if (d[1] < -1e-4) {
-    const D = ACTS[act - 1].deck, td = -o[1] / d[1], x = o[0] + d[0] * td, z = o[2] + d[2] * td;
-    if (td > 0 && td < t && x >= D.x0 && x <= D.x1 && z >= D.z0 && z <= D.z1) t = td;
+    const td = -o[1] / d[1], x = o[0] + d[0] * td, z = o[2] + d[2] * td;
+    if (td > 0 && td < t && shape(act).has(x, z)) t = td;
     else { const tw = (WATER_Y - o[1]) / d[1]; if (tw > 0 && tw < t) t = tw; }
   }
   return [o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t];
 }
 /** Harpunenziel: Fadenkreuzstrahl auf Deck/Wasser, waagerecht auf die Reichweite begrenzt. */
 export function harpAim(act, o, d, range) {
-  const D = ACTS[act - 1].deck, on = (x, z) => x >= D.x0 && x <= D.x1 && z >= D.z0 && z <= D.z1, h = Math.hypot(d[0], d[2]) || 1e-6;
+  const on = shape(act).has, h = Math.hypot(d[0], d[2]) || 1e-6;
   const flat = (y) => (d[1] < -1e-4 ? ((y - o[1]) / d[1]) * h : Infinity);
   let dist = Math.min(flat(0), range), x = o[0] + (d[0] / h) * dist, z = o[2] + (d[2] / h) * dist;
   if (!on(x, z)) { dist = Math.min(flat(WATER_Y), range); x = o[0] + (d[0] / h) * dist; z = o[2] + (d[2] / h) * dist; }

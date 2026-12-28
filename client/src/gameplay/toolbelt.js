@@ -4,7 +4,7 @@ import { TOOL, accepts, cycleTool } from './tools/logic.js';
 import { createPreview } from './tools/preview.js';
 import { lookDir } from './targeting.js';
 
-const SAY = { full: 'Hände voll. F drücken, dann wird das was.', tank: 'Kanister voll. F trichtern oder mit Rechtsklick in eine Maschine pusten.', empty: 'Kanister ist leer.', where: 'Maschine oder Kiste anvisieren, die das nimmt.', machine: 'Da ist keine Maschine.', cool: 'Noch nicht bereit.', ammo: 'Kein Bier im Magazin. Erst Dosen sammeln.', aim: 'Kein Ziel in Reichweite.' };
+const SAY = { full: 'Hände voll. F drücken, dann wird das was.', tank: 'Kanister voll. F trichtern oder mit Rechtsklick in eine Maschine pusten.', empty: 'Kanister ist leer.', where: 'Maschine oder Kiste anvisieren, die das nimmt.', cool: 'Noch nicht bereit.', ammo: 'Kein Bier im Magazin. Erst Dosen sammeln.', aim: 'Kein Ziel in Reichweite.' };
 export function createToolbelt({ store, send, player, scene, camera, models, audio, interact, toast }) {
   const tools = Object.fromEntries(TOOLS.map((t) => [t.id, TOOL[t.id]()])), see = createPreview(scene, camera), vm = models.viewmodel;
   let wasL = false, wasR = false, spent = 0, sayAt = 0, last = 'hand', T = 0, used = null, blowAt = 0, shotAt = null;
@@ -28,7 +28,7 @@ export function createToolbelt({ store, send, player, scene, camera, models, aud
       if (!active) { tool.reset?.(); pose('hold', false); pose('alt', false); pose('aim', false); see.show(null, player, dt, T); wasL = m.l; wasR = m.r; return null; }
       const S = store.stats, hands = interact.free(), tankRoom = store.hasTool('sauger') ? Math.max(0, Math.floor(S.suckTank + 1e-6) - store.tank.length - interact.pendingIn('tank')) : 0;
       const c = {
-        l: m.l, r: m.r, lDown: m.l && !wasL, lUp: !m.l && wasL, rDown: m.r && !wasR, S, act: store.act, eye: player.eye, dir: lookDir(player.body.yaw, player.body.pitch), now: now(),
+        l: m.l, r: m.r, lDown: m.l && !wasL, lUp: !m.l && wasL, rDown: m.r && !wasR, S, act: store.deck, eye: player.eye, dir: lookDir(player.body.yaw, player.body.pitch), now: now(),
         pickups: store.pickups, pending: interact.pending, room: hands + tankRoom, tankRoom, tank: store.tank, buildings: store.buildings, players: store.players, npcs: store.npcs, me: store.me, order: store.orders.active,
         ammo: Math.max(0, store.beers() - spent), cd: store.cdLeft(id), machine: (b) => store.machines[b.id], held: (b) => interact.held(b),
       };
@@ -51,8 +51,7 @@ export function createToolbelt({ store, send, player, scene, camera, models, aud
         if (a.cans.length) { interact.scoop(a.cans, a.at); a.cans.slice(0, 7).forEach((_, i) => setTimeout(() => audio.play('pick', { vol: 0.55 + i * 0.06 }), 90 + i * 48)); setTimeout(() => models.fx('points', { x: a.at.x, y: a.at.y + 0.8, z: a.at.z, text: '+' + a.cans.length, size: 0.24 + Math.min(0.3, a.cans.length * 0.03), life: 0.8 }), 110); }
         break;
       }
-      case 'sauger': if (a.cans) { interact.take(a.cans, 'tank'); audio.play('pick', { vol: 0.5 }); } else if (a.target && T - blowAt > 0.18) { blowAt = T; const i = c.tank.find((x) => accepts(a.target, x.k, c.order, c.held(a.target))); models.fx('blow', { pid: store.me, id: a.target.id, k: i?.k, count: 1 }); audio.play('drop', { vol: 0.4 }); } break;
-      case 'zange': vm.use('fire'); player.punch(1.5); setTimeout(() => { audio.play('wrench', { vol: 1 }); models.fx('wrench', { pid: store.me, id: a.target.id }); }, 90); break;
+      case 'sauger': if (a.cans) { interact.take(a.cans, 'tank'); models.fx('suck', { pid: store.me, items: a.cans }); audio.play('pop', { vol: 0.5 }); } else if (a.target && T - blowAt > 0.18) { blowAt = T; const i = c.tank.find((x) => accepts(a.target, x.k, c.order, c.held(a.target))); models.fx('blow', { pid: store.me, id: a.target.id, k: i?.k, count: 1 }); audio.play('drop', { vol: 0.4 }); } break;
       case 'megafon': vm.use('fire'); player.punch(1.5); audio.play('mega', { vol: 0.7 }); audio.shout(store.myCrew?.id || 'richard', 'Dosenbier saufn!'); models.fx('mega', { pid: store.me }); break;
       case 'pistole': spent++; shotAt = a.target; vm.use('fire'); player.punch(0.5); audio.play('gun', { vol: 0.8 }); models.fx('gun', { pid: store.me, e: a.target.e, id: a.target.id }); setTimeout(() => audio.play('splat', { vol: 0.5, pos: at(a.target) }), 120 + a.target.dist * 45); break;
       case 'harpune': { const delay = 160 + a.at.dist * 18; vm.use('fire', { cd: c.S.harpCd }); audio.play('harpoon', { vol: 0.9 }); player.punch(3); if (a.cans.length) setTimeout(() => audio.play('net', { vol: 0.7 }), delay); models.fx('harpoon', { pid: store.me, x: a.at.x, y: a.at.y, z: a.at.z, n: a.cans.length }); interact.expect(a.cans, delay); break; }
@@ -63,7 +62,7 @@ export function createToolbelt({ store, send, player, scene, camera, models, aud
   /** Eigener Treffer bestätigt: Zahl übers Ziel */
   B.hit = (n) => { if (shotAt) models.fx('points', { x: shotAt.x, y: shotAt.y + 0.5, z: shotAt.z, text: '+' + fmt(n), size: 0.28, life: 0.9 }); };
   // Dauerbewegungen ans Viewmodel, nur bei Wechsel
-  const held = {}; function pose(k, on) { on = !!on; if (held[k] !== on) { held[k] = on; vm.use(k, on); } }
+  const held = {}; function pose(k, on) { on = !!on; if (held[k] !== on) { held[k] = on; vm.use(k, on, k === 'hold' && store.tool === 'sauger' ? { cone: { range: store.stats.suckRange, half: 0.55 } } : undefined); } }
   store.on('you', () => { spent = 0; });
   store.on('fx', (m) => { if (m.k !== 'error') return; spent = 0; if (used && now() - used.at < 900 && used.id !== 'megafon') delete store.cooldowns[used.id]; used = null; });   // Wurf abgelehnt: sofort wieder bereit
   // Neues Werkzeug: wer noch mit bloßen Händen dasteht, hält es sofort.

@@ -1,6 +1,6 @@
 // Skilltree. Die Tabelle unten ist die Quelle, Positionen und Beschreibungen werden daraus deterministisch erzeugt,
 // damit Text und Wirkung nie auseinanderlaufen. Kosten = Einheit × SCALE[cur][akt] (die Stellschraube fürs Balancing).
-import { BUILDINGS, MK } from './defs.js';
+import { BUILDINGS } from './defs.js';
 
 export const ICONS = ['funnel', 'can', 'net', 'vacuum', 'belt', 'splitter', 'tunnel', 'malt', 'kettle', 'hops', 'snow', 'gear', 'bolt', 'toilet',
   'sun', 'keg', 'crew', 'star', 'music', 'clock', 'coin', 'moon', 'shoe', 'wave', 'arm', 'hand', 'foam', 'heart', 'rocket', 'megaphone',
@@ -20,7 +20,7 @@ export const BRANCHES = [
 
 // Kosten-Einheiten je Akt
 export const SCALE = {
-  points: { 1: 32, 2: 650, 3: 11000, 4: 320000, 5: 4000000 },
+  points: { 1: 36, 2: 1300, 3: 55000, 4: 10000000, 5: 170000000 },
   legends: { 1: 1, 2: 1, 3: 1, 4: 1, 5: 1 },
 };
 
@@ -28,14 +28,14 @@ export const SCALE = {
 const LABEL = {
   moveSpeed: ['Lauftempo', 'm/s'], swimSpeed: ['Schwimmtempo', 'm/s'], jump: ['Sprungkraft', ''], reach: ['Reichweite', 'm'], carryCap: ['Tragekapazität', ''],
   pickRadius: ['Sammelradius', 'm'], netRadius: ['Kescherradius', 'm'], netReach: ['Kescherreichweite', 'm'], netCd: ['Kescherpause', 's'],
-  suckRange: ['Saugweite', 'm'], suckRate: ['Saugleistung', 'Dosen/s'], suckTank: ['Platz im Saugkanister', ''], wrenchBoost: ['Rohrzangen-Schub', 'x'], wrenchDur: ['Dauer des Rohrzangen-Schubs', 's'], wrenchCd: ['Pause der Rohrzange', 's'],
+  suckRange: ['Saugweite', 'm'], suckRate: ['Saugleistung', 'Dosen/s'], suckTank: ['Platz im Saugkanister', ''], korbCap: ['Platz im Dosenkorb', '%'], korbCatch: ['Fangradius von Fangkorb und Treibnetz', 'm'],
   megaBoost: ['Megafon-Schub', 'x'], megaDur: ['Megafon-Dauer', 's'], megaCd: ['Megafon-Pause', 's'], megaHand: ['Trichterdauer am Megafon', ''], gunRate: ['Schussfolge der Zapfpistole', '/s'], gunRange: ['Reichweite der Zapfpistole', 'm'], gunMult: ['Zapfpistolen-Faktor', 'x'],
   buoyRange: ['Wurfweite der Boje', 'm'], buoyRadius: ['Bojenradius', 'm'], buoyDur: ['Dauer der Boje', 's'], buoyCd: ['Pause der Boje', 's'], droneCount: ['Drohne je Spieler', ''], droneRange: ['Drohnenreichweite', 'm'], droneRadius: ['Suchradius der Drohne', 'm'], droneCarry: ['Tragkraft der Drohne', ''], droneSpeed: ['Drohnentempo', 'm/s'],
   harpRange: ['Harpunenreichweite', 'm'], harpRadius: ['Netzradius', 'm'], harpCd: ['Nachladezeit der Harpune', 's'], dual: ['Trichter gleichzeitig', ''],
   handSize: ['Trichter je Bier von Hand', ''], gulpCans: ['Dose je Trichtervorgang', ''], handTime: ['Trichterdauer', ''], handFoam: ['Schaumtoleranz', ''],
   handPoints: ['Punkte von Hand', ''], handSeconds: ['s Automatenleistung je sauberem Trichter', ''], comboStep: ['Punkte je Serientreffer', '%'], comboMax: ['Serien-Obergrenze', '%'],
   spawnRate: ['Dosennachschub', '/s'], spawnMax: ['Dosen gleichzeitig unterwegs', ''], canSize: ['Bier je Dose', ''], floatValue: ['Wert von Treibgut', ''],
-  pointMult: ['alle Punkte', '%'], pfandMult: ['Pfand', '%'], buildCost: ['Baukosten', '%'], warmQ: ['Punkte je warmem Bier', 'x'], coldQ: ['Punkte je Fassbier', 'x'], premiumQ: ['Punkte je Edelhell', 'x'], exportQ: ['Punkte je Export', 'x'], radlerQ: ['Punkte je Radler', 'x'], bockQ: ['Punkte je Seebock', 'x'], kosmosQ: ['Punkte je Kosmisch Export', 'x'],
+  pointMult: ['alle Punkte', '%'], pfandMult: ['Pfand', '%'], buildCost: ['Baukosten samt Pontons', '%'], warmQ: ['Punkte je warmem Bier', 'x'], coldQ: ['Punkte je Fassbier', 'x'], premiumQ: ['Punkte je Edelhell', 'x'], exportQ: ['Punkte je Export', 'x'], radlerQ: ['Punkte je Radler', 'x'], bockQ: ['Punkte je Seebock', 'x'], kosmosQ: ['Punkte je Kosmisch Export', 'x'],
   wurstMax: ['Bonus bei satter Mannschaft', '%'], thirstMult: ['Punkte beim aktuellen Durst', '%'], canSpeed: ['Tempo von Presse und Füller', '%'], mixSpeed: ['Tempo von Zitronenpresse und Mischer', '%'], bockSpeed: ['Reifetempo', '%'], domSpeed: ['Tempo im Gärdom', '%'],
   beltSpeed: ['Bandtempo', 'Zellen/s'], machineSpeed: ['Tempo aller Maschinen', '%'], maltBatch: ['Malz je Lieferung', ''], brewBatch: ['Bier je Malz', ''], brewSpeed: ['Brautempo', '%'],
   coolSpeed: ['Kühltempo', '%'], hopsSpeed: ['Hopfenwachstum', '%'], refineSpeed: ['Veredlungstempo', '%'], funnelSpeed: ['Tempo der Trichtermaschinen', '%'], funnelMult: ['Trichter je Automat', '%'],
@@ -43,11 +43,10 @@ const LABEL = {
   npcCount: ['Helfer aus der Crew', ''], npcSpeed: ['Lauftempo der Helfer', 'm/s'], npcCarry: ['Dosen je Helfergang', ''], npcSize: ['Trichter je Helferdose', ''], npcDrinkTime: ['Trinkdauer der Helfer', 's'],
   eventRate: ['Eventhäufigkeit', '%'], syncMult: ['Synchron-Faktor', 'x'], eventReward: ['Eventbelohnung', '%'], wapoFine: ['Bußgeld', '%'],
 };
-const MKS = Object.fromEntries([1, 2].map((i) => [MK.unlock[i], `Maschinen lassen sich auf Mk ${i + 1} ausbauen: ×${MK.speed[i]} Tempo, ×${String(MK.need[i]).replace('.', ',')} Strom und Klo`]));
 const num = (v) => Math.abs(+v.toFixed(3)).toLocaleString('de-DE', { maximumFractionDigits: 2 });
 const sign = (v) => (v < 0 ? '−' : '+');
 export function effectText(e) {
-  if (e.unlock) return MKS[e.unlock] || `Schaltet ${BUILDINGS[e.unlock].name} frei`;
+  if (e.unlock) return `Schaltet ${BUILDINGS[e.unlock].name} frei`;
   const [label, u] = LABEL[e.stat];
   if (e.op === 'mult') return `${sign(e.value - 1)}${num((e.value - 1) * 100)} % ${label}`;
   if (u === '%') return `${sign(e.value)}${num(e.value * 100)} % ${label}`;
@@ -138,7 +137,7 @@ const T = {
     [['l_ordnung', 'Deck aufräumen', 'box', 1, 1.2, 2, 1.6, 'root', 'moveSpeed*1.03 spawnMax+4', 'Wer hat die Angel auf den Grill gelegt?']],
     [['l_werkzeug', 'Werkzeugkasten', 'wrench', 1, 2, 2, 1.7, 'l_ordnung', 'buildCost*0.94', 'Ein Hammer, zwölf Inbusschlüssel, kein passender.'],
       ['l_kuehlbox', 'Kühlboxen stapeln', 'snow', 1, 2, 2, 1.6, 'l_ordnung', 'carryCap+1', 'Tetris, aber mit Konsequenzen.']],
-    [['l_hebel', 'Längerer Hebel', 'wrench', 2, 1, 2, 1.7, 'l_werkzeug|s_pfand', 'wrenchBoost+0.1 wrenchDur+4', 'Archimedes hätte die Rohrzange geliebt.'],
+    [['l_hebel', 'Korbflechterdiplom', 'net', 2, 1, 2, 1.7, 'l_werkzeug|s_pfand', 'korbCap*1.35 korbCatch+1', 'Volkshochschule Neustrelitz, drei Abende, ein Diplom.'],
       ['l_klappe', 'Ladeluke frei', 'tunnel', 2, 1.5, 1, 1, 'l_werkzeug|l_kuehlbox', 'machineSpeed*1.08', 'Führt an der Bilgepumpe vorbei. Nicht hinschauen.', 'K'],
       ['l_kisten', 'Kisten beschriften', 'box', 2, 0.8, 1, 1, 'l_kuehlbox', 'storageCap+0.5', 'Edding auf Holz. Auf allen steht „Sonstiges“.']],
     [['l_kugel', 'Kugellager', 'belt', 2, 1, 3, 1.5, 'l_hebel', 'beltSpeed+0.4', 'Aus einem Rollkoffer. Der Besitzer kam mit Rucksack heim.'],
@@ -146,13 +145,13 @@ const T = {
       ['l_stapel', 'Blechbiegen', 'can', 2, 1, 3, 1.6, 'l_kisten', 'canSpeed*1.12', 'Presse und Füller haben einen Rhythmus. Es ist Schlager.']],
     [['l_spund', 'Spundlochfinder', 'keg', 3, 0.8, 1, 1, 'l_kugel', 'packSize+2', 'Laut Anleitung oben. Laut Boden unten.'],
       ['l_takt', 'Taktgeber', 'clock', 3, 1.5, 3, 1.6, 'l_plan', 'machineSpeed*1.06', 'Tack. Tack. Tack. Prost.'],
-      ['l_mk2', 'Umbausatz Mk 2', 'wrench', 3, 1.4, 1, 1, 'l_plan', '!mk2', 'Gleiche Maschine, mehr Schrauben, weniger Garantie.', 'K'],
+      ['l_mk2', 'Schwimmkörper vom Schrott', 'anchor', 3, 1.4, 1, 1, 'l_plan', 'buildCost*0.85', 'Drei Fässer, ein Zurrgurt. Schwimmt meistens.', 'K'],
       ['l_sonne', 'Sonnenseite gebucht', 'sun', 3, 0.8, 1, 1, 'l_plan|l_stapel', 'powerCap+0.2', 'Mecklenburg hat Sonne. Der Prospekt hatte recht.'],
       ['l_spar', 'Energiesparmodus', 'bolt', 3, 0.8, 3, 1.5, 'l_stapel', 'powerUse*0.94', 'Kühlschranklicht aus, Problem gelöst.']],
     [['l_gross', 'Großgebinde', 'keg', 4, 0.8, 3, 1.6, 'l_spund', 'packSize+2', 'Wird mit dem Kran serviert.'],
       ['l_express', 'Expressband', 'belt', 4, 0.6, 3, 1.5, 'l_spund|l_takt', 'beltSpeed+0.6', 'Hausboote dürfen 10 km/h. Bänder nicht. Bänder können.'],
       ['l_schicht', 'Dreischichtbetrieb', 'gear', 4, 1.6, 3, 1.6, 'l_takt', 'machineSpeed*1.04', 'Früh, spät und Kater.'],
-      ['l_mk3', 'Umbausatz Mk 3', 'gear', 4, 3, 1, 1, 'l_mk2', '!mk3', 'Der Typ im Baumarkt duzt uns inzwischen.', 'K'],
+      ['l_mk3', 'Stammkarte im Baumarkt', 'coin', 4, 3, 1, 1, 'l_mk2', 'buildCost*0.85 machineSpeed*1.1', 'Der Typ an der Säge duzt uns inzwischen.', 'K'],
       ['l_wechsel', 'Bessere Wechselrichter', 'sun', 4, 0.8, 3, 1.5, 'l_sonne|l_spar', 'powerCap+0.15', 'Summen jetzt in B-Dur.']],
     [['l_tank', 'Tanklogistik', 'keg', 5, 0.8, 3, 1.6, 'l_gross|l_express', 'packSize*1.25', 'Die Müritz wäre auch noch ein Tank.'],
       ['l_overdrive', 'Übertaktung', 'bolt', 5, 1.2, 1, 1, 'l_express|l_schicht', 'machineSpeed*1.2 powerUse*1.35', 'Die Drehzahlanzeige zeigt jetzt nach unten. Eine Runde weiter.', 'K'],

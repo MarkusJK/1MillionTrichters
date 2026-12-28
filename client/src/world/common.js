@@ -36,7 +36,7 @@ export function makeUniforms() {
     uZenith: v(C('#2a6fb5')), uMid: v(C('#8cc4e8')), uHorizon: v(C('#ffe2b0')), uGlowCol: v(C('#ffb35c')), uSunCol: v(C('#fff0d0')), uMist: v(C('#f6e3c4')),
     uSunDir: v(new THREE.Vector3(0.4, 0.4, 0.7).normalize()), uHaze: v(0), uFall: v(3), uFogD: v(0.0016), uSpace: v(0), uUnder: v(0),
     uCloud: v(0.5), uCloudCol: v(C('#fff4e2')), uCloudShade: v(C('#b9a9b8')), uDeep: v(C('#0d4a63')), uShallow: v(C('#4fa39a')), uUnderCol: v(C('#0f5f66')),
-    uGlow: v(1), uStencil: v(null), uGrow: v(new THREE.Vector2(1, 1)), uDeck: v(new THREE.Vector4(5, 8, 0, 0)),
+    uGlow: v(1), uStencil: v(null), uGrow: v(0), uSdf: v(null), uMorph: v(1), uSplash: v(new THREE.Vector4(0, 0, 9, 0)), uDeck: v(new THREE.Vector4(5, 8, 0, 0)),
     uNoise: v(noiseTexture()), uShore: v(null), uShoreC: v(10), uIsles: v([0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, -1, 0))), uSceneZ: v(0),
     uDisc: v(1e5), uRefl: v(null), uReflOn: v(0), uReflM: v(new THREE.Matrix4()), uWarm: v(0),
   };
@@ -74,10 +74,10 @@ export function matte(U, { mode = '', side = THREE.FrontSide, rough = 0.85, map 
   m.onBeforeCompile = (s) => {
     for (const k in U) s.uniforms[k] = U[k];
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
-      uniform float uTime; uniform vec2 uGrow; varying vec3 vWP; varying float vGlow; varying vec3 vLP; ${map ? '' : 'attribute float aGlow;'} ${mode === 'grow' || mode === 'deck' ? 'attribute vec2 aAnchor;' : ''} ${GLSL_WAVE}`)
+      uniform float uTime; uniform float uGrow; varying vec3 vWP; varying float vGlow; varying vec3 vLP; ${map ? '' : 'attribute float aGlow;'} ${mode === 'deck' ? 'attribute vec3 aKind; varying vec3 vK;' : ''} ${GLSL_WAVE}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
       vGlow=${map ? '0.' : 'aGlow'}; vLP=position;
-      ${mode === 'grow' || mode === 'deck' ? 'transformed.xz+=aAnchor*(uGrow-1.); vLP=transformed;' : ''}
+      ${mode === 'grow' ? 'transformed.y-=uGrow;' : mode === 'deck' ? 'vK=aKind;' : ''}
       vec4 wp0=vec4(transformed,1.);
       #ifdef USE_INSTANCING
         wp0=instanceMatrix*wp0; vec3 ip=(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xyz;
@@ -87,7 +87,7 @@ export function matte(U, { mode = '', side = THREE.FrontSide, rough = 0.85, map 
       #endif
       vWP=(modelMatrix*wp0).xyz;`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      uniform float uTime,uGlow,uFogD; uniform sampler2D uNoise,uStencil; uniform vec4 uDeck; uniform vec3 uSunCol; varying vec3 vWP; varying float vGlow; varying vec3 vLP; ${GLSL_SKY}`)
+      uniform float uTime,uGlow,uFogD; uniform sampler2D uNoise,uStencil,uSdf; uniform float uMorph; ${mode === 'deck' ? 'varying vec3 vK;' : ''} uniform vec3 uSunCol; varying vec3 vWP; varying float vGlow; varying vec3 vLP; ${GLSL_SKY}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
       ${mode === 'deck' ? DECK_FRAG : ''}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
@@ -104,8 +104,31 @@ export function matte(U, { mode = '', side = THREE.FrontSide, rough = 0.85, map 
 // Deck: jede frühere Ausbaustufe behält eigene Planken (Ton, Richtung). Stahlnaht an den Stufen, Fugen der Floßmodule (8 m),
 // Laufwege, Schablonenschrift und Luken sind nur gemalt, alles bleibt flach und bebaubar. Jede vierte Plankenfuge = Rasterlinie.
 const R4 = ACTS.map((a) => `vec2(${a.deck.x1.toFixed(1)},${a.deck.z1.toFixed(1)})`);
+// Deckfläche als Abstandstextur: R = alte, G = neue Kontur (positiv = Wasser), uMorph blendet
+export const SDF = { x0: -64, z0: -48, size: 128, res: 256 };
 const DECK_FRAG = `
- { vec2 p=vLP.xz; vec2 fwp=max(fwidth(p),vec2(.0001)); float far=smoothstep(.02,.12,max(fwp.x,fwp.y));
+ float ed=-mix(texture2D(uSdf,(vLP.xz-vec2(${SDF.x0}.,${SDF.z0}.))/${SDF.size}.).r,texture2D(uSdf,(vLP.xz-vec2(${SDF.x0}.,${SDF.z0}.))/${SDF.size}.).g,uMorph);
+ if(vK.z<.5&&uMorph<.999&&ed<0.) discard;
+ if(vK.z>.5){ // Ponton: selbst gezimmert, eigener Rahmen, vier Bauarten
+   bool air=vK.z>9.; float kind=mod(vK.z,10.)-1.; vec2 p=vLP.xz,q=p-vK.xy; vec2 fwp=max(fwidth(p),vec2(.0001)); float fm=max(fwp.x,fwp.y); float sd=fract(sin(dot(vK.xy,vec2(12.7,39.3)))*4375.5);
+   if(air) ed=4.-max(abs(q.x),abs(q.y));
+   bool cr=sd>.5; if(kind<.5) cr=mod(floor(p.x*.5)+floor(p.y*.5),2.)>.5; vec2 a=cr?p.yx:p,fa=cr?fwp.yx:fwp;
+   vec3 lo=vec3(.44,.30,.155),hi=vec3(.68,.50,.30),fr=vec3(.035,.17,.26);
+   if(kind>2.5){ lo=vec3(.15,.23,.135); hi=vec3(.26,.35,.205); fr=vec3(.52,.115,.045); } else if(kind>1.5){ lo=vec3(.25,.12,.065); hi=vec3(.39,.205,.115); fr=vec3(.68,.60,.44); } else if(kind>.5){ lo=vec3(.10,.215,.265); hi=vec3(.185,.335,.385); fr=vec3(.70,.38,.025); }
+   float px=a.x*4.,id=floor(px),fw=fa.x*4.; float r1=fract(sin(id*12.99+sd*91.)*43758.5),r2=fract(sin((id+floor(a.y*.5)*17.)*78.2+sd*7.)*12543.7);
+   float gr=texture2D(uNoise,vec2(a.x*1.9+r1*3.,a.y*.12+r2)).a; float worn=texture2D(uNoise,p*.31+sd).r*.6+gr*.4;
+   vec3 w=mix(lo,hi,kind<1.5&&kind>.5?r1:r2*.7+r1*.3)*(.74+gr*.5); if(kind>.5) w=mix(w,vec3(.46,.32,.19)*(.7+gr*.5),smoothstep(.54,.64,worn)*.75);
+   float e=abs(fract(px)-.5); w*=1.-.6*smoothstep(.46-fw,.478,e)*clamp(.16/fw,0.,1.);
+   vec2 g=abs(fract(p+.5)-.5); vec2 gl=1.-smoothstep(vec2(.011),vec2(.011)+fwp*1.5,g); w*=1.-.38*max(gl.x,gl.y);
+   float sy=abs(fract(a.y+.5)-.5)-.07; float nail=(1.-smoothstep(.010,.014+fm,length(vec2(abs((fract(px)-.5)*.25)-.06,sy))))*clamp(.02/fm,0.,1.); w=mix(w,vec3(.12,.09,.07),nail*.8);
+   float wear=smoothstep(.30,.62,worn); float e8=4.-max(abs(q.x),abs(q.y)); vec2 al=abs(q); float along=al.x>al.y?q.y:q.x;
+   // Rahmen, Stoß und Kupplungsbleche
+   float frm=1.-smoothstep(.17,.17+fm,e8); w=mix(w,fr*(.75+gr*.4)*(.8+.35*wear),frm); w*=1.-.45*(1.-smoothstep(.012,.012+fm,abs(e8-.19)));
+   float inner=step(.6,ed); float pl=step(abs(abs(along)-2.),.26)*(1.-smoothstep(.30,.30+fm,e8))*inner; w=mix(w,vec3(.30,.33,.34)*(.85+gr*.3),pl); vec2 bv=vec2(abs(abs(abs(along)-2.)-.16),e8-.2); w=mix(w,vec3(.07),pl*(1.-smoothstep(.022,.026+fm,length(bv))));
+   w*=1.-.7*inner*(1.-smoothstep(.02,.02+fm,e8));
+   vec2 tu=vec2((2.-q.x)/4.,(q.y+3.3)/1.); if(tu.x>0.&&tu.x<1.&&tu.y>0.&&tu.y<1.){ float n=floor(fract(sd*7.31)*8.)+8.; vec2 tc=vec2((mod(n,2.)+tu.x)*.5,1.-(floor(n*.5)+1.-tu.y)*.125); w=mix(w,vec3(.88,.81,.64),texture2D(uStencil,tc).r*(.30+.40*wear)); }
+   w=mix(w,vec3(.085,.085,.09)*(.8+gr*.5),(1.-smoothstep(.09,.09+fm,ed))*.85); diffuseColor.rgb=w;
+ } else { vec2 p=vLP.xz; vec2 fwp=max(fwidth(p),vec2(.0001)); float far=smoothstep(.02,.12,max(fwp.x,fwp.y));
    vec2 S0=${R4[0]},S1=${R4[1]},S2=${R4[2]},S3=${R4[3]};
    float d0=max(abs(p.x)-S0.x,p.y-S0.y),d1=max(abs(p.x)-S1.x,p.y-S1.y),d2=max(abs(p.x)-S2.x,p.y-S2.y),d3=max(abs(p.x)-S3.x,p.y-S3.y);
    float sec=step(0.,d0)+step(0.,d1)+step(0.,d2)+step(0.,d3);
@@ -135,15 +158,14 @@ const DECK_FRAG = `
    if(sec>=2.){ // Modulfugen, Eckwinkel, Schrift
      vec2 md=min(ml,8.-ml); float seam=1.-smoothstep(.022,.022+max(fwp.x,fwp.y)*1.2,min(md.x,md.y)); w*=1.-.55*seam;
      float cor=step(max(md.x,md.y),.95)*step(.16,min(md.x,md.y))*(1.-smoothstep(.24,.24+fwp.x,min(md.x,md.y))); w=mix(w,paint,cor*(.22+.35*wear)*(1.-lanes));
-     if(mod(mi.x+mi.y,2.)>.5&&lanes<.5){ vec2 tu=vec2((5.6-ml.x)/3.2,(ml.y-.45)/.8); if(tu.x>0.&&tu.x<1.&&tu.y>0.&&tu.y<1.){ float n=mod(mi.x*3.+mi.y*5.+80.,8.); vec2 tc=vec2((mod(n,2.)+tu.x)*.5,1.-(floor(n*.5)+1.-tu.y)*.25); w=mix(w,paint,texture2D(uStencil,tc).r*(.28+.42*wear)); } } }
-   float ed=min(uDeck.x-abs(p.x),uDeck.y-p.y);
+     if(mod(mi.x+mi.y,2.)>.5&&lanes<.5){ vec2 tu=vec2((5.6-ml.x)/3.2,(ml.y-.45)/.8); if(tu.x>0.&&tu.x<1.&&tu.y>0.&&tu.y<1.){ float n=mod(mi.x*3.+mi.y*5.+80.,8.); vec2 tc=vec2((mod(n,2.)+tu.x)*.5,1.-(floor(n*.5)+1.-tu.y)*.125); w=mix(w,paint,texture2D(uStencil,tc).r*(.28+.42*wear)); } } }
    // Stahlnaht mit Bolzen zwischen den Ausbaustufen
    float sd=min(min(abs(d0),abs(d1)),min(abs(d2),abs(d3))); float al=min(abs(d0),min(abs(d1),min(abs(d2),abs(d3))));
    float strip=(1.-smoothstep(.075,.075+max(fwp.x,fwp.y),sd))*step(.2,ed); vec2 bo=abs(fract(p*2.)-.5)*.5; float bolt=1.-smoothstep(.016,.022+max(fwp.x,fwp.y),length(vec2(al,min(bo.x,bo.y))+0.));
    w=mix(w,vec3(.25,.275,.285)*(.85+gr*.3),strip*.9); w=mix(w,vec3(.09),bolt*strip*(1.-far));
    // Gummikante außen
-   w=mix(w,vec3(.085,.085,.09)*(.8+gr*.5),(1.-smoothstep(.13,.13+fwp.x,ed))*.85*step(5.5,uDeck.x));
-   diffuseColor.rgb=mix(diffuseColor.rgb,w,step(-.02,vLP.y)*step(vLP.y,.004)*step(-.001,ed)*step(-.001,p.y)); }`;
+   w=mix(w,vec3(.085,.085,.09)*(.8+gr*.5),(1.-smoothstep(.13,.13+fwp.x,ed))*.85);
+   diffuseColor.rgb=w; }`;
 
 // ---- Builder: sammelt transformierte Primitive in eine Geometrie ----
 const cache = new Map();

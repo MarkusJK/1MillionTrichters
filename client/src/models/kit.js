@@ -1,7 +1,7 @@
 // Baukasten: sammelt Teile zu einer Geometrie mit Vertexfarben + Materialattribut (Rauheit, Metall, Leuchten).
 // Alle opaken Modelle teilen sich EIN Material und EINEN Atlas, daher 1 Draw Call je Teiltyp.
 import * as THREE from 'three';
-import { ITEM_KINDS } from '../../../shared/defs.js';
+import { ITEM_KINDS, TIERS, tierName } from '../../../shared/defs.js';
 
 export const PAL = {
   see: '#1c6e8c', amber: '#f5b700', foam: '#fff6dc', wood: '#a8703f', woodD: '#7a4c2a', pine: '#2f5d3a', red: '#e4572e', night: '#14213d',
@@ -11,7 +11,7 @@ export const PAL = {
 const MATS = { matte: [0.9, 0, 0], paint: [0.42, 0.03, 0], metal: [0.32, 0.35, 0], copper: [0.28, 0.32, 0], gloss: [0.18, 0.0, 0], glow: [0.6, 0, 1], soft: [0.8, 0, 0.35], black: [1, 0, 0], glove: [0.72, 0, 0.1] };
 
 /* ---------- Atlas ---------- */
-const S = 1024, SW = 2048;
+const S = 2048, SW = 2048;
 export const REG = {
   white: [4, 4, 24, 24], canCold: [0, 64, 512, 192], canWarm: [512, 64, 512, 192], canPrem: [0, 256, 512, 192], crate: [512, 256, 256, 192], arrow: [768, 256, 128, 128],
   star: [896, 256, 128, 128], malz: [0, 448, 256, 128], screen: [256, 448, 256, 128], klo: [512, 448, 128, 128], heart: [640, 448, 128, 128], solar: [768, 448, 256, 256],
@@ -24,6 +24,7 @@ ITEM_KINDS.forEach((k, i) => { REG['i_' + k] = [1024 + (i % 8) * 128, 384 + (i >
 export const ICON_CELL = [128 / SW, 128 / S];
 /** UV-Ursprung (links unten) des Warensymbols */
 export const iconUV = (k) => { const r = REG['i_' + k] || REG.star; return [r[0] / SW, 1 - (r[1] + 128) / S]; };
+{ let i = 0; for (const b in TIERS) TIERS[b].forEach((_, k) => { REG['n_' + b + (k + 1)] = [(i % 8) * 256, 1024 + (i++ >> 3) * 64, 256, 64]; }); }
 const FONT = '"Arial Black","Franklin Gothic Heavy",Impact,"DejaVu Sans",sans-serif';
 function txt(c, s, x, y, px, col, w, stroke) {
   c.font = `900 ${px}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle';
@@ -61,12 +62,13 @@ function glyph(c, k, x, y) { // Warensymbol 128er Feld
   c.restore();
 }
 function more(c, sign, fill) {
-  const R = REG; fill([1024, 0, 1024, 1024], '#fff'); drawCan(c, R.canExp, '#2f55b0', '#ffd23a', PAL.night, 'SEENPLATTE', 'EXPORT'); drawCan(c, R.canRad, '#ffd23f', '#ffffff', '#5c7a1f', 'SEENPLATTE', 'RADLER'); drawCan(c, R.canBock, '#5a1f0c', '#e0a93a', '#4a1808', 'SEEBOCK', 'STARK'); drawCan(c, R.canKos, '#5a35b8', '#ff9be8', '#2b1a52', 'KOSMISCH', 'EXPORT');
+  const R = REG; { const st = [null, ['#c98f55', '#3a2210'], ['#eef5f8', '#1b5f86'], ['#14213d', '#ffc21a'], ['#3a1f78', '#ffe08a']]; for (const id in REG) if (id.startsWith('n_')) { const [bg, fg] = st[+id.slice(-1)]; sign(REG[id], bg, fg, tierName(id.slice(2, -1), +id.slice(-1)).toUpperCase(), 34); } }
+   drawCan(c, R.canExp, '#2f55b0', '#ffd23a', PAL.night, 'SEENPLATTE', 'EXPORT'); drawCan(c, R.canRad, '#ffd23f', '#ffffff', '#5c7a1f', 'SEENPLATTE', 'RADLER'); drawCan(c, R.canBock, '#5a1f0c', '#e0a93a', '#4a1808', 'SEEBOCK', 'STARK'); drawCan(c, R.canKos, '#5a35b8', '#ff9be8', '#2b1a52', 'KOSMISCH', 'EXPORT');
   c.save(); c.beginPath(); c.rect(...R.canKos); c.clip(); for (let i = 0; i < 40; i++) { const x = 1536 + (i * 197) % 512, y = 192 + (i * 83) % 192, k = ((x - 1536) % 256 - 128) / 100, q = (y - 280) / 54; if (k * k + q * q < 1) continue; c.fillStyle = i % 3 ? '#fff6dc' : '#ffe08a'; c.beginPath(); c.arc(x, y, 1.5 + i % 3, 0, 7); c.fill(); } c.restore();
   for (const k of ITEM_KINDS) glyph(c, k, R['i_' + k][0], R['i_' + k][1]);
   sign(R.presse, PAL.red, PAL.foam, 'PRESSE', 58); sign(R.filler, '#2f55b0', '#fff6dc', 'FÜLLER', 58); sign(R.wurst, PAL.red, '#ffe08a', 'WURST!', 60); sign(R.zitrone, '#ffe53b', '#3d7a34', 'ZITRONE', 50); sign(R.radler, '#5c7a1f', '#ffe94a', 'RADLER', 58); sign(R.seebock, '#2c1208', '#e0a93a', 'SEEBOCK', 50); sign(R.sudhaus, '#7a2e12', PAL.foam, 'SUDHAUS', 48); sign(R.dom, '#2b1a52', '#ffe08a', 'GÄRDOM', 54); sign(R.kiosk, PAL.red, PAL.foam, 'KIOSK', 92, 4);
   { const [x, y, w, h] = R.radar; fill(R.radar, '#08291a'); c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); c.strokeStyle = '#3fe07a'; c.lineWidth = 2; for (const r of [14, 28, 42]) { c.beginPath(); c.arc(x + 64, y + 42, r, 0, 7); c.stroke(); } c.beginPath(); c.moveTo(x + 64, y + 42); c.lineTo(x + 104, y + 14); c.stroke(); c.fillStyle = '#ffe08a'; for (const [a, b] of [[82, 30], [46, 54], [70, 62], [36, 26]]) { c.beginPath(); c.arc(x + a, y + b, 4, 0, 7); c.fill(); } c.restore(); }
-  { const [x, y, w, h] = R.preis; fill(R.preis, '#23352f'); txt(c, 'ANGEBOT', x + w / 2, y + 22, 28, PAL.amber, w - 20); ['Kescher', 'Sauger', 'Zange', 'Drohne'].forEach((s, i) => { c.font = '700 19px "Trebuchet MS","DejaVu Sans",sans-serif'; c.fillStyle = PAL.foam; c.textAlign = 'left'; c.fillText(s, x + 18, y + 50 + i * 20); c.textAlign = 'right'; c.fillText('Pfand', x + w - 18, y + 50 + i * 20); }); }
+  { const [x, y, w, h] = R.preis; fill(R.preis, '#23352f'); txt(c, 'ANGEBOT', x + w / 2, y + 22, 28, PAL.amber, w - 20); ['Kescher', 'Sauger', 'Megafon', 'Drohne'].forEach((s, i) => { c.font = '700 19px "Trebuchet MS","DejaVu Sans",sans-serif'; c.fillStyle = PAL.foam; c.textAlign = 'left'; c.fillText(s, x + 18, y + 50 + i * 20); c.textAlign = 'right'; c.fillText('Pfand', x + w - 18, y + 50 + i * 20); }); }
 }
 /** Eigenes Etikett (eigenes/etikett.*) auf Bierdosen legen. Fehlt es, bleibt „Seenplatte Export“. */
 export async function loadLabel(base = '') {
@@ -221,12 +223,18 @@ export function decimate(geo, cell = 0.1) {
   const P = geo.attributes.position, N = geo.attributes.normal, U = geo.attributes.uv, C = geo.attributes.color, M = geo.attributes.aMat, I = geo.index, cells = new Map(), verts = new Map(), vi = new Uint32Array(P.count), pc = [], out = { p: [], n: [], u: [], c: [], m: [] }, own = [];
   for (let i = 0; i < P.count; i++) {
     const ck = `${Math.round(P.getX(i) / cell)},${Math.round(P.getY(i) / cell)},${Math.round(P.getZ(i) / cell)}`; let c = cells.get(ck); if (c === undefined) { c = pc.length; cells.set(ck, c); pc.push([0, 0, 0, 0]); } const q = pc[c]; q[0] += P.getX(i); q[1] += P.getY(i); q[2] += P.getZ(i); q[3]++;
-    const x = N.getX(i), y = N.getY(i), z = N.getZ(i), a = Math.abs(x), b = Math.abs(y), d = Math.abs(z), ax = a > b && a > d ? (x > 0 ? 0 : 1) : b > d ? (y > 0 ? 2 : 3) : z > 0 ? 4 : 5, tx = U.getX(i) > 0.016 || U.getY(i) < 0.97, k = `${c}|${ax}|${C.getX(i) * 5 | 0},${C.getY(i) * 5 | 0},${C.getZ(i) * 5 | 0}|${tx ? `${U.getX(i) * 60 | 0},${U.getY(i) * 60 | 0}` : ''}`;
+    const x = N.getX(i), y = N.getY(i), z = N.getZ(i), a = Math.abs(x), b = Math.abs(y), d = Math.abs(z), ax = a > b && a > d ? (x > 0 ? 0 : 1) : b > d ? (y > 0 ? 2 : 3) : z > 0 ? 4 : 5, tx = U.getX(i) > 0.016 || U.getY(i) < 0.985, k = `${c}|${ax}|${C.getX(i) * 5 | 0},${C.getY(i) * 5 | 0},${C.getZ(i) * 5 | 0}|${tx ? `${U.getX(i) * 60 | 0},${U.getY(i) * 60 | 0}` : ''}`;
     let v = verts.get(k); if (v === undefined) { v = own.length; verts.set(k, v); own.push(c); out.n.push(0, 0, 0); out.u.push(U.getX(i), U.getY(i)); out.c.push(C.getX(i), C.getY(i), C.getZ(i)); out.m.push(M.array[i * 3], M.array[i * 3 + 1], M.array[i * 3 + 2]); } vi[i] = v; out.n[v * 3] += x; out.n[v * 3 + 1] += y; out.n[v * 3 + 2] += z;
   }
   const idx = [], seen = new Set(); for (let i = 0; i < I.count; i += 3) { const a = vi[I.getX(i)], b = vi[I.getX(i + 1)], c = vi[I.getX(i + 2)], x = own[a], y = own[b], z = own[c]; if (x === y || y === z || x === z) continue; const m = Math.min(x, y, z), k = x === m ? `${x},${y},${z}` : y === m ? `${y},${z},${x}` : `${z},${x},${y}`; if (seen.has(k)) continue; seen.add(k); idx.push(a, b, c); }
   for (let v = 0; v < own.length; v++) { const q = pc[own[v]]; out.p.push(q[0] / q[3], q[1] / q[3], q[2] / q[3]); const l = Math.hypot(out.n[v * 3], out.n[v * 3 + 1], out.n[v * 3 + 2]) || 1; for (let j = 0; j < 3; j++) out.n[v * 3 + j] /= l; }
   const g = new THREE.BufferGeometry(), f = (a, k) => new THREE.Float32BufferAttribute(a, k); g.setAttribute('position', f(out.p, 3)); g.setAttribute('normal', f(out.n, 3)); g.setAttribute('uv', f(out.u, 2)); g.setAttribute('color', f(out.c, 3)); g.setAttribute('aMat', new THREE.BufferAttribute(new Uint8Array(out.m), 3, true)); g.setIndex(idx); g.computeBoundingSphere(); return g;
+}
+/** [[geo,Matrix4|null],..] zu einer Geometrie verschmelzen */
+export function mergeGeos(list) {
+  let n = 0, ni = 0; for (const [g] of list) { n += g.attributes.position.count; ni += g.index.count; } const P = new Float32Array(n * 3), N = new Float32Array(n * 3), U = new Float32Array(n * 2), K = new Float32Array(n * 3), A = new Uint8Array(n * 3), I = new Uint32Array(ni), v = new THREE.Vector3(), nm = new THREE.Matrix3(); let o = 0, q = 0;
+  for (const [g, m] of list) { const a = g.attributes, c = a.position.count; if (m) nm.getNormalMatrix(m); for (let i = 0; i < c; i++) { v.fromBufferAttribute(a.position, i); if (m) v.applyMatrix4(m); v.toArray(P, (o + i) * 3); v.fromBufferAttribute(a.normal, i); if (m) v.applyMatrix3(nm).normalize(); v.toArray(N, (o + i) * 3); } U.set(a.uv.array, o * 2); K.set(a.color.array, o * 3); A.set(a.aMat.array, o * 3); for (let i = 0; i < g.index.count; i++) I[q++] = g.index.getX(i) + o; o += c; }
+  const r = new THREE.BufferGeometry(), f = (a, k, z) => new THREE.BufferAttribute(a, k, z); r.setAttribute('position', f(P, 3)); r.setAttribute('normal', f(N, 3)); r.setAttribute('uv', f(U, 2)); r.setAttribute('color', f(K, 3)); r.setAttribute('aMat', f(A, 3, true)); r.setIndex(f(I, 1)); return r;
 }
 const _lod = new WeakMap();
 export const lodGeo = (geo, cell) => { let g = _lod.get(geo); if (!g) { g = decimate(geo, cell); _lod.set(geo, g); } return g; };

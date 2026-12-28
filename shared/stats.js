@@ -5,9 +5,8 @@ export const STATS = {
   // Werkzeuge (Besitz: unlock 'tool:<id>'; Werte hier, damit Kiosk-Stufen und Skilltree beide daran drehen)
   netRadius: 1.4, netReach: 4.5, netCd: 0.7,
   suckRange: 6, suckRate: 5, suckTank: 12,        // Kanister zählt zusätzlich zur Tragekapazität
-  wrenchBoost: 1.5, wrenchDur: 20, wrenchCd: 1,   // je Maschine nicht stapelbar, nur auffrischbar
   megaBoost: 2, megaDur: 15, megaCd: 60, megaHand: 0.7, // Helfertempo; Faktor auf Trichterdauer naher Mitspieler
-  gunRate: 3, gunRange: 9, gunMult: 1.1,          // Schüsse/s (je 1 getragenes Bier), Faktor auf Trichter und Punkte
+  gunRate: 1, gunRange: 9, gunMult: 1,          // Schüsse/s (je 1 getragenes Bier), Faktor auf Trichter und Punkte
   harpRange: 14, harpRadius: 2.5, harpCd: 5,
   buoyRange: 14, buoyRadius: 8, buoyDur: 25, buoyCd: 45,
   droneCount: 1, droneRange: 40, droneRadius: 9, droneCarry: 4, droneSpeed: 6,
@@ -21,7 +20,9 @@ export const STATS = {
   handSeconds: 0,      // zusätzlich x Sekunden der automatischen Rate je perfektem Trichter
   comboStep: 0.05, comboMax: 1.5, // Serie sauberer Trichter
   // Fundstücke
-  spawnRate: 0.42, spawnMax: 24, canSize: 1, floatValue: 1.5,
+  spawnRate: 1.6, spawnMax: 90, canSize: 1, floatValue: 1,
+  // Dosenkorb: korbCap = Faktor auf cap, korbCatch = zusätzlicher Fangradius (nur Stufen mit catch)
+  korbCap: 1, korbCatch: 0,
   // Wirtschaft
   pointMult: 1, pfandMult: 1, buildCost: 1, warmQ: 0.5, coldQ: 1, exportQ: 9, radlerQ: 9.5, premiumQ: 11, bockQ: 20, kosmosQ: 60,
   wurstMax: 0.5, thirstMult: 1,

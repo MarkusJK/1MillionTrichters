@@ -17,7 +17,7 @@ const texts = (g) => g.drain().filter((e) => e.msg.k === 'gimmick' || e.msg.k ==
 
 test('Admin: jede Fabrik lässt sich laden, läuft, übersteht Speichern', () => {
   for (const a of [2, 3, 4, 5]) {
-    const n = LAY[a].filter((e) => BUILDINGS[e[0]]).length;
+    const n = LAY[a].b.filter((e) => BUILDINGS[e[0]]).length;
     const g = createGame({ seed: 3 }), p = g.join('max', 'a');
     assert.equal(g.admin(p, { do: 'preset', act: a }, LAY), null);
     assert.equal(g.state.act, a); assert.equal(g.state.buildings.length, n); assert.ok(g.state.total >= ACTS[a - 2].goal);

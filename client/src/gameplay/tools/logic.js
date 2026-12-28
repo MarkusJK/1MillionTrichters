@@ -1,5 +1,5 @@
 // Bausteine der Werkzeuge: kleine Zustandsmaschinen und Zielsuche. Rein, ohne DOM/Three/Netz.
-import { ACTS, BUILDINGS, DRINKS, ROOF, TOOLS, WATER_Y } from '../../../../shared/defs.js';
+import { BUILDINGS, DRINKS, ROOF, TOOLS, WATER_Y, makeDeck } from '../../../../shared/defs.js';
 import { harpAim, hitBuilding, inCone } from '../targeting.js';
 const DRINK = new Set(DRINKS);
 
@@ -57,7 +57,7 @@ export function netTarget(c, pull = 0.7) {
     if (Math.hypot(x - c.eye[0], z - c.eye[2]) > S.netReach + 0.6) continue;
     const hit = at(x, z), s = hit.length - 0.3 * l * m; if (s > bs + 1e-9) { bs = s; best = hit; bx = x; bz = z; }
   }
-  const D = ACTS[c.act - 1].deck, y = aim.y === ROOF.y ? ROOF.y : bx >= D.x0 && bx <= D.x1 && bz >= D.z0 && bz <= D.z1 ? 0 : WATER_Y;
+  const D = c.act.has ? c.act : makeDeck(c.act), y = aim.y === ROOF.y ? ROOF.y : D.has(bx, bz) ? 0 : WATER_Y;
   best.sort((a, b) => d2(a, bx, bz) - d2(b, bx, bz));
   return { x: r2(bx), z: r2(bz), y, r, seen: best.length, cans: best.slice(0, Math.max(0, c.room)) };
 }
@@ -71,6 +71,7 @@ export function accepts(b, k, order = null, held = null) {
   const d = BUILDINGS[b.b ?? b];
   if (!d) return false; const id = b.b ?? b;
   if (id === 'versand') return !!order && order.kind === k && (order.done || 0) < order.n;
+  if (id === 'korb') return DRINK.has(k);
   if (id === 'storage') return !held || held === k;
   return !!(d.in?.[k] || d.anyOf?.includes(k));
 }
@@ -96,7 +97,6 @@ export function blowTarget(c) {
   const h = hitBuilding(c.buildings.filter((b) => c.tank.some((i) => accepts(b, i.k, c.order, c.held?.(b)))), c.eye, c.dir, c.S.suckRange + 1.5);
   return h?.b || null;
 }
-export const wrenchTarget = (c) => { const h = hitBuilding(c.buildings, c.eye, c.dir, c.S.reach + 1.1); return h && BUILDINGS[h.b.b].time ? h.b : null; };
 const r2 = (v) => Math.round(v * 100) / 100;
 
 // ---------------------------------------------------------------- Werkzeuge
@@ -139,14 +139,6 @@ export const TOOL = {
       },
       view: (c) => ({ mark: null, build: b, text: b ? `[RMB] auspusten: ${BUILDINGS[b.b].name}` : c.tankRoom <= 0 ? 'Kanister voll. [F] trichtern oder [RMB] in eine Maschine' : null }),
       reset() { acc = blow = 0; b = null; this.sucking = this.blowing = false; },
-    };
-  },
-  zange() {
-    const click = createClick({ repeat: false }); let b = null;
-    return {
-      step(dt, c) { b = wrenchTarget(c); if (!click.step(dt, c, c.cd <= 0)) return []; return b ? [{ send: { t: 'wrench', id: b.id }, target: b, cd: c.S.wrenchCd }] : [{ say: 'machine', swing: true }]; },
-      view(c) { if (!b) return null; const m = c.machine(b), left = m?.boostEnds ? (m.boostEnds - c.now) / 1000 : 0; return { build: b, text: m?.state === 3 ? '[LMB] Wespen wegschrauben' : `[LMB] ${BUILDINGS[b.b].name} anhauen: ×${c.S.wrenchBoost.toFixed(2).replace(/0$/, '').replace('.', ',')} für ${Math.round(c.S.wrenchDur)} s${left > 0.5 ? ` (läuft noch ${Math.ceil(left)} s)` : ''}` }; },
-      reset() { click.reset(); b = null; },
     };
   },
   megafon() {
