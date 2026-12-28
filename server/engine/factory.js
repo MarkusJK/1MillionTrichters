@@ -1,0 +1,267 @@
+// Fabriksimulation: Bänder, Maschinen, Faktoren. Kennt weder Spieler noch Netzwerk.
+import { BUILDINGS, ITEM_KINDS, DIRS, BASE_LOO, BASE_POWER, outCell } from '../../shared/defs.js';
+
+const GX = 20, W = 40, H = 36, EPS = 0.001, GAP = 0.5;
+export const TUNNEL_MAX = 6; // Positionsdifferenz, also bis 5 Zellen dazwischen
+export const OUT_MAX = 3, IN_OPS = 4;
+const BEER = ['premium', 'cold', 'warm'];
+const TAKES = {};
+for (const [b, d] of Object.entries(BUILDINGS)) {
+  const t = {};
+  for (const k of ITEM_KINDS) t[k] = b === 'storage' ? BEER.includes(k) : !!(d.in?.[k] || d.anyOf?.includes(k));
+  TAKES[b] = t;
+}
+const isConv = (b) => b === 'belt' || b === 'splitter' || b === 'tunnel';
+const SPEED = { kettle: 'brewSpeed', pipeline: 'brewSpeed', cooler: 'coolSpeed', hops: 'hopsSpeed', refiner: 'refineSpeed', funnelbot: 'funnelSpeed', megafunnel: 'funnelSpeed', moonfunnel: 'funnelSpeed' };
+
+/** Laufzeitobjekt aus Speicherdaten bzw. frischem {id,b,x,z,r}. */
+export function makeBuilding(o) {
+  const d = BUILDINGS[o.b], c = isConv(o.b);
+  const m = {
+    id: o.id, b: o.b, x: o.x, z: o.z, r: o.r,
+    items: (o.items || []).map((i) => ({ ...i })), rr: o.rr || 0, lastF: o.lastF ?? -1, want: o.want ? [...o.want] : [-9, -9, -9, -9, -9],
+    stuck: !!o.stuck, inb: {}, out: (o.out || []).map((i) => ({ ...i })), cur: o.cur ? { ...o.cur } : null, prog: o.prog || 0, wasp: !!o.wasp,
+    // abgeleitet
+    def: d, conv: c, split: o.b === 'splitter', machine: !!d.time, store: o.b === 'storage', takes: TAKES[o.b],
+    len: 1, nx: null, nxf: 0, outs: null, outD: null, feeds: 0, exitOf: null, entry: false, speed: 0, need: 1, caps: {}, dj: 0, fxAt: -9, fxN: 0,
+  };
+  if (m.machine) for (const k of ITEM_KINDS) if (m.takes[k]) m.inb[k] = [...(o.inb?.[k] || [])];
+  m.kinds = d.anyOf ? BEER.filter((k) => d.anyOf.includes(k)) : null;
+  m.ins = d.in ? Object.entries(d.in) : null;
+  return m;
+}
+export function dumpBuilding(m) {
+  const o = { id: m.id, b: m.b, x: m.x, z: m.z, r: m.r };
+  if (m.conv) Object.assign(o, { items: m.items.map((i) => ({ ...i })), rr: m.rr, lastF: m.lastF, want: [...m.want], stuck: m.stuck });
+  else if (m.machine || m.store) Object.assign(o, { inb: structuredClone(m.inb), out: m.out.map((i) => ({ ...i })), cur: m.cur && { ...m.cur }, prog: m.prog, wasp: m.wasp });
+  return o;
+}
+
+/**
+ * @param state gemeinsamer Spielzustand (buildings, act, nextId, tick)
+ * @param hooks {funnel(m,k,n), pfand(n)}
+ */
+export function createFactory(state, hooks) {
+  const grid = new Array(W * H).fill(null);
+  let order = [], machines = [], stats = null, storeCap = 40;
+  const info = { looF: 1, powF: 1, loo: [0, BASE_LOO], pow: [0, BASE_POWER], counts: {} };
+  const at = (x, z) => (x < -GX || x >= W - GX || z < 0 || z >= H ? null : grid[(z * W) + x + GX]);
+
+  const entryOk = (t, f, from) => !t.conv || (t.exitOf ? t.exitOf === from : f !== (t.r + 2) % 4);
+  function target(from, d) {
+    const t = at(from.x + DIRS[d][0], from.z + DIRS[d][1]);
+    return t && entryOk(t, d, from) ? t : null;
+  }
+
+  /** Nur nach Bauen/Abreißen/Drehen: Nachbarschaften und Reihenfolge (flussabwärts zuerst). */
+  function rebuild() {
+    grid.fill(null);
+    const bs = state.buildings, conv = [];
+    machines = []; info.counts = {};
+    for (const m of bs) {
+      const s = m.def.size;
+      for (let i = 0; i < s; i++) for (let j = 0; j < s; j++) grid[(m.z + j) * W + m.x + i + GX] = m;
+      info.counts[m.b] = (info.counts[m.b] || 0) + 1;
+      m.nx = null; m.outs = null; m.feeds = 0; m.exitOf = null; m.entry = false; m.len = 1;
+      if (m.conv) conv.push(m); else if (m.machine || m.store) machines.push(m);
+    }
+    // Tunnel in Fahrtrichtung gierig paaren, unabhängig von der Baureihenfolge
+    const tun = conv.filter((m) => m.b === 'tunnel').sort((a, b) => (a.x * DIRS[a.r][0] + a.z * DIRS[a.r][1]) - (b.x * DIRS[b.r][0] + b.z * DIRS[b.r][1]) || a.id - b.id);
+    for (const a of tun) {
+      if (a.exitOf) continue;
+      for (let i = 1; i <= TUNNEL_MAX; i++) {
+        const t = at(a.x + DIRS[a.r][0] * i, a.z + DIRS[a.r][1] * i);
+        if (t && t.b === 'tunnel' && t.r === a.r && !t.exitOf && !t.entry) { a.entry = true; a.len = i; t.exitOf = a; break; }
+      }
+    }
+    for (const m of conv) if (m.exitOf) { m.exitOf.nx = m; m.exitOf.nxf = 4; m.feeds++; }
+    for (const m of conv) {
+      if (m.entry) { /* schon verbunden */ }
+      else if (m.split) {
+        m.outD = [m.r, (m.r + 1) % 4, (m.r + 3) % 4]; m.outs = m.outD.map((d) => target(m, d));
+        for (const t of m.outs) if (t) t.feeds++;
+      } else { m.nx = target(m, m.r); m.nxf = m.r; if (m.nx) m.nx.feeds++; }
+      for (const it of m.items) { if (it.p > m.len) it.p = m.len - EPS; if (m.split && it.o >= 0 && !m.outs[it.o]) it.o = -1; }
+    }
+    for (const m of machines) {
+      const [x, z] = outCell(m.b, m.x, m.z, m.r), t = at(x, z);
+      m.nx = t && entryOk(t, m.r, m) ? t : null; m.nxf = m.r; if (m.nx) m.nx.feeds++;
+    }
+    order = []; const seen = new Set();
+    for (const s of conv) {
+      const st = [[s, false]];
+      while (st.length) {
+        const [m, done] = st.pop();
+        if (done) { order.push(m); continue; }
+        if (seen.has(m)) continue;
+        seen.add(m); st.push([m, true]);
+        for (const t of m.outs || [m.nx]) if (t?.conv && !seen.has(t)) st.push([t, false]);
+      }
+    }
+    const djs = bs.filter((m) => m.b === 'dj');
+    for (const m of machines) {
+      m.dj = 0; const h = m.def.size / 2;
+      for (const d of djs) if (Math.hypot(m.x + h - d.x - 1, m.z + h - d.z - 1) <= d.def.radius) m.dj++;
+    }
+    if (stats) refresh(stats);
+  }
+
+  /** Nach Stufen-, Akt- oder Bauänderung: alle Faktoren cachen. */
+  function refresh(s) {
+    stats = s;
+    let lb = 0, ls = BASE_LOO, pb = 0, ps = BASE_POWER;
+    for (const m of state.buildings) {
+      const l = m.def.loo || 0, p = m.def.power || 0;
+      if (l > 0) lb += l; else ls -= l;
+      if (p > 0) pb += p; else ps -= p;
+    }
+    ls *= s.looCap; ps *= s.powerCap; pb *= s.powerUse;
+    const on = state.act >= 3;
+    info.loo = [lb, ls]; info.pow = [pb, ps];
+    info.looF = on && lb ? Math.max(0.15, Math.min(1, ls / lb)) : 1;
+    info.powF = on && pb ? Math.max(0.15, Math.min(1, ps / pb)) : 1;
+    storeCap = Math.round(BUILDINGS.storage.cap * s.storageCap);
+    for (const m of machines) {
+      if (m.store) continue;
+      m.need = m.b === 'packer' ? Math.max(1, Math.round(s.packSize)) : 1;
+      for (const k in m.inb) m.caps[k] = IN_OPS * (m.def.in ? m.def.in[k] : m.need);
+      m.speed = s.machineSpeed * (SPEED[m.b] ? s[SPEED[m.b]] : 1) * (1 + s.djBonus * m.dj * info.powF)
+        * (m.def.power > 0 ? info.powF : 1) * (m.def.funnel ? info.looF : 1) / m.def.time;
+    }
+  }
+
+  function hasRoom(t, k) {
+    if (!t.takes[k]) return false;
+    return t.store ? t.out.length < storeCap : t.inb[k].length < t.caps[k];
+  }
+  function accept(t, k, n) {
+    if (!hasRoom(t, k)) return false;
+    if (t.store) t.out.push({ k, n }); else t.inb[k].push(n);
+    return true;
+  }
+  // Reißverschluss: wer zuletzt durfte, wartet, solange ein anderer Zulauf ansteht
+  function mustYield(t, f) {
+    if (t.feeds < 2 || t.lastF !== f) return false;
+    for (let i = 0; i < 5; i++) if (i !== f && t.want[i] >= state.tick - 1) return true;
+    return false;
+  }
+  function push(t, it, f, p) { it.p = p; it.f = f === 4 ? t.r : f; it.o = -1; t.items.push(it); t.lastF = f; t.want[f] = -9; }
+
+  function pickOut(b, it, except) {
+    for (let i = 0; i < 3; i++) {
+      const o = (b.rr + i) % 3, t = b.outs[o];
+      if (!t || o === except) continue;
+      const n = t.items.length;
+      if (t.conv ? (!n || t.items[n - 1].p >= GAP || (!t.stuck && except < 0)) : hasRoom(t, it.k)) { it.o = o; b.rr = (o + 1) % 3; return true; }
+    }
+    return false;
+  }
+
+  function stepConv(b, adv) {
+    const its = b.items;
+    if (!its.length) { b.stuck = false; return; }
+    const it = its[0], len = b.len;
+    let np = it.p + adv, moved = false;
+    if (np > len - GAP) {
+      let t = b.nx, f = b.nxf, hold = len - EPS;
+      if (b.split) {
+        if (it.o < 0) pickOut(b, it, -1);
+        if (it.o < 0) { t = null; hold = 0.5; } else { t = b.outs[it.o]; f = b.outD[it.o]; }
+      }
+      if (!t) { if (np > hold) np = hold; }
+      else if (t.conv) {
+        const ti = t.items, room = ti.length ? ti[ti.length - 1].p - GAP : 1 - EPS;
+        if (np >= len && room >= 0 && !mustYield(t, f)) {
+          its.shift(); const q = Math.min(np - len, room); push(t, it, f, q); np = len + q; moved = true;
+        } else {
+          if (np >= len) { t.want[f] = state.tick; if (b.split) pickOut(b, it, it.o); }
+          const lim = Math.min(len - EPS, len + room); if (np > lim) np = lim;
+        }
+      } else if (np >= len) {
+        if (accept(t, it.k, it.n)) { its.shift(); moved = true; } else { np = len - EPS; if (b.split) pickOut(b, it, it.o); }
+      }
+    }
+    let prev = np, delta = adv, i = 0;
+    if (!moved) { if (np < it.p) prev = np = it.p; delta = np - it.p; it.p = np; i = 1; }
+    for (; i < its.length; i++) {
+      const a = its[i]; let q = a.p + adv; if (q > prev - GAP) q = prev - GAP; if (q < a.p) q = a.p;
+      delta = q - a.p; a.p = q; prev = q;
+    }
+    b.stuck = delta < 1e-6;
+  }
+
+  function emit(m) {
+    const out = m.out, t = m.nx;
+    while (out.length) {
+      let i = 0;
+      if (!t || (!t.conv && !t.takes[out[0].k])) {
+        if (m.store && t) { i = out.findIndex((o) => t.takes[o.k]); if (i < 0) return; }
+        else if (out[0].k === 'empty') { out.shift(); continue; } // kein Abnehmer: verfällt
+        else return;
+      }
+      const o = out[i];
+      if (t.conv) {
+        const ti = t.items;
+        if ((ti.length && ti[ti.length - 1].p < GAP) || mustYield(t, m.nxf)) { t.want[m.nxf] = state.tick; return; }
+        push(t, { id: state.nextId++, k: o.k, n: o.n, p: 0, f: 0, o: -1 }, m.nxf, 0);
+      } else if (!accept(t, o.k, o.n)) return;
+      if (i) out.splice(i, 1); else out.shift();
+    }
+  }
+
+  /** Nimmt Zutaten für einen Vorgang. cur = {k,n} beschreibt, was herauskommt bzw. konsumiert wird. */
+  function start(m) {
+    if (m.out.length >= OUT_MAX) return false;
+    const q = m.inb;
+    if (m.kinds) {
+      for (const k of m.kinds) if (q[k].length >= m.need) {
+        let n = 0; for (let i = 0; i < m.need; i++) n += q[k].shift();
+        m.cur = { k, n }; return true;
+      }
+      return false;
+    }
+    if (!m.ins) { m.cur = { k: m.def.out, n: m.b === 'malt' ? stats.maltBatch : 1 }; return true; }
+    for (const [k, c] of m.ins) if (q[k].length < c) return false;
+    let n = 0;
+    for (const [k, c] of m.ins) for (let i = 0; i < c; i++) { const v = q[k].shift(); if (k !== 'hops') n += v; }
+    if (m.b === 'kettle' || m.b === 'pipeline') n *= stats.brewBatch * (m.def.batch || 1);
+    m.cur = { k: m.def.out || 'empty', n }; return true;
+  }
+  function finish(m) {
+    const { k, n } = m.cur; m.cur = null;
+    if (m.def.funnel) { hooks.funnel(m, k, n); if (m.def.out) m.out.push({ k: 'empty', n }); }
+    else if (m.b === 'pfand') hooks.pfand(n);
+    else m.out.push({ k, n });
+  }
+  function stepMachine(m, dt) {
+    if (m.out.length) emit(m);
+    if (m.store || m.wasp) return;
+    if (!m.cur && !start(m)) { m.prog = 0; return; }
+    m.prog += dt * m.speed;
+    while (m.prog >= 1 - 1e-9) {
+      finish(m); m.prog = Math.max(0, m.prog - 1); if (m.out.length) emit(m);
+      if (!start(m)) { m.prog = 0; break; }
+    }
+  }
+
+  function step(dt) {
+    let adv = stats.beltSpeed * dt; const sub = Math.ceil(adv / 0.5 - 1e-9); adv /= sub;
+    for (let s = 0; s < sub; s++) for (let i = 0; i < order.length; i++) stepConv(order[i], adv);
+    for (let i = 0; i < machines.length; i++) stepMachine(machines[i], dt);
+  }
+
+  const tier = (n) => (n < 6 ? 0 : n < 24 ? 1 : n < 100 ? 2 : n < 1000 ? 3 : 4);
+  function itemRows() {
+    const rows = [];
+    for (const b of order) for (const it of b.items) {
+      const p = it.p;
+      if (b.entry ? p > 0.6 : b.exitOf && p < 0.4) continue; // unter Deck
+      const d = p < 0.5 ? DIRS[it.f] : DIRS[b.split && it.o >= 0 ? b.outD[it.o] : b.r];
+      rows.push([it.id, ITEM_KINDS.indexOf(it.k), tier(it.n), Math.round((b.x + 0.5 + d[0] * (p - 0.5)) * 100) / 100, Math.round((b.z + 0.5 + d[1] * (p - 0.5)) * 100) / 100]);
+    }
+    return rows;
+  }
+  const machineRow = (m) => [m.id, Math.round(m.prog * 100) / 100, m.wasp ? 3 : m.store || m.cur ? 0 : m.out.length >= OUT_MAX ? 2 : 1, m.out.length];
+
+  return { at, rebuild, refresh, step, accept, itemRows, machineRow, info, machines: () => machines };
+}

@@ -1,0 +1,126 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createFunnel, timeBonus } from '../client/src/funnel.js';
+
+const seeded = (s) => () => ((s = (s * 16807) % 2147483647) / 2147483647);
+function play({ handTime = 1, handFoam = 1, seed = 1, delay = 0, aim = 0, policy, fps = 60 }) {
+  const f = createFunnel({ handTime, handFoam, rng: seeded(seed * 7919) }), hist = [];
+  for (let i = 0; i < 60 * fps && !f.done; i++) {
+    hist.push(f.pressure < (f.zone[0] + f.zone[1]) / 2 + aim);
+    f.update(1 / fps, { hold: policy ? policy(f, i) : hist[Math.max(0, i - Math.round(delay * fps))] });
+  }
+  return f;
+}
+const avg = (o) => { let s = 0, c = 0; for (let i = 1; i <= 40; i++) { const f = play({ ...o, seed: i }); assert.ok(f.done); s += f.time; c += f.clean; } return { t: s / 40, clean: c / 40 }; };
+
+test('Trichter: perfekt ~3,3 s, geübt ~4 s', () => {
+  const perfect = avg({}), decent = avg({ delay: 0.2 }), sloppy = avg({ delay: 0.3 });
+  console.log({ perfect, decent, sloppy });
+  assert.ok(perfect.t > 3.15 && perfect.t < 3.45); assert.equal(perfect.clean, 1);
+  assert.ok(decent.t > perfect.t && decent.t < 4.3);
+  assert.ok(sloppy.t > decent.t && sloppy.t < 6);
+});
+test('Trichter: Dauerdruck schäumt, Nichtstun dauert ewig', () => {
+  const f = play({ policy: () => true }); assert.equal(f.clean, false); assert.ok(f.time > 5);
+  const n = play({ policy: () => false }); assert.ok(n.time > 20);
+});
+test('Trichter: handTime 0,15 ist ein einziger Druck', () => {
+  for (let i = 1; i < 30; i++) { const f = play({ handTime: 0.15, seed: i, policy: () => true }); assert.ok(f.clean && f.time < 0.6, `${f.time}`); assert.ok(timeBonus(f.time, 0.15) > 1.1); }
+});
+test('Trichter: Schaumtoleranz verbreitert Zone, Bildrate egal', () => {
+  const w = (h) => { const z = createFunnel({ handFoam: h }).zone; return z[1] - z[0]; };
+  assert.ok(Math.abs(w(1.2) / w(1) - 1.2) < 1e-6); assert.ok(w(9) < 0.7);
+  assert.ok(Math.abs(avg({ fps: 30 }).t - avg({ fps: 144 }).t) < 0.2);
+});
+
+// ---------------------------------------------------------------- Physik
+import { buildWorld, newBody, stepBody, blocked, onDeck, floorAt, SWIM_RANGE } from '../client/src/gameplay/physics.js';
+import { STATS } from '../shared/stats.js';
+import { WATER_Y, ACTS, BUILDINGS } from '../shared/defs.js';
+const env = (world, o = {}) => ({ world, stats: STATS, wave: () => WATER_Y, ...o });
+const run = (b, inp, sec, e, each) => { for (let i = 0; i < sec * 60; i++) { stepBody(b, { f: 0, s: 0, ...inp }, 1 / 60, e); each?.(b); } return b; };
+
+test('Laufen: yaw 0 geht nach -z, Kajüte blockt', () => {
+  const e = env(buildWorld(1, [])), b = newBody(0, 0, 4); b.yaw = 0;
+  run(b, { f: 1 }, 3, e); assert.ok(b.z > 0.2 && b.z < 0.4); assert.equal(b.mode, 'walk');
+});
+test('Ins Wasser fallen, treiben, an jeder Kante wieder hoch', () => {
+  for (const act of [1, 3, 5]) for (const [dx, dz, yaw] of [[1, 0, -Math.PI / 2], [-1, 0, Math.PI / 2], [0, 1, Math.PI]]) for (const how of [{ f: 1 }, { jump: true }]) {
+    const w = buildWorld(act, []), e = env(w), D = w.deck, b = newBody(0, 0, D.z1 / 2);
+    b.x = dx > 0 ? D.x1 - 1 : dx < 0 ? D.x0 + 1 : 0; if (dz) b.z = D.z1 - 1;
+    b.yaw = yaw; run(b, { f: 1 }, 2, e); assert.equal(b.mode, 'swim', `${act} ${dx} ${dz}`);
+    run(b, {}, 2, e); assert.ok(Math.abs(b.y - (WATER_Y - 1.3)) < 0.1);
+    b.yaw += Math.PI; for (let i = 0; i < (how.f ? 480 : 40) && b.mode !== 'walk'; i++) stepBody(b, { f: 1, s: 0 }, 1 / 60, e);
+    if (how.jump && b.mode === 'swim') { b.x = dx ? (dx > 0 ? D.x1 : D.x0) + dx * 0.3 : b.x; if (dz) b.z = D.z1 + 0.3; for (let i = 0; i < 90 && b.mode !== 'walk'; i++) stepBody(b, { f: 0, s: 0, ...how }, 1 / 60, e); }
+    assert.equal(b.mode, 'walk', JSON.stringify({ act, dx, dz, how, b })); assert.ok(onDeck(w, b.x, b.z)); assert.ok(b.y > -0.01);
+  }
+});
+test('Schwimmzone ist begrenzt', () => {
+  const w = buildWorld(1, []), b = newBody(4.9, 0, 4); b.yaw = -Math.PI / 2; run(b, { f: 1, sprint: true }, 40, env(w)); assert.ok(b.x <= w.deck.x1 + SWIM_RANGE + 1e-6 && b.x > 30);
+});
+test('Neues Gebäude schiebt den Spieler frei, auch eng verbaut', () => {
+  for (let k = 0; k < 40; k++) {
+    const x = -6 + (k % 7), z = 2 + (k % 5), e = env(buildWorld(2, []));
+    const b = run(newBody(x + 0.5 + (k % 3) * 0.4, 0, z + 0.7), {}, 0.1, e);
+    const B = [{ b: 'kettle', x, z, r: 0 }, { b: 'malt', x: x + 2, z, r: 0 }, { b: 'malt', x, z: z + 2, r: 0 }, { b: 'malt', x: x + 2, z: z + 2, r: 0 }, { b: 'loo', x: x + 4, z, r: 0 }];
+    e.world = buildWorld(2, B); run(b, {}, 0.1, e);
+    assert.ok(!blocked(e.world, b.x, b.z, 0.26)); assert.ok(onDeck(e.world, b.x, b.z)); assert.equal(b.mode, 'walk');
+  }
+});
+test('Zufallslauf: nie NaN, nie in Wänden, nie im Rumpf', () => {
+  const rnd = seeded(42), B = []; for (let i = 0; i < 14; i++) B.push({ b: i % 3 ? 'kettle' : 'loo', x: -8 + (i % 7) * 2, z: 2 + 4 * Math.floor(i / 7), r: 0 });
+  const w = buildWorld(2, B), e = env(w), b = newBody();
+  for (let i = 0; i < 600; i++) { b.yaw = rnd() * 6.28; run(b, { f: rnd() > 0.2 ? 1 : 0, jump: rnd() > 0.6, sprint: rnd() > 0.5 }, 0.4, e, (q) => {
+    assert.ok(Number.isFinite(q.x + q.y + q.z)); if (!q.mantle) { assert.ok(!blocked(w, q.x, q.z, 0.2)); if (q.y < -0.3) assert.ok(!onDeck(w, q.x, q.z, -0.05), `${q.x} ${q.y} ${q.z}`); }
+  }); }
+});
+test('Band trägt sanft, ist begehbar', () => {
+  const B = []; for (let x = -4; x < 4; x++) B.push({ b: 'belt', x, z: 5, r: 1 });
+  const e = env(buildWorld(2, B)), b = newBody(-3.5, 0, 5.5); run(b, {}, 2, e); assert.ok(b.x > -2 && b.x < 0 && Math.abs(b.y - 0.3) < 0.01); assert.equal(floorAt(e.world, 0.5, 5.5), 0.3);
+});
+
+// ---------------------------------------------------------------- Zustand, Ziele, Bauen
+import { createStore } from '../client/src/store.js';
+import { rayBox, hitPickup, hitBuilding, lookDir, hitWorld, inCone } from '../client/src/gameplay/targeting.js';
+import { validate, beltPath, planPath, snap, price, available } from '../client/src/gameplay/placement.js';
+import { sanitize, loadSettings } from '../client/src/gameplay/settings.js';
+import { backoff } from '../client/src/net.js';
+const tree = [{ id: 'a', effects: [{ unlock: 'belt' }, { unlock: 'kettle' }] }, { id: 'c', effects: [{ stat: 'carryCap', op: 'add', value: 2 }] }];
+const full = (o = {}) => ({ t: 'welcome', you: 7, state: { act: 2, total: 200, points: 500, pfand: 1, legends: 0, levels: { a: 1 }, buildings: [], pickups: [], players: [{ id: 7, crew: 'sebastian', name: 'Sebastian', on: true }], npcs: [], records: [], event: null, won: false, speed: 1, playtime: 0, ...o } });
+const mk = (o) => { const s = createStore(tree); s.apply(full(o), 0); return s; };
+
+test('Store: welcome, Perk, levels, ent, tick, event', () => {
+  const s = mk(); let n = 0; s.on('levels', () => n++);
+  assert.equal(s.stats.carryCap, 4); assert.equal(s.teamStats.carryCap, 3); assert.ok(s.unlock.has('kettle'));
+  s.apply({ t: 'levels', levels: { a: 1, c: 2 }, by: 7, node: 'c' }, 0); assert.equal(s.stats.carryCap, 8); assert.equal(n, 1);
+  s.apply({ t: 'ent', add: [{ e: 'b', id: 1, b: 'belt', x: 0, z: 2, r: 0 }, { e: 'p', id: 2, x: 1, y: 0, z: 2, n: 1, w: 0 }], del: [], upd: [] }, 0);
+  s.apply({ t: 'ent', add: [], del: [['p', 2]], upd: [{ e: 'b', id: 1, b: 'belt', x: 0, z: 2, r: 3 }] }, 0);
+  assert.equal(s.buildings[0].r, 3); assert.equal(s.pickups.length, 0);
+  s.apply({ t: 'tick', pl: [[7, 0, 0, 0, 3.1, 0, 'walk']], np: [], it: [[1, 0, 0, 1, 1]], m: [[1, 0.5, 2, 3]] }, 1000);
+  s.apply({ t: 'tick', pl: [[7, 1, 0, 0, -3.1, 0, 'walk']], np: [], it: [], m: [] }, 1100);
+  assert.equal(s.players[0].x, 1); assert.equal(s.players[0].a, 'walk');
+  assert.deepEqual(s.machines[1], { progress: 0.5, state: 2, buf: 3 });
+  s.apply({ t: 'event', ev: { type: 'wapo', left: 5, data: {} } }, 1000); assert.equal(s.event.ends, 6000);
+});
+test('Store: kaputter Handler reißt nichts mit', () => { const s = mk(), e = console.error; console.error = () => {}; let ok = 0; s.on('eco', () => { throw new Error('x'); }); s.on('eco', () => ok++); s.apply({ t: 'eco', total: 9 }, 0); console.error = e; assert.equal(ok, 1); assert.equal(s.total, 9); });
+test('Zielen', () => {
+  const d = lookDir(0, 0); assert.ok(d[2] < -0.99); assert.equal(rayBox([0, 1, 0], d, [-1, 0, -5], [1, 2, -3]), 3);
+  const o = [0.5, 1.6, 0], dn = lookDir(Math.PI, -0.7), ps = [{ id: 1, x: 0.5, y: 0, z: 1.8 }, { id: 2, x: 0.9, y: 0, z: 2.6 }, { id: 3, x: 9, y: 0, z: 9 }];
+  assert.equal(hitPickup(ps, o, dn, 3).p.id, 1); assert.equal(hitPickup(ps, o, lookDir(Math.PI + 0.15, -0.5), 3.5, new Set([1]))?.p.id, 2); assert.equal(hitPickup(ps, o, lookDir(0, 0), 3), null);
+  assert.equal(hitBuilding([{ b: 'kettle', x: 0, z: 3 }], [1, 1.6, 0], lookDir(Math.PI, 0), 9).t, 3);
+  assert.ok(Math.abs(hitWorld([], 1, [0, 1.6, 3], lookDir(Math.PI, -0.8))[1]) < 1e-9);
+  assert.deepEqual(inCone(ps, o, dn, 5, 0.87).map((p) => p.id), [1, 2]);
+});
+test('Bauen: Regeln, Bandweg, Budget', () => {
+  const C = BUILDINGS.belt.cost, s = mk({ points: 40 * C, buildings: [{ id: 1, b: 'belt', x: 0, z: 3, r: 1 }] });
+  assert.deepEqual(available(s), ['belt', 'kettle']);
+  s.points = 1e4; assert.ok(validate(s, 'kettle', 2, 3).ok); assert.ok(!validate(s, 'kettle', 0, 3).ok); assert.ok(!validate(s, 'kettle', 7, 3).ok); assert.ok(!validate(s, 'belt', 0, 0).ok); assert.ok(!validate(s, 'cooler', 2, 3).ok);
+  assert.deepEqual(snap('kettle', 2.6, 3.4), [2, 2]); assert.equal(price(s, 'kettle'), BUILDINGS.kettle.cost);
+  const p = beltPath(0, 3, 2, 5, true); assert.deepEqual(p.map((c) => [c.x, c.z, c.r]), [[0, 3, 1], [1, 3, 1], [2, 3, 0], [2, 4, 0], [2, 5, 0]]);
+  assert.deepEqual(beltPath(1, 1, 1, 1, true, 3), [{ x: 1, z: 1, r: 3 }]);
+  const plan = planPath(s, p); assert.equal(plan.count, 4); assert.equal(plan.cost, 4 * C); assert.ok(plan.cells[0].keep);
+  s.points = 2.5 * C; const q = planPath(s, p); assert.equal(q.count, 2); assert.equal(q.cells[4].ok, false);
+});
+test('Einstellungen robust, Backoff gedeckelt', () => {
+  assert.equal(sanitize('sens', 99), 3); assert.equal(sanitize('quality', 'ultra'), 'mid'); assert.equal(sanitize('quatsch', 1), undefined); assert.equal(loadSettings().fov, 75); assert.equal(backoff(20), 5000); assert.ok(backoff(0) < 500);
+});

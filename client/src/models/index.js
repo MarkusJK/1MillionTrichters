@@ -1,0 +1,66 @@
+// Modelle, Figuren, Effekte. API siehe docs/CONTRACT.md.
+// Zusätze: BELT_Y (Oberkante Band), setBeltSpeed(v), setStorageCap(v) optional; ghost(b,x,z,r,valid): x,z = kleinste Zelle.
+// fx(name,{x,y,z,...}): foam|funnel{n,text,big} · points{text,color,size} · coins{count,text} · dust{s} · confetti · record{text} · act · win · firework
+//   · splash · suck{x,y,z,tx,ty,tz} · ping{crew|color} · wasps{s,h,dur} · buy
+// syncX darf je Tick oder je Frame gerufen werden; update(dt,t) einmal je Frame.
+import * as THREE from 'three';
+import { Factory, Ghost, Highlight, icon } from './factory.js';
+import { Items, Pickups, sharedItemGeo, tierOf } from './items.js';
+import { Characters } from './characters.js';
+import { Viewmodel } from './viewmodel.js';
+import { Board } from './board.js';
+import { Fx } from './fx.js';
+import { BELT_Y } from './buildings.js';
+import { fmt } from '../../../shared/defs.js';
+export { BELT_Y };
+
+export function createModels({ scene, camera }) {
+  const root = new THREE.Group(); root.name = 'models'; scene.add(root);
+  const fx = new Fx(root), factory = new Factory(root, (n, d) => fx.play(n, d)), items = new Items(root, (x, z, o) => factory.shows(x, z, o)), pickups = new Pickups(root), crew = new Characters(root), ghost = new Ghost(root), hl = new Highlight(root), board = new Board(root), vm = new Viewmodel(scene, camera);
+  let time = 0, belt = 0, target = null, botNext = 0; const fwd = new THREE.Vector3(); const hit = new THREE.Vector3(), box = new THREE.Box3(), sph = new THREE.Sphere(), S = 0.5;
+  const hm = new THREE.Matrix4();
+  const showTarget = () => {
+    pickups.hi = null; if (!target) { hl.hide(); return; }
+    if (target.type === 'building') { const r = factory.recs.get(target.id); r ? hl.building(r) : hl.hide(); }
+    else if (target.type === 'pickup') { const o = pickups.map.get(target.id); if (!o || !o.m) { hl.hide(); return; } pickups.hi = o.id; const k = tierOf(o.p.n || 1); hl.w.value = 0.016; hl.show('p' + k, () => [[sharedItemGeo('cold', k)]], hm.copy(o.m)); }
+    else hl.hide();
+  };
+  return {
+    BELT_Y, root,
+    syncBuildings(list, machines) { factory.sync(list, machines); },
+    syncItems(arr) { items.sync(arr); },
+    syncPickups(list, wave, t) { pickups.sync(list, wave, time || t); },
+    syncPlayers(list, meId) { crew.players(list, meId); if (crew.meCrew) vm.setCrew(crew.meCrew); },
+    syncNpcs(list) { crew.npcs(list); },
+    setRecords(r) { const b = board.set(r); if (b) fx.play('record', { x: 0, y: 1.7, z: 0.9, count: 70, text: 'BESTZEIT!' }); },
+    setBeltSpeed(v) { belt = v || 0; }, setStorageCap(v) { factory.capFill = v || 40; },
+    ghost(b, x, z, r, valid) { ghost.set(b, x, z, r, valid); },
+    highlight(t) { target = t || null; },
+    viewmodel: { setCarry: (c) => vm.setCarry(c), setTool: (t) => vm.setTool(t), setCrew: (c) => vm.setCrew(c), funnel: (a, b, c) => a && typeof a === 'object' ? vm.funnel(a.phase, a.pressure, a.foam) : vm.funnel(a, b, c), swing: () => vm.swing(), set visible(v) { vm.g.visible = v; vm.hidden = !v; } },
+    /** Servermeldungen (funnel/ping/buy mit pid/nid/bid) werden hier um Text und Farbe ergänzt */
+    fx(name, data = {}) {
+      if (name === 'buy' && data.x == null) return;
+      if (name === 'ping' && data.pid != null && !data.crew && !data.color) { const a = crew.find(data.pid); fx.play('ping', { ...data, crew: a ? a.crew : crew.meCrew }); return; }
+      if (name === 'funnel' && data.n && !data.text) {
+        const bot = data.bid != null, me = !bot && data.pid === crew.me; if (bot) { if (time < botNext) return; botNext = time + 0.12; }
+        let { x = 0, y = 1.4, z = 0 } = data; if (me) { camera.getWorldDirection(fwd); x = camera.position.x + fwd.x * 2.2; z = camera.position.z + fwd.z * 2.2; y = camera.position.y - 0.15; } else if (bot) { const q = factory.recs.get(data.bid); if (q) { x = q.cx; z = q.cz; y = q.h * 0.8; } }
+        const s = '+' + fmt(data.n) + (data.time && !bot ? '  ' + data.time.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' s' : ''); fx.play('funnel', { x, y, z, text: s, count: bot ? 4 : me ? 7 : 14, color: bot ? '#fff6dc' : data.clean ? '#ffd23a' : '#ffb27a', size: bot ? 0.3 : me ? 0.2 : 0.34 }); return;
+      }
+      fx.play(name, data);
+    },
+    bubble(id, text) { const a = crew.find(id); if (a) a.say(text, time); },
+    icon,
+    update(dt, t) {
+      dt = Math.min(dt, 0.1); time = t; factory.update(dt, t, belt || items.beltSpeed); items.update(dt, t); pickups.update(dt, t); crew.update(dt, t); ghost.update(t); showTarget(); fx.update(dt, t); vm.update(dt, t); if (vm.hidden) vm.g.visible = false;
+    },
+    /** nächster Treffer: {type,id,distance,x,y,z} */
+    pickRay(rc) {
+      const ray = rc.ray; let best = rc.far ?? Infinity, type = null, id = null; const test = (p, ty, i) => { if (!p) return; const d = p.distanceTo(ray.origin); if (d < best) { best = d; type = ty; id = i; } };
+      for (const r of factory.recs.values()) { box.min.set(r.x + 0.06, 0, r.z + 0.06); box.max.set(r.x + r.s - 0.06, r.h, r.z + r.s - 0.06); test(ray.intersectBox(box, hit), 'building', r.id); }
+      for (const o of pickups.list) { sph.center.set(o.p.x, (o.y ?? o.p.y) + 0.17, o.p.z); sph.radius = 0.3 + tierOf(o.p.n || 1) * 0.05; test(ray.intersectSphere(sph, hit), 'pickup', o.id); }
+      for (const m of [crew.pl, crew.np]) for (const a of m.values()) { box.min.set(a.x - S * 0.7, a.y, a.z - S * 0.7); box.max.set(a.x + S * 0.7, a.y + 1.8, a.z + S * 0.7); test(ray.intersectBox(box, hit), 'player', a.id); }
+      if (!type) return null; ray.at(best, hit); return { type, id, distance: best, x: hit.x, y: hit.y, z: hit.z };
+    },
+    dispose() { factory.dispose(); items.dispose(); pickups.dispose(); crew.dispose(); hl.dispose(); board.dispose(); fx.dispose(); vm.dispose(); scene.remove(root); },
+  };
+}

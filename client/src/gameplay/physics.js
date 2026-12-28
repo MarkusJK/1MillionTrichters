@@ -1,0 +1,148 @@
+// Spielerphysik ohne DOM/Three, damit sie testbar bleibt. Körper = Kreis (Radius R) mit Fußpunkt (x,y,z).
+import { ACTS, CABIN, BUILDINGS, DIRS, FIXTURES, WATER_Y } from '../../../shared/defs.js';
+export const R = 0.28, EYE = 1.62, SWIM_EYE = 0.32, SWIM_RANGE = 30;
+const LOW = { belt: 0.3, splitter: 0.3, tunnel: 0.3 };       // begehbar, alles andere ist Wand
+// Steuerrad und Pfandkiste: schmal genug, dass Reihe 0 ein Durchgang bleibt.
+const PROPS = FIXTURES.filter((f) => f.id !== 'board').map((f) => ({ x0: f.x - 0.4, x1: f.x + 0.4, z0: 0, z1: 0.4 }));
+const FLOAT = EYE - SWIM_EYE;                                 // Füße so tief unter der Welle
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+/** Kollisionswelt aus Akt + Gebäuden. */
+export function buildWorld(act, buildings) {
+  const deck = ACTS[clamp(act, 1, ACTS.length) - 1].deck, solids = [{ ...CABIN }, ...PROPS], low = new Map();
+  for (const b of buildings) {
+    const d = BUILDINGS[b.b]; if (!d) continue;
+    if (LOW[b.b]) low.set(b.x + ',' + b.z, { h: LOW[b.b], dir: b.b === 'belt' ? DIRS[b.r] : null });
+    else solids.push({ x0: b.x + 0.04, x1: b.x + d.size - 0.04, z0: b.z + 0.04, z1: b.z + d.size - 0.04 });
+  }
+  return { act, deck, solids, low };
+}
+export const onDeck = (w, x, z, m = 0) => x >= w.deck.x0 - m && x <= w.deck.x1 + m && z >= w.deck.z0 - m && z <= w.deck.z1 + m;
+const inBox = (b, x, z, r) => { const dx = x - clamp(x, b.x0, b.x1), dz = z - clamp(z, b.z0, b.z1); return dx * dx + dz * dz < r * r - 1e-7; };
+export const blocked = (w, x, z, r = R) => w.solids.some((b) => inBox(b, x, z, r));
+export function floorAt(w, x, z) {
+  if (!onDeck(w, x, z)) return -Infinity;
+  return w.low.get(Math.floor(x) + ',' + Math.floor(z))?.h || 0;
+}
+/** Nächster freier Punkt auf dem Deck (Ringsuche). */
+export function findFree(w, x, z, max = 60) {
+  const cx = clamp(x, w.deck.x0 + 0.45, w.deck.x1 - 0.45), cz = clamp(z, w.deck.z0 + 0.45, w.deck.z1 - 0.45);
+  if (!blocked(w, cx, cz)) return { x: cx, z: cz };
+  let best = null, bd = Infinity;
+  for (let r = 0.25; r <= max; r += 0.25) {
+    const n = Math.max(8, Math.ceil(r * 14));
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2, px = cx + Math.cos(a) * r, pz = cz + Math.sin(a) * r;
+      if (!onDeck(w, px, pz, -0.35) || blocked(w, px, pz, R + 0.02)) continue;
+      const d = (px - x) ** 2 + (pz - z) ** 2; if (d < bd) { bd = d; best = { x: px, z: pz }; }
+    }
+    if (best) return best;
+  }
+  return null;
+}
+export const newBody = (x = 0, y = 0, z = 1.5) => ({ x, y, z, vx: 0, vy: 0, vz: 0, yaw: Math.PI, pitch: 0, mode: 'walk', ground: true, mantle: null, stride: 0, splash: 0, landed: 0, wet: 0 });
+
+/** input: {f:-1..1, s:-1..1, jump, sprint, dive}; env: {world, stats, wave(x,z), slow, gravity} */
+export function stepBody(b, input, dt, env) {
+  b.splash = 0; b.landed = 0;
+  let left = Math.min(dt, 0.25);
+  while (left > 1e-6) { const h = Math.min(left, 1 / 90); sub(b, input, h, env); left -= h; }
+}
+function sub(b, inp, dt, env) {
+  const { world: w, stats: S } = env, g = env.gravity ?? 15;
+  if (b.mantle) {
+    const m = b.mantle; m.t = Math.min(1, m.t + dt / m.dur);
+    const up = Math.min(1, m.t * 1.7), over = clamp((m.t - 0.35) / 0.65, 0, 1), e = (k) => k * k * (3 - 2 * k);
+    b.y = m.y0 + (m.y1 - m.y0) * e(up); b.x = m.x0 + (m.x1 - m.x0) * e(over); b.z = m.z0 + (m.z1 - m.z0) * e(over);
+    if (m.t >= 1) { b.mantle = null; b.mode = 'walk'; b.ground = true; b.vx = b.vy = b.vz = 0; b.wet = 1; }
+    return;
+  }
+  const swim = b.mode === 'swim', len = Math.hypot(inp.f, inp.s) || 1, nx = inp.s / Math.max(1, len), nf = inp.f / Math.max(1, len);
+  const sin = Math.sin(b.yaw), cos = Math.cos(b.yaw);
+  const dx = -sin * nf + cos * nx, dz = -cos * nf - sin * nx;
+  let sp = swim ? S.swimSpeed * (inp.sprint ? 1.35 : 1) : S.moveSpeed * (inp.sprint ? 1.45 : 1);
+  sp *= env.slow ?? 1;
+  const moving = Math.hypot(dx, dz) > 0.05, k = swim ? 4 : b.ground ? (moving ? 13 : 16) : 3.5, a = 1 - Math.exp(-k * dt);
+  b.vx += (dx * sp - b.vx) * a; b.vz += (dz * sp - b.vz) * a;
+  let mx = b.vx, mz = b.vz;
+  if (b.ground && !swim) {
+    const c = w.low.get(Math.floor(b.x) + ',' + Math.floor(b.z));
+    if (c?.dir) { const v = Math.min(1.4, S.beltSpeed * 0.5); mx += c.dir[0] * v; mz += c.dir[1] * v; }
+  }
+  b.x += mx * dt; b.z += mz * dt;
+  collide(b, w);
+
+  if (swim) {
+    const surf = env.wave(b.x, b.z), diving = inp.dive || (inp.f > 0 && b.pitch < -0.65);
+    const want = surf - FLOAT - (diving ? 1.3 : 0) + (inp.jump ? 0.12 : 0);
+    b.vy += ((want - b.y) * 14 - b.vy * 5) * dt; b.vy = clamp(b.vy, -4, 4);
+    b.y += b.vy * dt;
+    const hit = hullBlock(b, w);
+    if (hit && !diving && (inp.jump || (moving && dx * hit.nx + dz * hit.nz < -0.25))) startMantle(b, w);
+  } else {
+    const fl = floorAt(w, b.x, b.z);
+    if (b.ground) {
+      if (fl === -Infinity || fl < b.y - 0.45) b.ground = false;
+      else { b.y += (fl - b.y) * Math.min(1, dt * 18); if (Math.abs(fl - b.y) < 0.004) b.y = fl; b.vy = 0; if (inp.jump) { b.vy = S.jump; b.ground = false; } }
+    }
+    if (!b.ground) {
+      b.vy -= g * dt; b.y += b.vy * dt;
+      if (b.vy <= 0 && fl !== -Infinity && b.y <= fl && b.y > fl - 0.6) { b.landed = Math.max(b.landed, -b.vy); b.y = fl; b.vy = 0; b.ground = true; }
+      else if (b.y < -0.25) hullBlock(b, w);
+      const surf = env.wave(b.x, b.z);
+      if (fl === -Infinity && b.y < surf - 0.75) { b.splash = Math.max(b.splash, Math.max(0.5, -b.vy)); b.mode = 'swim'; b.vy *= 0.35; b.ground = false; }
+    }
+  }
+  const D = w.deck, m = SWIM_RANGE;
+  if (w.act >= 5) { const r = Math.hypot(b.x, b.z - 14), M = 60; if (r > M) { b.x *= M / r; b.z = 14 + (b.z - 14) * (M / r); } }   // Wasserscheibe im Orbit endet bei 66 m
+  b.x = clamp(b.x, D.x0 - m, D.x1 + m); b.z = clamp(b.z, Math.min(D.z0, CABIN.z0) - m, D.z1 + m);
+  if (!Number.isFinite(b.x + b.y + b.z) || b.y < WATER_Y - 12) Object.assign(b, { x: 0, y: 0, z: 1.5, vx: 0, vy: 0, vz: 0, mode: 'walk', ground: true });
+  b.wet = Math.max(0, swim ? 1 : b.wet - dt / 12);
+  if (b.ground && !swim) b.stride += Math.hypot(b.vx, b.vz) * dt;
+}
+function collide(b, w) {
+  for (let pass = 0; pass < 3; pass++) {
+    let any = false;
+    for (const s of w.solids) {
+      if (!inBox(s, b.x, b.z, R)) continue;
+      any = true;
+      if (b.x > s.x0 && b.x < s.x1 && b.z > s.z0 && b.z < s.z1) { eject(b, w, s); continue; }
+      const qx = clamp(b.x, s.x0, s.x1), qz = clamp(b.z, s.z0, s.z1), dx = b.x - qx, dz = b.z - qz, d = Math.hypot(dx, dz) || 1e-6;
+      const nx = dx / d, nz = dz / d; b.x = qx + nx * R; b.z = qz + nz * R;
+      const vn = b.vx * nx + b.vz * nz; if (vn < 0) { b.vx -= vn * nx; b.vz -= vn * nz; }
+    }
+    if (!any) return;
+  }
+  // Zwischen Wänden eingeklemmt: raus auf den nächsten freien Fleck.
+  if (blocked(w, b.x, b.z, R - 0.02)) { const p = findFree(w, b.x, b.z); if (p) { b.x = p.x; b.z = p.z; b.vx = b.vz = 0; if (b.y < 0) { b.y = 0; b.mode = 'walk'; b.ground = true; } } }
+}
+// Gebäude steht plötzlich auf dem Spieler: kürzester freier Weg nach draußen.
+function eject(b, w, s) {
+  const c = [[s.x0 - R - 0.01, b.z], [s.x1 + R + 0.01, b.z], [b.x, s.z0 - R - 0.01], [b.x, s.z1 + R + 0.01]]
+    .filter(([x, z]) => !blocked(w, x, z) && (b.mode === 'swim' || onDeck(w, x, z)))
+    .sort((p, q) => Math.hypot(p[0] - b.x, p[1] - b.z) - Math.hypot(q[0] - b.x, q[1] - b.z))[0];
+  const f = c ? { x: c[0], z: c[1] } : findFree(w, b.x, b.z);
+  if (f) { b.x = f.x; b.z = f.z; }
+}
+// Rumpf: unter Deckhöhe ist das Deck ein massiver Block.
+function hullBlock(b, w) {
+  if (b.y > -0.25) return null;
+  const D = w.deck, r = R + 0.06;
+  if (!inBox(D, b.x, b.z, r + 0.001)) return null;
+  let nx, nz;
+  if (b.x > D.x0 && b.x < D.x1 && b.z > D.z0 && b.z < D.z1) {
+    const o = [[b.x - D.x0, -1, 0], [D.x1 - b.x, 1, 0], [D.z1 - b.z, 0, 1]].sort((p, q) => p[0] - q[0])[0];
+    nx = o[1]; nz = o[2];
+    if (nx) b.x = (nx < 0 ? D.x0 : D.x1) + nx * r; else b.z = D.z1 + r;
+  } else {
+    const qx = clamp(b.x, D.x0, D.x1), qz = clamp(b.z, D.z0, D.z1), d = Math.hypot(b.x - qx, b.z - qz) || 1e-6;
+    nx = (b.x - qx) / d; nz = (b.z - qz) / d; b.x = qx + nx * r; b.z = qz + nz * r;
+  }
+  const vn = b.vx * nx + b.vz * nz; if (vn < 0) { b.vx -= vn * nx; b.vz -= vn * nz; }
+  return { nx, nz };
+}
+function startMantle(b, w) {
+  const p = findFree(w, b.x, b.z); if (!p) return;
+  const d = Math.hypot(p.x - b.x, p.z - b.z);
+  b.mantle = { t: 0, dur: 0.38 + Math.min(0.8, Math.max(0, d - 1) * 0.12), x0: b.x, y0: b.y, z0: b.z, x1: p.x, y1: Math.max(0, floorAt(w, p.x, p.z)), z1: p.z };
+}

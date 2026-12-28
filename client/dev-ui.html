@@ -1,0 +1,41 @@
+<!doctype html><html lang="de"><head><meta charset="utf-8"><title>UI-Prüfstand</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:linear-gradient(#8fd0ea 0 34%,#d9efe4 34% 37%,#2f5d3a 37% 41%,#59b4cc 41% 58%,#c08a55 58%)}#ui{position:fixed;inset:0;pointer-events:none}</style></head>
+<body><div id="ui"></div><script type="module">
+// Prüfstand ohne Server: ?s=menu|set|hud1|hud4|event|funnel|foam|result|build|act|early|late|lateall|win|kater
+import { createStore } from './src/store.js';
+import { createUI } from './src/ui/index.js';
+import { createAudio } from './src/audio/index.js';
+import { TREE } from '../shared/tree.js';
+import { nodeCost } from '../shared/stats.js';
+const S = new URLSearchParams(location.search).get('s') || 'hud1', store = createStore(TREE), audio = createAudio();
+store.settings = { sens: 1, fov: 75, quality: 'mid', master: 0.8, music: 0.5, sfx: 0.8, voice: 0.9, bob: 1, kater: 1 };
+const send = (m) => { if (m.t !== 'buy') return; const n = TREE.find((x) => x.id === m.node), l = store.levels[n.id] || 0, c = nodeCost(n, l); if (l >= n.max || store[n.cur] < c) return; store[n.cur] -= c; setTimeout(() => store.apply({ t: 'levels', levels: { ...store.levels, [n.id]: l + 1 }, by: 1, node: n.id }), 40); };
+const ui = createUI({ store, send, audio, actions: { join(crew) { join(1, crew, {}); ui.closeAll(); }, setSetting: (k, v) => { store.settings[k] = v; }, unlock() {}, lock() {}, selectBuild: (b) => ui.buildBar(b) } });
+const early = {}, late = {}; for (const n of TREE) { if (n.act === 1 && Math.hypot(n.x, n.y) < 3.2) early[n.id] = 1; if (n.act <= 4) late[n.id] = Math.max(1, Math.round(n.max * (((n.x * 7 + n.y * 13) % 1 + 1) % 1))); }
+for (let r = 0; r < 9; r++) for (const n of TREE) for (const o of [early, late]) if (o[n.id] && n.req.length && !(n.any ? n.req.some((q) => o[q]) : n.req.every((q) => o[q]))) delete o[n.id];
+const recs = [{ crew: 'max', time: 1.92 }, { crew: 'richard', time: 2.31 }, { crew: 'markus', time: 2.84 }, { crew: 'paul', time: 3.07 }, { crew: 'erik', time: 3.4 }];
+function join(act, crew = 'markus', o = {}) { store.apply({ t: 'welcome', you: 1, state: { act, total: 0, points: 40, pfand: 0, legends: 0, levels: {}, buildings: [], pickups: [], players: [{ id: 1, crew, name: 'Markus', on: true }], npcs: [], records: recs, event: null, won: false, speed: 1, playtime: 17460, ...o } }); }
+const mates = [{ id: 1, crew: 'markus', name: 'Markus', on: true }, { id: 2, crew: 'richard', name: 'Richard', on: true, a: 'drink' }, { id: 3, crew: 'sebastian', name: 'Sebastian', on: true, a: 'swim' }, { id: 4, crew: 'plinski', name: 'Plinski', on: true }];
+const npcs = ['erik', 'franz', 'paul'].map((c, i) => ({ id: 'n' + i, crew: c })), bs = []; let id = 9; const put = (b, n) => { for (let i = 0; i < n; i++) bs.push({ id: id++, b, x: i, z: 3, r: 0 }); }; put('belt', 214); put('malt', 12); put('kettle', 14); put('funnelbot', 21); put('storage', 3); put('pfand', 4); put('cooler', 6); put('loo', 9); put('solar', 5); put('megafunnel', 2);
+const eco = (o) => store.apply({ t: 'eco', total: store.total, points: store.points, pfand: store.pfand, legends: store.legends, rate: 0, pps: 0, looF: 1, powF: 1, loo: [0, 4], pow: [0, 24], kater: 0, counts: {}, ...o });
+const a1 = () => { join(1, 'markus', { total: 67, points: 43, pfand: 6, players: mates.slice(0, 2), levels: { root: 1 } }); store.apply({ t: 'you', carry: [{ k: 'cold', n: 1 }, { k: 'cold', n: 1 }, { k: 'empty', n: 4 }], combo: 1.25 }); eco({}); };
+const a4 = (o = {}) => { join(4, 'markus', { total: 148230, points: 1284300, pfand: 38450, legends: 14, players: mates, npcs, buildings: bs, levels: late, ...o }); store.apply({ t: 'you', carry: [{ k: 'cold', n: 6 }, { k: 'premium', n: 24 }, { k: 'malt', n: 1 }], combo: 1.5 }); eco({ rate: 84.3, pps: 312, looF: 0.62, powF: 1, loo: [45, 28], pow: [78, 84] }); };
+const boost = () => store.apply({ t: 'levels', levels: { ...store.levels }, by: 2, node: 'root' });
+ui.setPrompt(null);
+const go = {
+  menu: () => ui.showMenu(), set: () => { a1(); ui.showMenu(); [...document.querySelectorAll('.menu .btn')].find((b) => b.textContent === 'Einstellungen').click(); document.querySelector('.host').open = true; }, pause: () => { a4(); ui.showMenu(); },
+  hud1: () => { a1(); ui.setPrompt('[LMB] Dose nehmen'); ui.feed(mates[1], 'Noch eine Palette'); ui.toast('Kein Bier in der Hand.', 'info'); },
+  hud4: () => { a4(); boost(); ui.setPrompt('[E] Kaltes Bier einlegen · [LMB] entnehmen (3)'); ui.feed(mates[1], 'Polarkühlung'); ui.feed(mates[2], 'Versunkener Getränkemarkt'); ui.toast('Zu wenig Punkte', 'error'); },
+  full: () => { a1(); store.total = 150; eco({ total: 150 }); }, kater: () => { a4(); eco({ kater: 42, rate: 84, looF: 0.4, powF: 0.5, loo: [45, 18], pow: [178, 84] }); },
+  event: () => { a4(); store.apply({ t: 'event', ev: { type: 'sync', left: 17 } }); }, wapo: () => { a4(); store.apply({ t: 'event', ev: { type: 'wapo', left: 12 } }); }, evres: () => { a4(); store.apply({ t: 'event', ev: null, result: { type: 'wapo', ok: true, text: 'Sauber geblieben. 1.200 Punkte.' } }); },
+  funnel: () => { a1(); ui.funnelHud({ pressure: 0.6, zone: [0.48, 0.75], progress: 0.45, time: 1.87, foam: 0 }); }, foam: () => { a1(); ui.funnelHud({ pressure: 0.9, zone: [0.4, 0.67], progress: 0.7, time: 3.12, foam: 1 }); },
+  result: () => { a1(); store.emit('result', { time: 2.84, clean: true, bonus: 1.41, best: 2.84, record: true }); }, act: () => { a4(); ui.actCard(3); },
+  build: () => { a4(); ui.setPrompt('[LMB] Trichterautomat · 4.706 Punkte · [R] drehen'); ui.buildBar('funnelbot'); }, build2: () => { a4({ act: 2, legends: 1 }); ui.buildBar('belt'); }, build5: () => { a4({ act: 5, total: 400000, levels: Object.fromEntries(TREE.map((n) => [n.id, 1])) }); ui.buildBar('pipeline'); },
+  early: () => { join(1, 'markus', { total: 80, points: 60, pfand: 12, levels: early, players: mates }); ui.openTree(); }, start: () => { join(1); ui.openTree(); },
+  late: () => { a4(); ui.openTree(); const n = TREE.find((x) => x.act === 4 && !late[x.id]) || TREE.find((x) => x.act === 4); ui._tree._focus(ui._tree._byId[n.id], 1.1); }, lateall: () => { a4(); ui.openTree(); ui._tree._overview(); setTimeout(() => boostOther(), 900); }, win: () => { a4({ act: 5, total: 1e6, won: true }); ui.showWin(); },
+};
+function boostOther() { const n = TREE.find((x) => x.act <= 4 && (store.levels[x.id] || 0) < x.max); store.apply({ t: 'levels', levels: { ...store.levels, [n.id]: (store.levels[n.id] || 0) + 1 }, by: 2, node: n.id }); }
+Object.assign(window, { ui, store, audio, createAudio, boostOther, fps: 0, TREE });
+store.setTree(TREE); go[S]?.();
+let last = performance.now(); (function loop(t) { requestAnimationFrame(loop); const dt = Math.min(0.1, Math.max(0, (t - last) / 1000)); last = t; const c = performance.now(); ui.update(dt); window.cost = (window.cost || 0) * 0.95 + (performance.now() - c) * 0.05; window.fps++; })(last);
+</script></body></html>
