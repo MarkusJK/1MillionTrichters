@@ -87,7 +87,16 @@ function cabin(U, atlas) {
   ring(b, 3.45, 1.55, 0.1, 0, 0.32); ring(b, -5.08, 1.05, -2.85, -Math.PI / 2); ring(b, 5.08, 1.05, -5.15, Math.PI / 2);
   // Heckleiter: vom Wasser aufs Dach, Geländerlücke x -4,65..-3,75
   for (const x of [-4.65, -3.75]) b.cyl(0.03, 0.92, x, ry + 0.46, -8.3, FOAM, { seg: 6 });
-  { const z0 = -10.02, y0 = -1.6, y1 = 3.7, z1 = -8.42, at = (k) => [y0 + (y1 - y0) * k, z0 + (z1 - z0) * k]; for (const s of [-0.25, 0.25]) { b.rod([-4.2 + s, y0, z0], [-4.2 + s, y1, z1], 0.032, FOAM, { seg: 6 }).rod([-4.2 + s, y1, z1], [-4.2 + s, y1 - 0.1, -8.05], 0.032, FOAM, { seg: 6 }).rod([-4.2 + s, y1 - 0.1, -8.05], [-4.2 + s, ry, -8.05], 0.026, FOAM, { seg: 6 }); b.rod([-4.2 + s, 0.05, -9.5], [-4.2 + s, 0.05, at(0.312)[1]], 0.025, STEEL, { seg: 5 }).rod([-4.2 + s, 2.62, -8.4], [-4.2 + s, 2.62, at(0.796)[1]], 0.025, STEEL, { seg: 5 }); } for (let i = 0; i < 16; i++) { const [y, z] = at(0.04 + i * 0.0535); b.rod([-4.45, y, z], [-3.95, y, z], 0.026, RED, { seg: 6 }); } }
+  // zwei Teile: Badeleiter frei vor dem Rumpf mit Griffbögen auf das Achterdeck, darüber die Dachleiter vom Achterdeck aus
+  { const zw = -10.08, z0 = -9.05, z1 = -8.42, y1 = 3.7, zAt = (y) => z0 + (z1 - z0) * y / y1;
+    for (const x of [-4.45, -3.95]) {
+      const pts = [[x, -1.6, zw], [x, 0.62, zw], [x, 0.8, zw + 0.14], [x, 0.8, -9.62], [x, 0.66, -9.5], [x, 0.02, -9.5]]; for (let i = 1; i < pts.length; i++) b.rod(pts[i - 1], pts[i], 0.032, FOAM, { seg: 6 });
+      b.rod([x, -0.14, zw], [x, -0.14, -9.55], 0.022, STEEL, { seg: 5 }).rod([x, -0.95, zw], [x, -0.95, -9.4], 0.022, STEEL, { seg: 5 }).box(0.12, 0.03, 0.12, x, 0.035, -9.5, STEEL);
+      b.rod([x, 0.02, z0], [x, y1, z1], 0.032, FOAM, { seg: 6 }).rod([x, y1, z1], [x, y1 - 0.1, -8.05], 0.032, FOAM, { seg: 6 }).rod([x, y1 - 0.1, -8.05], [x, ry, -8.05], 0.026, FOAM, { seg: 6 });
+      b.box(0.12, 0.03, 0.16, x, 0.035, z0, STEEL).rod([x, 2.62, -8.4], [x, 2.62, zAt(2.62)], 0.025, STEEL, { seg: 5 });
+    }
+    for (let i = 0; i < 6; i++) b.rod([-4.45, -1.5 + i * 0.29, zw], [-3.95, -1.5 + i * 0.29, zw], 0.026, RED, { seg: 6 });
+    for (let i = 0; i < 9; i++) { const y = 0.32 + i * 0.3; b.rod([-4.45, y, zAt(y)], [-3.95, y, zAt(y)], 0.026, RED, { seg: 6 }); } }
   // Wäsche auf dem Geländer
   const towel = (x, z, len, c1, c2) => { for (const s of [-1, 1]) for (let i = 0; i < 5; i++) b.box(0.018, 0.62 - (s > 0 ? 0.12 : 0), len / 5, x + s * 0.05, ry + 0.64 + (s > 0 ? 0.06 : 0), z + (i - 2) * len / 5, i % 2 ? c1 : c2, { rz: s * 0.05 }); b.box(0.12, 0.02, len, x, ry + 0.965, z, c1); };
   towel(5.2, -2.1, 0.8, FOAM, RED); towel(5.2, -5.2, 0.85, BLUE, '#8fc7d6'); towel(-5.2, -3.4, 0.8, AMBER, FOAM);
