@@ -1,4 +1,4 @@
-import { ACTS, CREW, ITEMS, GOAL, EVENTS } from '../../../shared/defs.js';
+import { BUFFS, ACTS, CREW, ITEMS, GOAL, EVENTS } from '../../../shared/defs.js';
 import { nodeCost } from '../../../shared/stats.js';
 import { h, setText, toggle, css, fmt, fmtRate, fmtTime, fmtDur, digits, smooth, CUR, money } from './dom.js';
 import { svgIcon, ITEM_ICON } from './icons.js';
@@ -37,11 +37,12 @@ export function createHud(root, ctx) {
   const slots = h('div.slots'), combo = h('div.combo', null, h('b'), h('span')), carry = h('div.carry', null, combo, slots);
   // ---- Anzeigen
   const gauges = h('div.gauges'), loo = gauge('Klo', 'toilet', 'Zu wenig Klos. Alles stockt.'), pow = gauge('Strom', 'bolt', 'Zu wenig Strom. Alles kriecht.'); gauges.append(loo.el, pow.el);
+  const buffs = h('div.buffs'), buffEl = {}; for (const k in BUFFS) { buffEl[k] = h('div.buff', null, h('b', null, BUFFS[k].name), h('span')); }
   const kater = h('div.kater.schild', null, h('b', null, 'Kater'), h('span'));
   // ---- Ereignis
   const evT = h('b'), evX = h('span'), evN = h('div.ev-num'), evBar = h('div.ev-bar', null, h('i')), ev = h('div.event', { role: 'alert' }, evN, h('div.ev-txt', null, evT, evX), evBar);
   const card = h('div.actcard'), result = h('div.result'), toasts = h('div.toasts', { role: 'status' });
-  hud.append(counter, purse, team, h('div.leftlow', null, kater, feed), ev, cross, result, h('div.bottom', null, prompt, carry), gauges, relock, card);
+  hud.append(counter, purse, team, h('div.leftlow', null, buffs, kater, feed), ev, cross, result, h('div.bottom', null, prompt, carry), gauges, relock, card);
   root.append(toasts);
 
   const sTotal = smooth(); let slow = 0, resT = 0, cardT = 0, evType = null, affordable = 0, lastCarry = null, evResT = 0, lastKater = 0;
@@ -86,6 +87,7 @@ export function createHud(root, ctx) {
       if (treeHint._n !== affordable) { treeHint._n = affordable; treeHint.textContent = ''; if (affordable) treeHint.append(h('kbd', null, 'Tab'), h('span', null, affordable === 1 ? '1 Upgrade bezahlbar' : `${affordable} Upgrades bezahlbar`)); } toggle(treeHint, 'on', affordable > 0);
       renderTeam(); renderCarry();
       toggle(gauges, 'on', s.act >= 3); if (s.act >= 3) { loo.set(e.loo?.[0] || 0, e.loo?.[1] || 0, e.looF ?? 1); pow.set(e.pow?.[0] || 0, e.pow?.[1] || 0, e.powF ?? 1); }
+      for (const b in buffEl) { const l = s.buffLeft?.(b) || 0, el = buffEl[b]; if (l > 0) { setText(el.lastChild, `: ${BUFFS[b].text}, ${Math.ceil(l)} s`); if (!el.isConnected) buffs.append(el); } else if (el.isConnected) el.remove(); }
       const k = e.kater || 0; toggle(kater, 'on', k > 0); if (k > 0) { setText(kater.lastChild, k > 1 ? ` noch ${Math.ceil(k)} s. Trichtern dauert länger.` : ' Trichtern dauert länger.'); } lastKater = k;
       toggle(relock, 'on', !open && s.me !== null && !ctx.auto && !document.pointerLockElement);
     },

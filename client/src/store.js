@@ -25,7 +25,8 @@ export function createStore(tree = []) {
     event: null, won: false, speed: 1, playtime: 0,
     me: null, myCrew: null, conn: 'connecting', settings: {},
     eco: { total: 0, points: 0, pfand: 0, legends: 0, rate: 0, pps: 0, looF: 1, powF: 1, loo: [0, 0], pow: [0, 0], kater: 0, counts: {} },
-    you: { carry: [], combo: 1 },
+    you: { carry: [], combo: 1, buffs: {} }, admin: false,
+    buffLeft: (k, now = performance.now()) => Math.max(0, ((s.you.buffs?.[k] || 0) - now) / 1000),
     stats: { ...STATS }, teamStats: { ...STATS }, unlock: new Set(), items: [], machines: {}, tickAt: 0, tree,
     on(evt, fn) {
       if (!handlers.has(evt)) handlers.set(evt, new Set());
@@ -86,7 +87,8 @@ export function applyMessage(s, m, now, recompute) {
       s.eco = m;
       for (const k of ['total', 'points', 'pfand', 'legends', 'speed', 'playtime']) if (m[k] !== undefined) s[k] = m[k];
       break;
-    case 'you': s.you = { carry: m.carry || [], combo: m.combo ?? 1 }; break;
+    case 'you': s.you = { carry: m.carry || [], combo: m.combo ?? 1, buffs: Object.fromEntries(Object.entries(m.buffs || {}).map(([k, v]) => [k, now + v * 1000])) }; break;
+    case 'rights': s.admin = !!m.admin; break;
     case 'ent':
       for (const [e, id] of m.del || []) {
         const k = LISTS[e]; if (!k) continue;

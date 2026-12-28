@@ -1,5 +1,5 @@
 // Zielauswahl fürs Fadenkreuz: Strahl gegen Kisten/Punkte. Rein, ohne Three.
-import { BUILDINGS, FIXTURES, WATER_Y, ACTS } from '../../../shared/defs.js';
+import { BUILDINGS, FIXTURES, GIMMICKS, WATER_Y, ACTS } from '../../../shared/defs.js';
 const TALL = { belt: 0.35, splitter: 0.5, tunnel: 0.6, storage: 1.3, solar: 1.2 };
 export const heightOf = (b) => TALL[b] ?? 1.9;
 export const lookDir = (yaw, pitch) => [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
@@ -40,9 +40,16 @@ export function hitPickup(pickups, o, d, reach, skip, wall = Infinity) {
 }
 export function hitFixture(o, d, reach) {
   let best = null;
-  for (const f of FIXTURES) {
+  for (const f of o[1] > 3.2 ? [] : FIXTURES) {
     const t = rayBox(o, d, [f.x - 0.75, 0, f.z - 0.75], [f.x + 0.75, 2.1, f.z + 0.6]);
     if (t !== null && t < reach && (!best || t < best.t)) best = { f, t };
+  }
+  // Bordquatsch: nur auf der eigenen Etage
+  const roof = o[1] - 1.62 > 1.5 || o[1] > 3.2;
+  for (const f of GIMMICKS) {
+    if ((f.y > 1) !== roof) continue;
+    const t = f.id === 'runter' && o[1] > 4 && d[1] > -0.35 ? null : rayBox(o, d, [f.x - f.r, f.y - 0.2, f.z - f.r], [f.x + f.r, f.y + (f.id === 'leiter' ? 2.8 : f.id === 'runter' ? 0.6 : f.id === 'horn' ? 1.5 : 1.1), f.z + f.r]);
+    if (t !== null && t < reach && (!best || t < best.t)) best = { f, t, gimmick: true };
   }
   return best;
 }

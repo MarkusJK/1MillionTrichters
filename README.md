@@ -43,7 +43,17 @@ Gespeichert wird automatisch in `saves/`.
 | B | Baumenü: 1–9 wählen, R drehen, X abreißen |
 | Tab | Skilltree |
 | Q / G | Markieren / „Dosenbier saufn!“ |
+| C | Tauchen, bei der Arschbombe anhocken |
 | Esc | Menü |
+| F9 | Adminbereich (nur am Host-Rechner) |
+
+## An Bord
+
+Rechts neben der Bestzeitentafel führt eine Leiter aufs Kajütendach. Oben: Liegestühle, Kühlbox, Angel, Musikbox, Nebelhorn. Vom Dach in den See gibt es Haltungsnoten, Drehungen zählen. Unten steht der Grill: Wurst nach 10 bis 20 Sekunden runternehmen.
+
+## Admin zum Testen
+
+`F9` öffnet den Adminbereich: Währungen, Skilltree, Akte, Events und fertige Fabriken bis zum Endgame. Vor dem ersten Schummeln wird der Spielstand gesichert, „Zurück vor das Schummeln“ stellt ihn wieder her. Das geht nur am Rechner, auf dem der Server läuft. Für alle im Netz: `npm start -- --admin`.
 
 ## Eigene Stimmen
 

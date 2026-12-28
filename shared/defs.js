@@ -23,6 +23,24 @@ export const FIXTURES = [
   { id: 'pfandbox', name: 'Pfandkiste', x: 4, z: 0.5 },
 ];
 
+// Dachterrasse der Kajüte und alles, was an Bord sonst noch Quatsch macht. y = Standhöhe, r = Trefferradius.
+export const ROOF = { x0: -5.2, x1: 5.2, z0: -8.3, z1: 0.3, y: 2.75 };
+export const GIMMICKS = [
+  { id: 'leiter', name: 'Leiter', x: 1.28, y: 0, z: 0.5, r: 0.3 },
+  { id: 'runter', name: 'Leiter', x: 1.28, y: ROOF.y, z: 0.3, r: 0.35 },
+  { id: 'grill', name: 'Grill', x: -1.55, y: 0, z: 0.42, r: 0.4 },
+  { id: 'horn', name: 'Nebelhorn', x: -4.5, y: ROOF.y, z: -0.2, r: 0.35 },
+  { id: 'kuehlbox', name: 'Kühlbox', x: 0.9, y: ROOF.y, z: -3, r: 0.5 },
+  { id: 'musik', name: 'Musikbox', x: -0.9, y: ROOF.y, z: -5.6, r: 0.45 },
+  { id: 'angel', name: 'Angel', x: 1.4, y: ROOF.y, z: -8, r: 0.45 },
+  { id: 'liege0', name: 'Liegestuhl', x: -3.4, y: ROOF.y, z: -1.4, r: 0.5, yaw: 0.15 },
+  { id: 'liege1', name: 'Liegestuhl', x: -2.2, y: ROOF.y, z: -1.6, r: 0.5, yaw: -0.1 },
+  { id: 'liege2', name: 'Liegestuhl', x: 3.2, y: ROOF.y, z: -1.5, r: 0.5, yaw: -0.35 },
+  { id: 'liege3', name: 'Liegestuhl', x: 1.9, y: ROOF.y, z: -1.7, r: 0.5, yaw: 0.1 },
+];
+export const GRILL = { ready: 10, burnt: 20, gone: 45 };           // Sekunden auf dem Rost
+export const BUFFS = { wurst: { name: 'Gute Grundlage', dur: 120, stat: 'handPoints', value: 1.15, text: '+15 % Handpunkte' }, ruhe: { name: 'Ausgeruht', dur: 180, stat: 'moveSpeed', value: 1.2, text: '+20 % Tempo' } };
+
 export const CREW = [
   { id: 'erik', name: 'Erik', color: '#e4572e', perk: { stat: 'moveSpeed', op: 'mult', value: 1.1 }, perkText: '+10 % Lauftempo' },
   { id: 'sebastian', name: 'Sebastian', color: '#2e86ab', perk: { stat: 'carryCap', op: 'add', value: 1 }, perkText: '+1 Tragekapazität' },

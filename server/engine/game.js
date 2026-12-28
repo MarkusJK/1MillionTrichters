@@ -1,6 +1,6 @@
 // Autoritative Spielsimulation. Ohne Timer und Netzwerk, deterministisch (eigener RNG).
 // Zwei Uhren: `rt` = Echtzeit (Trichterzeit, Kater, Events, Spielzeit); Fabrik/Spawns/NPCs laufen mit `speed`.
-import { ACTS, CREW, BUILDINGS, ITEMS, EVENTS, FIXTURES, TICK_HZ, WATER_Y, CABIN, footprint } from '../../shared/defs.js';
+import { ACTS, CREW, BUILDINGS, ITEMS, EVENTS, FIXTURES, GIMMICKS, GRILL, BUFFS, TICK_HZ, WATER_Y, CABIN, footprint } from '../../shared/defs.js';
 import { computeStats, withPerk, nodeCost } from '../../shared/stats.js';
 import { TREE } from './tree.js';
 import { createFactory, makeBuilding, dumpBuilding } from './factory.js';
@@ -31,6 +31,7 @@ export function createGame({ seed = 1, save = null, nodes = TREE } = {}) {
     event: null, nextEvent: FIRST_EVENT, katerEnd: 0, won: false, speed: 1, spawn: 0, rate: 0, pps: 0,
   };
   let base = null, unlock = null, deckN = 0, waterN = 0, accF = 0, accP = 0;
+  const gim = { cd: new Map(), buff: new Map(), seat: new Map(), fish: new Map(), grill: null, song: 0, post: -1e9 }; // Bordquatsch, wird nicht gespeichert
   let queue = [], lastM = new Map();
   let ent = { add: new Map(), del: new Map(), upd: new Map() };
 
@@ -70,7 +71,9 @@ export function createGame({ seed = 1, save = null, nodes = TREE } = {}) {
     send(null, { t: 'ent', add: [...ent.add.values()], del: [...ent.del.values()], upd: [...ent.upd.values()] });
     ent = { add: new Map(), del: new Map(), upd: new Map() };
   }
-  function sendYou(p) { send(p.id, { t: 'you', carry: p.carry.map((c) => ({ k: c.k, n: c.n })), combo: p.combo }); }
+  function sendYou(p) { send(p.id, { t: 'you', carry: p.carry.map((c) => ({ k: c.k, n: c.n })), combo: p.combo, buffs: Object.fromEntries(Object.keys(BUFFS).map((k) => [k, r2(buffLeft(p, k))]).filter((e) => e[1] > 0)) }); }
+  const buffLeft = (p, k) => Math.max(0, (gim.buff.get(p.id + k) || 0) - state.rt);
+  function giveBuff(p, k) { gim.buff.set(p.id + k, state.rt + BUFFS[k].dur); sendYou(p); }
   const online = () => [...state.players.values()].filter((p) => p.on);
 
   function restat() {
@@ -146,7 +149,7 @@ export function createGame({ seed = 1, save = null, nodes = TREE } = {}) {
   }
   function leave(pid) {
     const p = state.players.get(pid); if (!p || !p.on) return;
-    p.on = false; p.drink = null; p.a = 'idle'; entUpd('pl', p); syncNpcs();
+    p.on = false; p.drink = null; p.a = 'idle'; gim.seat.delete(p.id); gim.fish.delete(p.id); entUpd('pl', p); syncNpcs();
   }
 
   // Belohnungsbasis: eine Minute Automatik, anfangs ein Festbetrag je Akt
@@ -212,7 +215,7 @@ export function createGame({ seed = 1, save = null, nodes = TREE } = {}) {
       if (!n) return error(p.id, 'Ohne Bier kein Trichter.');
       if (!clean) p.combo = 1;
       const f = n * S.handSize + (clean ? S.handSeconds * state.rate : 0);
-      const pts = f * (val / n) * clamp((4 * ht) / time, 0.5, 2) * p.combo * S.handPoints * S.pointMult * (state.event?.type === 'richard' ? 2 : 1);
+      const pts = f * (val / n) * clamp((4 * ht) / time, 0.5, 2) * p.combo * S.handPoints * (buffLeft(p, 'wurst') > 0 ? BUFFS.wurst.value : 1) * S.pointMult * (state.event?.type === 'richard' ? 2 : 1);
       if (clean) p.combo = Math.min(Math.max(1, S.comboMax), p.combo + S.comboStep);
       give(p, 'empty', n);
       state.total += f; state.points += pts;
@@ -289,10 +292,114 @@ export function createGame({ seed = 1, save = null, nodes = TREE } = {}) {
       relocate((c) => c.w && c.x > d.x0 - 1 && c.x < d.x1 + 1 && c.z > d.z0 - 1 && c.z < d.z1 + 1);
       send(null, { t: 'act', act: state.act, legends: g });
     },
+    gimmick(p, m) {
+      if (m.id === 'bombe') return bombe(p, m);
+      const f = GIMMICKS.find((x) => x.id === m.id); if (!f) return;
+      if (!near(p, f.x, f.z, 2)) return error(p.id, 'Zu weit weg.');
+      const id = f.id.startsWith('liege') ? 'liege' : f.id; if (Object.hasOwn(QUATSCH, id)) QUATSCH[id](p, m, f);
+    },
     emote(p, m) { if (typeof m.id === 'string' || fin(m.id)) fx({ k: 'emote', pid: p.id, id: typeof m.id === 'string' ? m.id.slice(0, 24) : m.id }); },
     host(p, m) { if (fin(m.speed)) state.speed = clamp(m.speed, 0.5, 5); },
     ping(p, m) { if (fin(m.x) && fin(m.y) && fin(m.z)) fx({ k: 'ping', pid: p.id, x: r2(m.x), y: r2(m.y), z: r2(m.z) }); },
   };
+  // ---- Bordquatsch
+  const say = (id, text, o = {}, to = null) => fx({ k: 'gimmick', id, text, ...o }, to);
+  const nameOf = (p) => crewById.get(p.crew).name;
+  function ready(key, sec) { if ((gim.cd.get(key) || -1e9) > state.rt) return false; gim.cd.set(key, state.rt + sec); return true; }
+  const wait = (key) => Math.ceil((gim.cd.get(key) || 0) - state.rt);
+  const canN = () => base.canSize * Math.max(1, base.floatValue);
+  function bombe(p, m) {
+    if (!fin(m.note) || !ready('bombe' + p.id, 45)) return;
+    const note = clamp(Math.round(m.note * 2) / 2, 1, 10), pts = (reward() * note) / 200; state.points += pts;
+    say('bombe', `${nameOf(p)}: Arschbombe, ${note.toLocaleString('de-DE')} von 10. ${note >= 9 ? 'Die Jury weint.' : note >= 6 ? 'Solide Verdrängung.' : 'Eher ein Reinfallen.'}`, { pid: p.id, note, x: r2(p.x), z: r2(p.z), pts: r2(pts) });
+  }
+  const QUATSCH = {
+    grill(p) {
+      const G = gim.grill;
+      if (G === null) { gim.grill = state.rt; return say('grill', 'Wurst liegt auf.', { pid: p.id, s: 'auf' }, p.id); }
+      const t = state.rt - G; if (t < GRILL.ready) return say('grill', 'Noch roh. Finger weg.', { s: 'roh' }, p.id);
+      gim.grill = null;
+      if (t > GRILL.burnt) return say('grill', `${nameOf(p)} hat die Wurst verkohlen lassen.`, { pid: p.id, s: 'kohle' });
+      giveBuff(p, 'wurst'); say('grill', 'Perfekte Wurst. +15 % Handpunkte für 2 Minuten.', { pid: p.id, s: 'gut' }, p.id);
+    },
+    horn(p) { if (ready('horn', 4)) say('horn', '', { pid: p.id }); },
+    musik(p) { if (!ready('musik', 1)) return; gim.song = ((gim.song || state.act) % ACTS.length) + 1; say('musik', `${nameOf(p)} wechselt die Platte.`, { pid: p.id, song: gim.song }); },
+    kuehlbox(p) {
+      if (slots(p) >= cap(p)) return error(p.id, 'Hände voll.');
+      if (!ready('box' + p.id, 60)) return error(p.id, `Die nächste ist in ${wait('box' + p.id)} s kalt.`);
+      give(p, 'cold', canN()); sendYou(p); say('kuehlbox', 'Eiskalt. Bitte.', {}, p.id);
+    },
+    liege(p, m, f) {
+      if (m.off) { gim.seat.delete(p.id); return; }
+      for (const [pid, s] of gim.seat) if (pid !== p.id && s.id === f.id) return error(p.id, 'Besetzt. Handtuch liegt.');
+      gim.seat.set(p.id, { id: f.id, x: f.x, z: f.z, at: state.rt }); say('liege', '', { f: f.id }, p.id);
+    },
+    angel(p) {
+      const F = gim.fish.get(p.id);
+      if (!F) { gim.fish.set(p.id, { bite: state.rt + 4 + rnd() * 7, told: false }); return say('angel', 'Ausgeworfen. Auf den Biss warten, dann E.', { s: 'aus' }, p.id); }
+      gim.fish.delete(p.id);
+      if (!F.told) return say('angel', 'Zu früh. Nur nasse Schnur.', { s: 'ende' }, p.id);
+      const r = rnd(), end = (text, all) => say('angel', text, { s: 'ende', pid: p.id, fang: 1 }, all ? null : p.id);
+      if (r < 0.28) return end(state.act >= 5 ? 'Ein Gummistiefel. Im Orbit.' : 'Ein Gummistiefel. Links.');
+      if (r < 0.62) { const n = canN() * 2; if (give(p, 'cold', n)) { sendYou(p); return end('Dosenfang! Direkt vom Grund, eiskalt.'); } return end('Dosenfang, aber Hände voll. Wieder weg.'); }
+      if (r < 0.84) { give(p, 'empty', 10 * base.canSize); sendYou(p); return end('Ein Sack Leergut. Ab zur Pfandkiste.'); }
+      if (r > 0.96 && state.rt - gim.post > 600) { gim.post = state.rt; state.legends += 1; return end(`${nameOf(p)} angelt eine Flaschenpost. +1 Legende.`, true); }
+      const pts = reward() * 0.1; state.points += pts; end(`${nameOf(p)} zieht einen Hecht raus. Punkte für alle.`, true);
+    },
+  };
+  function gimStep() {
+    if (gim.grill !== null && state.rt - gim.grill > GRILL.gone) gim.grill = null;
+    for (const [pid, s] of gim.seat) {
+      const p = state.players.get(pid); if (!p?.on || Math.hypot(p.x - s.x, p.z - s.z) > 1.5 && state.rt - s.at > 1) { gim.seat.delete(pid); continue; }
+      if (!s.done && state.rt - s.at >= 8) { s.done = true; giveBuff(p, 'ruhe'); say('liege', 'Ausgeruht. +20 % Tempo für 3 Minuten.', { s: 'gut' }, pid); }
+    }
+    for (const [pid, F] of gim.fish) {
+      const p = state.players.get(pid); if (!p?.on || !near(p, 1.4, -8, 2)) { gim.fish.delete(pid); if (p?.on) say('angel', 'Die Angel liegt wieder.', { s: 'ende' }, pid); continue; }
+      if (!F.told && state.rt >= F.bite) { F.told = true; say('angel', 'Biss! E!', { s: 'biss' }, pid); }
+      else if (F.told && state.rt > F.bite + 1.9) { gim.fish.delete(pid); say('angel', 'Weg ist er.', { s: 'ende' }, pid); }
+    }
+  }
+
+  // ---- Admin: nur der Server entscheidet, wer hier hin darf (siehe server/index.js)
+  function setAct(a) {
+    state.act = a; changed(); const d = deck();
+    relocate((c) => c.w && c.x > d.x0 - 1 && c.x < d.x1 + 1 && c.z > d.z0 - 1 && c.z < d.z1 + 1);
+    send(null, { t: 'act', act: a, legends: 0 });
+  }
+  function setLevels(p, levels) { state.levels = levels; restat(); syncNpcs(); send(null, { t: 'levels', levels: { ...levels }, by: p?.id ?? null, node: null }); }
+  function setFactory(list) {
+    if (state.event?.type === 'wespen') endEvent({ ok: false, text: 'Fabrik weg, Wespen weg.' });
+    for (const o of state.buildings) { entDel('b', o.id); lastM.delete(o.id); }
+    state.buildings = []; state.paid = {}; const d = deck(), used = new Set();
+    for (const [b, x, z, r] of list) {
+      if (!Object.hasOwn(BUILDINGS, b)) continue; const s = BUILDINGS[b].size, cells = footprint(b, x, z);
+      if (x < d.x0 || x + s > d.x1 || z < 1 || z + s > d.z1 || cells.some((c) => used.has(c.join()))) continue;
+      cells.forEach((c) => used.add(c.join()));
+      const o = makeBuilding({ id: state.nextId++, b, x, z, r }); state.buildings.push(o); (state.paid[b] ||= []).push(0); entAdd('b', o);
+    }
+    changed(); relocate((c) => !c.w && !!fac.at(Math.floor(c.x), Math.floor(c.z)));
+  }
+  /** Gibt null oder einen deutschen Fehlertext zurück. layouts = {akt: [[b,x,z,r]]} */
+  function admin(pid, m, layouts = {}) {
+    const p = state.players.get(pid);
+    switch (m.do) {
+      case 'give': if (!['points', 'pfand', 'legends'].includes(m.cur) || !fin(m.n) || m.n <= 0) return 'Unbekannte Währung.'; state[m.cur] += m.cur === 'legends' ? Math.floor(Math.min(m.n, 1e6)) : Math.min(m.n, 1e15); return null;
+      case 'goal': state.total = Math.max(state.total, ACTS[state.act - 1].goal - (state.act === ACTS.length ? 100 : 0)); return null;
+      case 'act': case 'preset': {
+        const a = m.act; if (!Number.isInteger(a) || a < 1 || a > ACTS.length) return 'Diesen Akt gibt es nicht.';
+        if (a < state.act) return 'Zurück geht nur über „Vor dem Schummeln“ oder ein neues Spiel.';
+        if (a > 1) state.total = Math.max(state.total, ACTS[a - 2].goal);
+        if (a !== state.act) setAct(a);
+        if (m.do === 'preset') { setLevels(p, treeTo(a)); if (layouts[a]) setFactory(layouts[a]); state.points += [0, 5e3, 5e4, 5e5, 5e6][a - 1]; state.pfand += [0, 200, 2e3, 1e4, 1e5][a - 1]; state.legends += 5 * a; }
+        return null;
+      }
+      case 'tree': setLevels(p, m.scope === 'reset' ? {} : treeTo(m.scope === 'all' ? ACTS.length : state.act)); return null;
+      case 'event': if (!Object.hasOwn(EVENTS, m.type)) return 'Unbekanntes Event.'; if (state.event) endEvent({ ok: false, text: 'Abgebrochen.' }); return startEvent(m.type) === false ? 'Dafür braucht es erst eine Maschine.' : null;
+      case 'sober': state.katerEnd = 0; return null;
+      default: return 'Unbekannter Befehl.';
+    }
+  }
+  const treeTo = (a) => Object.fromEntries(nodes.filter((n) => (n.act || 1) <= a).map((n) => [n.id, n.max || 1]));
   function handle(pid, msg) {
     const p = state.players.get(pid);
     if (!p || !p.on || !msg || typeof msg !== 'object' || typeof msg.t !== 'string' || !Object.hasOwn(HANDLERS, msg.t)) return;
@@ -444,7 +551,7 @@ export function createGame({ seed = 1, save = null, nodes = TREE } = {}) {
     state.rt += dt;
     const s = dt * state.speed, k = Math.max(1, Math.ceil(s / 0.1 - 1e-6));
     for (let i = 0; i < k; i++) sim(s / k);
-    eventStep();
+    eventStep(); gimStep();
     if (!state.won && state.act === ACTS.length && state.total >= ACTS[ACTS.length - 1].goal) { state.won = true; send(null, { t: 'won', playtime: Math.round(state.rt) }); }
   }
   function drain() { flushEnt(); const o = queue; queue = []; return o; }
@@ -464,7 +571,7 @@ export function createGame({ seed = 1, save = null, nodes = TREE } = {}) {
     const i = fac.info;
     return {
       t: 'eco', total: r2(state.total), points: r2(state.points), pfand: r2(state.pfand), legends: state.legends, rate: r2(state.rate), pps: r2(state.pps),
-      looF: i.looF, powF: i.powF, loo: i.loo.map(r2), pow: i.pow.map(r2), kater: r2(katerLeft()), counts: i.counts, speed: state.speed, playtime: Math.round(state.rt),
+      looF: i.looF, powF: i.powF, loo: i.loo.map(r2), pow: i.pow.map(r2), kater: r2(katerLeft()), counts: i.counts, grill: gim.grill === null ? -1 : r2(state.rt - gim.grill), speed: state.speed, playtime: Math.round(state.rt),
     };
   }
   function full() {
@@ -500,7 +607,7 @@ export function createGame({ seed = 1, save = null, nodes = TREE } = {}) {
   const game = {
     join, leave, handle, step, drain, tickMsg, ecoMsg, full, serialize, state, joinError: null,
     // Extras für Bot, Tests und Server
-    price, canPlace, resetTick: () => lastM.clear(), startEvent, refund: (b) => state.paid[b]?.at(-1) || 0,
+    admin, price, canPlace, resetTick: () => lastM.clear(), startEvent, refund: (b) => state.paid[b]?.at(-1) || 0,
     get stats() { return base; }, get unlock() { return unlock; }, playerStats: (pid) => state.players.get(pid)?.stats, info: fac.info, at: fac.at,
   };
   return game;

@@ -9,11 +9,11 @@ export function nextGoal(s, done = {}) {
   const step = (b, build) => (has(b) ? null : un(b) ? ['Bauen', build] : ['Freischalten', `[Tab] „${node(b)}“ im Skilltree kaufen.`]);
   const A = ACTS[Math.min(5, s.act) - 1];
   if (s.won) return null;
-  if (!done.drink) return s.beers() ? ['Trichtern', '[F] ansetzen, dann [LMB] halten und den Zeiger im Grünen lassen.'] : ['Dose holen', 'Fadenkreuz auf eine Dose, [LMB]. Im See schwimmen die besseren.'];
-  if (!done.deposit && s.empties()) return ['Pfand abgeben', 'Pfandkiste rechts an der Kajüte, [E].'];
+  if (!done.drink && s.total < 200) return s.beers() ? ['Trichtern', '[F] ansetzen, dann [LMB] halten und den Zeiger im Grünen lassen.'] : ['Dose holen', 'Fadenkreuz auf eine Dose, [LMB]. Im See schwimmen die besseren.'];
+  if (!done.deposit && s.total < 200 && s.empties()) return ['Pfand abgeben', 'Pfandkiste rechts an der Kajüte, [E].'];
   if (Object.keys(s.levels).length < 2) return ['Erstes Upgrade', '[Tab] Skilltree. Gekauft wird aus der gemeinsamen Kasse.'];
   if (s.total >= A.goal) return ['Leinen los', 'Steuerrad links an der Kajüte, [E].'];
-  if (s.act === 1) return ['Handarbeit', 'Upgrades kaufen, Serie halten, schneller werden.'];
+  if (s.act === 1) return ['Handarbeit', 'Upgrades kaufen, Serie halten. Pause? Leiter rechts neben der Bestzeitentafel, rauf aufs Dach.'];
   const chain = step('malt', '[B] Malzsilo setzen. Der Pfeil zeigt, wo es rauskommt.') || step('kettle', '[B] Braukessel vor den Ausgang vom Malzsilo, gern mit Förderband.')
     || step('funnelbot', '[B] Trichterautomat hinter den Kessel. Ab da läuft es von allein.') || step('cooler', '[B] Kühler zwischen Kessel und Automat. Kalt bringt doppelte Punkte.') || step('pfand', '[B] Pfandautomat an den Ausgang der Trichterautomaten.');
   if (chain) return chain;

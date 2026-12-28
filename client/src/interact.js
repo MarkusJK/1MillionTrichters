@@ -1,5 +1,5 @@
 // Fadenkreuz-Interaktion: Dosen, Sauger, Bordgeräte, Maschinen, Ping, Emote.
-import { BUILDINGS, ITEMS, fmt } from '../../shared/defs.js';
+import { BUILDINGS, GRILL, ITEMS, fmt } from '../../shared/defs.js';
 import { BEER } from './store.js';
 import { lookDir, hitBuilding, hitPickup, hitFixture, inCone, hitWorld } from './gameplay/targeting.js';
 
@@ -27,7 +27,8 @@ export function createInteract({ store, send, player, models, ui, audio, toast }
     },
     ping() { const n = performance.now(); if (n - pingAt < 700) return; pingAt = n; const [x, y, z] = hitWorld(store.buildings, store.act, player.eye, dir()); send({ t: 'ping', x: r2(x), y: r2(y), z: r2(z) }); },
     emote(id = 'dosenbier') { const n = performance.now(); if (n - emoteAt < 2500) return false; emoteAt = n; send({ t: 'emote', id }); return true; },
-    use() { useCd = 0.28; act('use'); },
+    fishing: null,
+    use() { useCd = 0.28; if (player.seat) return player.stand(); act('use'); },
     grab() { pickCd = 0.16; act('grab'); },
     rollback() { pending.clear(); flights = []; },
     update(dt) {
@@ -54,7 +55,7 @@ export function createInteract({ store, send, player, models, ui, audio, toast }
     const hp = hitPickup(store.pickups, o, d, reach, pending, Math.min(hb?.t ?? 99, hf?.t ?? 99));
     let t = null;
     if (hp && (!hf || hp.off < 0.2)) t = { type: 'pickup', id: hp.p.id, p: hp.p };
-    if (!t && hf && (!hb || hf.t < hb.t)) t = { type: 'fixture', id: hf.f.id, f: hf.f };
+    if (!t && hf && (!hb || hf.t < hb.t)) t = { type: hf.gimmick ? 'gimmick' : 'fixture', id: hf.f.id, f: hf.f };
     if (!t && hb) t = { type: 'building', id: hb.b.id, b: hb.b, wasps: store.machines[hb.b.id]?.state === 3 };
     I.target = t;
     if (t?.type !== prev?.type || t?.id !== prev?.id) models.highlight(I.enabled && t ? { type: t.type, id: t.id } : null);
@@ -68,8 +69,22 @@ export function createInteract({ store, send, player, models, ui, audio, toast }
     if (!done) return `Noch nicht. ${A.name}: ${fmt(store.total)} / ${fmt(A.goal)} Trichter`;
     return store.act >= 5 ? '[E] Eine Million. Offiziell machen!' : '[E] Leinen los!';
   }
+  function gimmickText(f) {
+    switch (f.id) {
+      case 'leiter': return '[E] Aufs Dach klettern';
+      case 'runter': return '[E] Runterklettern, oder einfach springen';
+      case 'horn': return '[E] Tuten';
+      case 'kuehlbox': return '[E] Eiskaltes nehmen';
+      case 'musik': return '[E] Nächste Platte';
+      case 'angel': return I.fishing === 'biss' ? '[E] Anschlagen!' : I.fishing ? 'Warten … [E] einholen' : '[E] Angel auswerfen';
+      case 'grill': { const g = store.eco.grill ?? -1; return g < 0 ? '[E] Wurst auflegen' : g < GRILL.ready ? 'Noch roh. Geduld.' : g <= GRILL.burnt ? '[E] Wurst essen!' : '[E] Kohle entsorgen'; }
+      default: return '[E] Hinlegen';
+    }
+  }
   function text() {
+    if (player.seat) return '[E] Aufstehen';
     const t = I.target; if (!t) return null;
+    if (t.type === 'gimmick') return gimmickText(t.f);
     if (t.type === 'pickup') { const n = t.p.n || 1; return I.free() ? `[LMB] ${n > 1 ? n + ' Dosen' : 'Dose'} nehmen` : store.beers() ? 'Hände voll. [F] trichtern' : 'Hände voll'; }
     if (t.type === 'fixture') {
       if (t.id === 'helm') return helm();
@@ -90,6 +105,12 @@ export function createInteract({ store, send, player, models, ui, audio, toast }
   function act(how, quiet) {
     const t = I.target; if (!t || !I.enabled) return;
     if (t.type === 'pickup') return pick(t.p, quiet);
+    if (t.type === 'gimmick') {
+      if (how !== 'use') return;
+      if (t.id === 'leiter' || t.id === 'runter') { player.climb(t.id === 'leiter'); audio.play('step', { vol: 0.6 }); return; }
+      if (t.id === 'grill' && (store.eco.grill ?? -1) >= 0 && store.eco.grill < GRILL.ready - 0.3) return deny('Noch roh. Finger weg.');
+      send({ t: 'gimmick', id: t.id }); models.viewmodel.swing(); return;
+    }
     if (t.type === 'fixture') {
       if (t.id === 'pfandbox') { if (store.empties()) { send({ t: 'deposit' }); models.fx('coins', { x: 4, y: 1, z: 0.6, count: 10 }); models.viewmodel.swing(); audio.play('deposit', { vol: 1 }); } else if (!quiet) deny('Kein Leergut dabei'); }
       if (t.id === 'helm') { if (store.total >= store.actDef().goal && !store.won) send({ t: 'advance' }); else if (!quiet && !store.won) deny(`Noch ${fmt(store.actDef().goal - store.total)} Trichter bis zum Ablegen`); }

@@ -1,6 +1,6 @@
 // Einstieg: verdrahtet Zustand, Netz, Spieler, Welt, Modelle, UI, Ton.
 import * as THREE from 'three';
-import { BUILDINGS, CREW, WATER_Y } from '../../shared/defs.js';
+import { BUILDINGS, CREW, GIMMICKS, WATER_Y } from '../../shared/defs.js';
 import { TREE } from '../../shared/tree.js';
 import { store } from './store.js';
 import { createNet } from './net.js';
@@ -75,6 +75,7 @@ function boot() {
   const player = createPlayer({
     store, camera, dom: canvas, wave,
     onSplash: (v) => { M.fx('splash', { x: player.body.x ?? player.eye[0], y: WATER_Y, z: player.body.z ?? player.eye[2] }); audio.play('splash', { vol: Math.min(1, 0.3 + v * 0.12) }); },
+    onBomb: (note) => { send({ t: 'gimmick', id: 'bombe', note }); audio.play('splash', { vol: 1 }); }, onStand: () => send({ t: 'gimmick', id: 'liege0', off: true }),
     onStep: () => audio.play('step', { vol: 0.35 }), onLand: (v) => audio.play('step', { vol: Math.min(1, v * 0.12) }),
   });
   const shared = { store, send, player, models: M, ui, audio, toast };
@@ -90,7 +91,7 @@ function boot() {
     selectBuild(b) { if (b) { build.select(b); actions.lock(); } else build.close(); },
     lock() {
       if (!joined) return; wantLock = true; audio.unlock(); player.clear();
-      if (AUTO || document.pointerLockElement === canvas) return;
+      if (AUTO) { fakeLock = true; return; } if (document.pointerLockElement === canvas) return;
       // Chrome sperrt erneutes Einfangen kurz nach Esc: dann reicht der nächste Klick.
       try { const r = canvas.requestPointerLock({ unadjustedMovement: false }); r?.catch?.(() => {}); } catch { /* nächster Klick */ }
     },
@@ -135,6 +136,7 @@ function boot() {
     if (!joined) return;
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '') && e.target.type !== 'range';
     if (typing) return;
+    if (e.code === 'F9' && store.admin) { e.preventDefault(); if (!e.repeat && !uiOpen()) { drink.cancel(true); build.close(); wantLock = false; player.clear(); ui.showMenu('admin'); if (AUTO) fakeLock = false; } return; }
     if (e.code === 'Tab') { e.preventDefault(); if (e.repeat || e.defaultPreventedByUi) return; if (!uiOpen()) openTree(); return; }
     if (!player.active) return;
     if (!e.metaKey && !e.altKey && !/^F\d+$/.test(e.code)) e.preventDefault();
@@ -177,6 +179,8 @@ function boot() {
       if (store.me === null) { joined = false; net.leave(); actions.unlock(); ui.showMenu(); }   // Beitritt abgelehnt
       return;
     }
+    if (m.k === 'admin') { audio.play('buy'); return; }
+    if (m.k === 'gimmick') return gimmick(m);
     M.fx(m.k, m);
     if (m.k === 'shout') { audio.shout(m.crew, m.text); const e = store.players.find((p) => p.crew === m.crew) || store.npcs.find((p) => p.crew === m.crew); if (e) M.bubble(e.id, m.text); }
     if (m.k === 'emote') { const p = store.players.find((v) => v.id === m.pid); audio.shout(p?.crew || 'richard', 'Dosenbier saufn!'); M.bubble(m.pid, 'Dosenbier saufn!'); }
@@ -184,6 +188,18 @@ function boot() {
     if (m.k === 'buy') audio.play('buy');
     if (m.k === 'funnel' && m.pid !== store.me && (m.pid !== undefined || m.nid !== undefined)) audio.play('done', { vol: 0.5, pos: [m.x, m.y, m.z] });
   });
+
+  function gimmick(m) {
+    const g = GIMMICKS.find((x) => x.id === m.id), at = g ? [g.x, g.y + 0.8, g.z] : null;
+    if (m.id === 'bombe') { M.fx('splash', { x: m.x, y: WATER_Y, z: m.z, count: 60 }); M.fx('points', { x: m.x, y: 1.2, z: m.z, text: m.note.toLocaleString('de-DE'), size: 0.9, life: 2.2 }); if (m.pid !== store.me) audio.play('splash', { pos: [m.x, 0, m.z] }); }
+    if (m.id === 'horn') audio.play('nebelhorn', { pos: at });
+    if (m.id === 'musik') audio.music(m.song);
+    if (m.id === 'kuehlbox') audio.play('open', { pos: at });
+    if (m.id === 'grill') { if (m.s === 'gut') { audio.play('record', { vol: 0.5 }); M.fx('points', { x: g.x, y: 1.5, z: g.z, text: 'Wurst!' }); } else if (m.s === 'auf') audio.play('foam', { pos: at, vol: 0.5 }); else audio.play('error', { vol: 0.4 }); }
+    if (m.id === 'angel') { const mine = m.pid === undefined || m.pid === store.me; if (mine) interact.fishing = m.s === 'aus' || m.s === 'biss' ? m.s : null; if (m.s === 'biss' || m.s === 'aus') { M.fx('splash', { x: 1.4, y: WATER_Y, z: -11.5 }); audio.play('splash', { vol: m.s === 'biss' ? 0.9 : 0.3 }); } else if (m.fang) audio.play('done', { vol: 0.7 }); }
+    if (m.id === 'liege' && m.f) { const f = GIMMICKS.find((x) => x.id === m.f); if (f) player.sit(f); return; }
+    if (m.text) toast(m.text, m.s === 'gut' || m.fang || m.id === 'bombe' ? 'success' : 'info');
+  }
 
   // ---- Schleife
   let last = performance.now(), slow = 0, lastItems = null, gulping = false, sucking = false;

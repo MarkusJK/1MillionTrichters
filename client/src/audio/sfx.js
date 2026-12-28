@@ -39,6 +39,7 @@ const horn = (k, t, out, f, d, v) => {
 export const SFX = {
   pick: (k, t, o) => { const p = 0.92 + R() * 0.2; k.tone(t, o, { f: 1450 * p, f2: 900 * p, type: 'triangle', v: 0.16, d: 0.06 }); k.noise(t, o, { f: 3200, q: 4, v: 0.18, d: 0.05 }); return 0.1; },
   open: (k, t, o) => { k.noise(t, o, { f: 2400, q: 2, v: 0.5, d: 0.03 }); k.tone(t, o, { f: 900, f2: 300, type: 'square', v: 0.1, d: 0.03 }); k.noise(t + 0.03, o, { type: 'highpass', f: 6500, f2: 2600, v: 0.32, a: 0.01, d: 0.42 }); return 0.5; },
+  nebelhorn: (k, t, o) => { horn(k, t, o, 98, 1.5, 0.3); return 1.6; },
   gulp: (k, t, o) => { glug(k, t, o); return 0.12; },
   foam: (k, t, o) => { k.noise(t, o, { f: 900, f2: 4200, q: 0.8, v: 0.38, a: 0.04, d: 0.5 }); for (let i = 0; i < 7; i++) k.tone(t + R() * 0.35, o, { f: 260 + R() * 500, f2: 900, v: 0.07, d: 0.05 }); k.tone(t, o, { f: 240, f2: 90, type: 'sawtooth', lp: 700, v: 0.14, d: 0.3 }); return 0.6; },
   done: (k, t, o) => { jingle(k, t, o, [[523, 0, 0.12], [784, 0.08, 0.28]]); k.tone(t + 0.02, o, { f: 150, f2: 85, type: 'sawtooth', lp: 480, v: 0.24, a: 0.03, d: 0.38 }); return 0.5; },

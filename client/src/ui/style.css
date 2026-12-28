@@ -129,3 +129,6 @@ html { font-size: calc(6px + min(.78vw, 1.39vh)); }
 .result { margin: -13rem 0 0 -21rem; rotate: -6deg; }
 @media (max-aspect-ratio: 3/2) { .leftlow { bottom: 7rem; } }
 @media (max-height: 760px) { .m-side { padding-top: 1.4rem; padding-bottom: 1.2rem; } .menu { overflow-y: auto; } }
+
+.admin { max-height: 88vh; overflow-y: auto; } .adm { border: 0; padding: 0; margin: .7rem 0 0; } .adm legend { font-weight: 700; padding: 0; margin-bottom: .3rem; } .adm-row { display: flex; flex-wrap: wrap; gap: .45rem; } .adm .btn { padding: .4rem .85rem .45rem; font-size: 1.02rem; } .btn.danger { border-color: var(--rot); }
+.buffs { display: grid; gap: .3rem; justify-items: start; } .buff { background: var(--gruen); color: #fff; border: .19rem solid var(--tief); border-radius: .45rem; padding: .22rem .7rem .28rem; font-weight: 600; } .buff b { font-weight: 700; }

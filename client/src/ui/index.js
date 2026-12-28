@@ -22,7 +22,7 @@ export function createUI({ store, send, actions = {}, getIcon, models, audio }) 
   // Nur solange eine Tafel offen ist, landen Tasten hier; sonst sieht das Spiel alles.
   addEventListener('keydown', (e) => {
     if (!open()) return;
-    if (tree.open) tree.key(e);
+    if (e.code === 'F9' && store.admin && store.me !== null) { e.preventDefault(); if (menu.open) leave(); else ui.showMenu('admin'); } else if (tree.open) tree.key(e);
     else if ((e.code === 'Escape' || e.code === 'Tab' && !menu.open) && store.me !== null) { e.preventDefault(); if (!e.repeat) leave(); } else if (e.code === 'Escape') e.preventDefault();
     e.stopImmediatePropagation();
   }, true);
@@ -38,7 +38,7 @@ export function createUI({ store, send, actions = {}, getIcon, models, audio }) 
   });
 
   const ui = {
-    showMenu() { tree.close(); win.close(); act.unlock(); menu.show(); },
+    showMenu(tab) { tree.close(); win.close(); act.unlock(); menu.show(tab); },
     toast: (msg, kind) => hud.toast(msg, kind), openTree() { if (store.me === null) return; menu.close(); win.close(); act.unlock(); tree.show(); },
     closeAll() { tree.close(); menu.close(); win.close(); }, isOpen: open, setPrompt: (t) => hud.setPrompt(t), funnelHud: (o) => funnel.set(o), buildBar: (b) => build.set(b),
     update(dt) { hud.update(dt, open()); funnel.update(dt); build.update(dt); tree.update(dt); },

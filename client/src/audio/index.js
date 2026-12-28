@@ -49,8 +49,10 @@ export function createAudio(opts = {}) {
   async function loadRecs() {
     try { const r = await fetch('/sounds.json'); const j = await r.json(); recs = (Array.isArray(j) ? j : j.files || []).filter((f) => /\.(mp3|ogg|opus|wav|m4a|webm|flac)$/i.test(f)).map((f) => { try { return decodeURIComponent(f); } catch { return f; } }); } catch { recs = []; }
   }
-  async function recording(crew) {
-    if (!recs) await loadRecs(); const own = recs.filter((f) => f.toLowerCase().includes(`sounds/${crew}/`)), pool = own.length ? own : recs.filter((f) => f.includes('sounds/alle/'));
+  async function recording(crew, text) {
+    if (!recs) await loadRecs(); const call = /dosenbier/i, want = call.test(text), fits = (f) => call.test(f.split('/').pop()) === want;
+    // „Dosenbier saufn!“ ist der Schlachtruf: eigene Aufnahme, sonst irgendeine mit dosenbier im Dateinamen.
+    const own = recs.filter((f) => f.toLowerCase().includes(`sounds/${crew}/`)), hit = own.filter(fits), pool = hit.length ? hit : want ? recs.filter(fits) : recs.filter((f) => f.includes('sounds/alle/') && fits(f));
     if (!pool.length) return null; const f = pool[Math.random() * pool.length | 0];
     if (!cache.has(f)) cache.set(f, fetch('/' + f.replace(/^\/+/, '').split('/').map(encodeURIComponent).join('/')).then((r) => r.arrayBuffer()).then((b) => ctx.decodeAudioData(b)).catch(() => null));
     return cache.get(f);
@@ -81,7 +83,7 @@ export function createAudio(opts = {}) {
     },
     async shout(crew = 'richard', text = 'Dosenbier saufn!') {
       init(); if (!ctx || !audible('voice')) return; if (speaking && performance.now() - stamp < 5000) return; speaking = true; stamp = performance.now(); const free = () => { speaking = false; };
-      const buf = await recording(crew);
+      const buf = await recording(crew, text);
       if (buf) { const s = ctx.createBufferSource(); s.buffer = buf; s.connect(buses.voice); s.onended = free; s.start(); duck(buf.duration + 0.2); return; }
       const syn = globalThis.speechSynthesis, voices = syn?.getVoices().filter((v) => /^de/i.test(v.lang)) || [];
       if (voices.length) {

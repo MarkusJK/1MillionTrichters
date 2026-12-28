@@ -34,7 +34,30 @@ function loadGame() {
   }
   return createGame({ seed: (Math.random() * 2 ** 32) >>> 0 });
 }
-const game = loadGame();
+let game = loadGame();
+// ---- Admin: erlaubt am Host-Rechner selbst, mit --admin für alle im Netz.
+const VOR = path.join(SAVES, 'vor-admin.json'), ALL_ADMIN = process.argv.includes('--admin');
+if (process.argv.includes('--neu')) archive(VOR, 'alt');
+const LAYOUTS = JSON.parse(fs.readFileSync(path.join(ROOT, 'server', 'demo-fabriken.json'), 'utf8'));
+function mayAdmin(req) { const a = String(req.socket.remoteAddress || '').replace(/^::ffff:/, ''); return ALL_ADMIN || a === '::1' || a.startsWith('127.') || lanIps().includes(a); }
+/** Anderes Spiel einwechseln. Alle Clients verbinden sich danach von selbst neu. */
+function swapGame(next) {
+  game = next; const old = [...conns.values()]; conns.clear(); lobbyKey = '';
+  for (const ws of old) { ws.pid = null; ws.ready = false; ws.close(4000, 'Neuer Spielstand'); }
+  dirty = false; save();
+}
+function admin(ws, m) {
+  const no = (msg) => raw(ws, JSON.stringify({ t: 'fx', k: 'error', msg }));
+  if (!ws.admin) return no('Nur der Gastgeber darf schummeln.');
+  if (m.do === 'restore') {
+    if (!fs.existsSync(VOR)) return no('Es wurde noch nicht geschummelt.');
+    const g = createGame({ save: JSON.parse(fs.readFileSync(VOR, 'utf8')) }); swapGame(g); fs.rmSync(VOR, { force: true }); return;
+  }
+  if (m.do === 'new') { save(); archive(FILE, 'alt'); archive(BAK, 'alt'); archive(VOR, 'alt'); return swapGame(createGame({ seed: (Math.random() * 2 ** 32) >>> 0 })); }
+  if (!fs.existsSync(VOR)) fs.writeFileSync(VOR, JSON.stringify(game.serialize()));
+  const err = game.admin(ws.pid, m, LAYOUTS); if (err) no(err); else raw(ws, JSON.stringify({ t: 'fx', k: 'admin', ok: true }));
+  flushSoon();
+}
 function save() {
   try {
     const tmp = FILE + '.tmp', fd = fs.openSync(tmp, 'w');
@@ -102,9 +125,9 @@ let lobbyKey = '';
 const lobby = () => ({ t: 'lobby', taken: [...conns.keys()].map((pid) => game.state.players.get?.(pid)?.crew ?? [...game.state.players].find?.((p) => p.id === pid)?.crew).filter(Boolean), lan: lanIps()[0] ? `${lanIps()[0]}:${PORT}` : null });
 function sendLobby(only) { const s = JSON.stringify(lobby()); if (only) return raw(only, s); if (s === lobbyKey) return; lobbyKey = s; for (const ws of wss.clients) if (ws.pid === null) raw(ws, s); }
 const flushSoon = () => { if (!flushing) { flushing = true; setImmediate(flush); } };
-wss.on('connection', (ws) => {
+wss.on('connection', (ws, req) => {
   Object.assign(ws, { pid: null, ready: false, alive: true, tokens: BURST, at: Date.now() });
-  sendLobby(ws);
+  ws.admin = mayAdmin(req); raw(ws, JSON.stringify({ t: 'rights', admin: ws.admin })); sendLobby(ws);
   ws.on('pong', () => { ws.alive = true; });
   ws.on('error', () => {});
   ws.on('message', (data, bin) => {
@@ -121,7 +144,8 @@ wss.on('connection', (ws) => {
         if (old && old !== ws) { old.pid = null; old.ready = false; raw(old, JSON.stringify({ t: 'fx', k: 'error', msg: 'Du spielst jetzt in einem anderen Fenster.' })); }
         ws.pid = pid; ws.ready = false; conns.set(pid, ws);
         flush(); sendLobby();
-      } else if (ws.pid !== null) { game.handle(ws.pid, m); if (m.t !== 'pos') flushSoon(); }
+      } else if (ws.pid !== null && m.t === 'admin') admin(ws, m);
+      else if (ws.pid !== null) { game.handle(ws.pid, m); if (m.t !== 'pos') flushSoon(); }
     } catch (e) { console.error(`Fehler bei "${String(m.t).slice(0, 20)}":`, e); }
   });
   ws.on('close', () => { if (ws.pid !== null && conns.get(ws.pid) === ws) { conns.delete(ws.pid); game.leave(ws.pid); flushSoon(); sendLobby(); } });

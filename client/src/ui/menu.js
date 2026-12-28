@@ -1,7 +1,8 @@
 import { CREW } from '../../../shared/defs.js';
 import { h, setText, toggle, fmtTime } from './dom.js';
 import { svgIcon, CREW_ICON } from './icons.js';
-const KEYS = [['W A S D', 'laufen'], ['Leertaste', 'springen, auftauchen'], ['Shift', 'rennen'], ['Linksklick', 'Dose nehmen'], ['F', 'trichtern, dann halten und loslassen'], ['E', 'benutzen, einlegen'], ['Tab', 'Skilltree'], ['B', 'bauen'], ['R / X', 'drehen / abreißen'], ['Rechtsklick', 'Dosen saugen'], ['Q', 'draufzeigen'], ['G', '„Dosenbier saufn!“']];
+import { adminPanel } from './admin.js';
+const KEYS = [['W A S D', 'laufen'], ['Leertaste', 'springen, auftauchen'], ['Shift', 'rennen'], ['Linksklick', 'Dose nehmen'], ['F', 'trichtern, dann halten und loslassen'], ['E', 'benutzen, einlegen'], ['Tab', 'Skilltree'], ['B', 'bauen'], ['R / X', 'drehen / abreißen'], ['Rechtsklick', 'Dosen saugen'], ['Q', 'draufzeigen'], ['G', '„Dosenbier saufn!“'], ['C', 'tauchen, in der Luft anhocken']];
 const SET = [['Maus', [['sens', 'Empfindlichkeit', 0.2, 3, 0.05, (v) => v.toFixed(2).replace('.', ',')]]], ['Bild', [['fov', 'Sichtfeld', 60, 100, 1, (v) => v + '°'], ['quality', 'Qualität', { low: 'sparsam', mid: 'normal', high: 'schön' }], ['bob', 'Kopfwackeln', 0, 1, 0.05], ['kater', 'Kater-Wabern', 0, 1, 0.05]]], ['Ton', [['master', 'Gesamt', 0, 1, 0.02], ['music', 'Musik', 0, 1, 0.02], ['sfx', 'Geräusche', 0, 1, 0.02], ['voice', 'Rufe', 0, 1, 0.02]]]];
 const pc = (v) => Math.round(v * 100) + ' %';
 
@@ -19,10 +20,10 @@ export function createMenu(root, ctx) {
   function render() {
     const j = joined(); side.textContent = ''; main.textContent = ''; toggle(el, 'paused', j);
     side.append(title());
-    if (j) side.append(h('nav', null, btn('Weiterspielen', () => ctx.close(), '.main'), btn('Skilltree', () => ctx.openTree()), btn('Tasten', () => go('main'), tab === 'main' ? '.at' : ''), btn('Einstellungen', () => go('set'), tab === 'set' ? '.at' : '')));
+    if (j) side.append(h('nav', null, btn('Weiterspielen', () => ctx.close(), '.main'), btn('Skilltree', () => ctx.openTree()), btn('Tasten', () => go('main'), tab === 'main' ? '.at' : ''), btn('Einstellungen', () => go('set'), tab === 'set' ? '.at' : ''), store.admin ? btn('Admin (F9)', () => go('admin'), tab === 'admin' ? '.at' : '') : null));
     else side.append(h('p.intro', null, 'Ein Hausboot auf der Seenplatte. Ein Deckel. Eine Million Striche.'), h('nav', null, btn('Mannschaft', () => go('main'), tab === 'main' ? '.at' : ''), btn('Tasten', () => go('keys'), tab === 'keys' ? '.at' : ''), btn('Einstellungen', () => go('set'), tab === 'set' ? '.at' : '')));
     side.append(address());
-    if (tab === 'set') main.append(settings()); else if (j || tab === 'keys') { main.append(keys()); if (j && store.records.length) main.append(records()); } else main.append(crew());
+    if (tab === 'admin' && j && store.admin) main.append(adminPanel(ctx)); else if (tab === 'set') main.append(settings()); else if (j || tab === 'keys') { main.append(keys()); if (j && store.records.length) main.append(records()); } else main.append(crew());
   }
   function go(t) { tab = t; render(); }
   function crew() {
@@ -43,7 +44,9 @@ export function createMenu(root, ctx) {
     if (joined()) cols.append(h('details.host', null, h('summary', null, 'Für den Gastgeber'), slider('Spieltempo', store.speed || 1, 0.5, 5, 0.5, (v) => '×' + v.toLocaleString('de-DE'), (v) => { store.speed = v; send({ t: 'host', speed: v }); }), h('p', null, 'Gilt für alle. Mehr als ×1, wenn um acht der Zug geht.')));
     return w;
   }
+  store.on('act', () => { if (on && tab === 'admin') render(); });
+  store.on('welcome', () => { if (on && tab === 'admin') render(); });
   store.on('players', () => on && !joined() && tab === 'main' && render()); store.on('lobby', (m) => { store.taken = m.taken || []; if (m.lan) store.lan = m.lan; if (on) render(); });
   store.on('fx', (m) => { if (m.k === 'error' && waiting) { clearTimeout(waiting); waiting = 0; if (on) render(); } });
-  return { el, get open() { return on; }, show() { on = true; waiting = 0; tab = 'main'; render(); toggle(el, 'on', true); }, close() { on = false; clearTimeout(waiting); waiting = 0; toggle(el, 'on', false); } };
+  return { el, get open() { return on; }, show(t = 'main') { on = true; waiting = 0; tab = t; render(); toggle(el, 'on', true); }, close() { on = false; clearTimeout(waiting); waiting = 0; toggle(el, 'on', false); } };
 }

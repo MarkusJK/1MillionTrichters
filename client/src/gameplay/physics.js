@@ -1,15 +1,25 @@
 // Spielerphysik ohne DOM/Three, damit sie testbar bleibt. Körper = Kreis (Radius R) mit Fußpunkt (x,y,z).
-import { ACTS, CABIN, BUILDINGS, DIRS, FIXTURES, WATER_Y } from '../../../shared/defs.js';
+import { ACTS, CABIN, BUILDINGS, DIRS, FIXTURES, ROOF, WATER_Y } from '../../../shared/defs.js';
 export const R = 0.28, EYE = 1.62, SWIM_EYE = 0.32, SWIM_RANGE = 30;
 const LOW = { belt: 0.3, splitter: 0.3, tunnel: 0.3 };       // begehbar, alles andere ist Wand
 // Steuerrad und Pfandkiste: schmal genug, dass Reihe 0 ein Durchgang bleibt.
 const PROPS = FIXTURES.filter((f) => f.id !== 'board').map((f) => ({ x0: f.x - 0.4, x1: f.x + 0.4, z0: 0, z1: 0.4 }));
+// Dach: Geländer mit Lücke an der Leiter (x 0..1,73) und ein paar Möbel. y0/y1 = Höhenbereich, in dem es im Weg ist.
+const RY = ROOF.y, rail = (x0, x1, z0, z1) => ({ x0, x1, z0, z1, y0: RY, y1: RY + 0.5 });
+const ROOFTOP = [
+  rail(-5.24, 0, 0.27, 0.33), rail(1.73, 5.24, 0.27, 0.33), rail(-5.24, 5.24, -8.33, -8.27), rail(-5.24, -5.17, -8.3, 0.3), rail(5.17, 5.24, -8.3, 0.3),
+  { x0: -0.42, x1: -0.18, z0: -3.32, z1: -3.08, y0: RY, y1: RY + 3 }, { x0: 0.55, x1: 1.25, z0: -3.2, z1: -2.8, y0: RY, y1: RY + 0.5 },
+  { x0: -4.65, x1: -2.15, z0: -6.7, z1: -5.1, y0: RY, y1: RY + 0.6 }, { x0: 2.7, x1: 3.7, z0: -7.9, z1: -4.1, y0: RY, y1: RY + 0.6 }, { x0: -1.25, x1: -0.55, z0: -5.8, z1: -5.4, y0: RY, y1: RY + 0.5 },
+];
+const TOP = 2.2; // so hoch sind Maschinen als Hindernis; darüber darf man fliegen
+const inside = (s, y) => y >= (s.y0 ?? -99) - 0.3 && y < (s.y1 ?? TOP);
+const overRoof = (x, z) => x > ROOF.x0 - 0.15 && x < ROOF.x1 + 0.15 && z > ROOF.z0 - 0.15 && z < ROOF.z1 + 0.15;
 const FLOAT = EYE - SWIM_EYE;                                 // Füße so tief unter der Welle
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 /** Kollisionswelt aus Akt + Gebäuden. */
 export function buildWorld(act, buildings) {
-  const deck = ACTS[clamp(act, 1, ACTS.length) - 1].deck, solids = [{ ...CABIN }, ...PROPS], low = new Map();
+  const deck = ACTS[clamp(act, 1, ACTS.length) - 1].deck, solids = [{ ...CABIN, y1: RY - 0.05 }, ...PROPS, ...ROOFTOP], low = new Map();
   for (const b of buildings) {
     const d = BUILDINGS[b.b]; if (!d) continue;
     if (LOW[b.b]) low.set(b.x + ',' + b.z, { h: LOW[b.b], dir: b.b === 'belt' ? DIRS[b.r] : null });
@@ -19,8 +29,9 @@ export function buildWorld(act, buildings) {
 }
 export const onDeck = (w, x, z, m = 0) => x >= w.deck.x0 - m && x <= w.deck.x1 + m && z >= w.deck.z0 - m && z <= w.deck.z1 + m;
 const inBox = (b, x, z, r) => { const dx = x - clamp(x, b.x0, b.x1), dz = z - clamp(z, b.z0, b.z1); return dx * dx + dz * dz < r * r - 1e-7; };
-export const blocked = (w, x, z, r = R) => w.solids.some((b) => inBox(b, x, z, r));
-export function floorAt(w, x, z) {
+export const blocked = (w, x, z, r = R, y = 0) => w.solids.some((b) => inside(b, y) && inBox(b, x, z, r));
+export function floorAt(w, x, z, y = 0) {
+  if (y > RY - 0.6 && overRoof(x, z)) return RY;
   if (!onDeck(w, x, z)) return -Infinity;
   return w.low.get(Math.floor(x) + ',' + Math.floor(z))?.h || 0;
 }
@@ -53,7 +64,8 @@ function sub(b, inp, dt, env) {
   if (b.mantle) {
     const m = b.mantle; m.t = Math.min(1, m.t + dt / m.dur);
     const up = Math.min(1, m.t * 1.7), over = clamp((m.t - 0.35) / 0.65, 0, 1), e = (k) => k * k * (3 - 2 * k);
-    b.y = m.y0 + (m.y1 - m.y0) * e(up); b.x = m.x0 + (m.x1 - m.x0) * e(over); b.z = m.z0 + (m.z1 - m.z0) * e(over);
+    const v = m.down ? over : up, q = m.down ? up : over;
+    b.y = m.y0 + (m.y1 - m.y0) * e(v); b.x = m.x0 + (m.x1 - m.x0) * e(q); b.z = m.z0 + (m.z1 - m.z0) * e(q);
     if (m.t >= 1) { b.mantle = null; b.mode = 'walk'; b.ground = true; b.vx = b.vy = b.vz = 0; b.wet = 1; }
     return;
   }
@@ -80,7 +92,7 @@ function sub(b, inp, dt, env) {
     const hit = hullBlock(b, w);
     if (hit && !diving && (inp.jump || (moving && dx * hit.nx + dz * hit.nz < -0.25))) startMantle(b, w);
   } else {
-    const fl = floorAt(w, b.x, b.z);
+    const fl = floorAt(w, b.x, b.z, b.y);
     if (b.ground) {
       if (fl === -Infinity || fl < b.y - 0.45) b.ground = false;
       else { b.y += (fl - b.y) * Math.min(1, dt * 18); if (Math.abs(fl - b.y) < 0.004) b.y = fl; b.vy = 0; if (inp.jump) { b.vy = S.jump; b.ground = false; } }
@@ -104,7 +116,7 @@ function collide(b, w) {
   for (let pass = 0; pass < 3; pass++) {
     let any = false;
     for (const s of w.solids) {
-      if (!inBox(s, b.x, b.z, R)) continue;
+      if (!inside(s, b.y) || !inBox(s, b.x, b.z, R)) continue;
       any = true;
       if (b.x > s.x0 && b.x < s.x1 && b.z > s.z0 && b.z < s.z1) { eject(b, w, s); continue; }
       const qx = clamp(b.x, s.x0, s.x1), qz = clamp(b.z, s.z0, s.z1), dx = b.x - qx, dz = b.z - qz, d = Math.hypot(dx, dz) || 1e-6;
@@ -114,7 +126,7 @@ function collide(b, w) {
     if (!any) return;
   }
   // Zwischen Wänden eingeklemmt: raus auf den nächsten freien Fleck.
-  if (blocked(w, b.x, b.z, R - 0.02)) { const p = findFree(w, b.x, b.z); if (p) { b.x = p.x; b.z = p.z; b.vx = b.vz = 0; if (b.y < 0) { b.y = 0; b.mode = 'walk'; b.ground = true; } } }
+  if (blocked(w, b.x, b.z, R - 0.02, b.y)) { const p = findFree(w, b.x, b.z); if (p) { b.x = p.x; b.z = p.z; b.vx = b.vz = 0; if (b.y < 0) { b.y = 0; b.mode = 'walk'; b.ground = true; } } }
 }
 // Gebäude steht plötzlich auf dem Spieler: kürzester freier Weg nach draußen.
 function eject(b, w, s) {
@@ -140,6 +152,11 @@ function hullBlock(b, w) {
   }
   const vn = b.vx * nx + b.vz * nz; if (vn < 0) { b.vx -= vn * nx; b.vz -= vn * nz; }
   return { nx, nz };
+}
+/** Leiter hoch aufs Kajütendach bzw. wieder runter. */
+export function climb(b, up) {
+  b.mode = 'walk'; b.ground = false; b.vx = b.vy = b.vz = 0;
+  b.mantle = up ? { t: 0, dur: 1.1, x0: 1.28, y0: Math.max(0, b.y), z0: 0.85, x1: 1.28, y1: RY, z1: -0.35 } : { t: 0, dur: 0.9, x0: 1.28, y0: RY, z0: 0.1, x1: 1.28, y1: 0, z1: 0.95, down: true };
 }
 function startMantle(b, w) {
   const p = findFree(w, b.x, b.z); if (!p) return;
