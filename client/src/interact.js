@@ -1,5 +1,5 @@
 // Fadenkreuz-Interaktion: Dosen, Sauger, Bordgeräte, Maschinen, Ping, Emote.
-import { BUILDINGS, GRILL, ITEMS, ITEM_KINDS, canUpgrade, fmt, tierName } from '../../shared/defs.js';
+import { BED_Y, BUILDINGS, GRILL, ITEMS, ITEM_KINDS, TRUHEN, canUpgrade, fmt, tierName } from '../../shared/defs.js';
 import { lvOf } from './gameplay/blueprint.js';
 import { upgradePrompt } from './ui/tiers.js';
 import { accepts, createHoldKey } from './gameplay/tools/logic.js';
@@ -91,6 +91,8 @@ export function createInteract({ store, send, player, models, ui, audio, toast, 
     if (hp && (!hf || hp.off < 0.2)) t = { type: 'pickup', id: hp.p.id, p: hp.p };
     if (!t && hf && (!hb || hf.t < hb.t)) t = { type: hf.gimmick ? 'gimmick' : 'fixture', id: hf.f.id, f: hf.f };
     if (!t && hb) t = { type: 'building', id: hb.b.id, b: hb.b, wasps: store.machines[hb.b.id]?.state === 3 };
+    const tr = !t && store.eco.truhe && TRUHEN[store.act];
+    if (tr && Math.hypot(o[0] - tr[0], o[1] - BED_Y, o[2] - tr[1]) < 3.4) t = { type: 'gimmick', id: 'truhe', f: { id: 'truhe' } };
     I.target = t;
     if (t?.type !== prev?.type || t?.id !== prev?.id) models.highlight(I.enabled && t ? { type: t.type, id: t.id } : null);
   }
@@ -108,6 +110,9 @@ export function createInteract({ store, send, player, models, ui, audio, toast, 
     switch (f.id) {
       case 'leiter': return '[E] Aufs Dach klettern';
       case 'runter': return '[E] Runterklettern, oder einfach springen';
+      case 'heck': return '[E] Heckleiter hoch aufs Dach';
+      case 'heckrunter': return '[E] Heckleiter runter';
+      case 'truhe': return '[E] Truhe aufbrechen';
       case 'horn': return '[E] Tuten';
       case 'kuehlbox': return '[E] Eiskaltes nehmen';
       case 'musik': return '[E] Nächste Platte';
@@ -167,6 +172,7 @@ export function createInteract({ store, send, player, models, ui, audio, toast, 
     if (t.type === 'pickup') return pick(t.p, quiet);
     if (t.type === 'gimmick') {
       if (how !== 'use') return;
+      if (t.id === 'heck' || t.id === 'heckrunter') { player.climb(t.id === 'heck', true); audio.play('step', { vol: 0.6 }); return; }
       if (t.id === 'leiter' || t.id === 'runter') { player.climb(t.id === 'leiter'); audio.play('step', { vol: 0.6 }); return; }
       if (t.id === 'grill' && (store.eco.grill ?? -1) >= 0 && store.eco.grill < GRILL.ready - 0.3) return deny('Noch roh. Finger weg.');
       send({ t: 'gimmick', id: t.id }); models.viewmodel.swing(); return;

@@ -1,6 +1,6 @@
 // Einstieg: verdrahtet Zustand, Netz, Spieler, Welt, Modelle, UI, Ton.
 import * as THREE from 'three';
-import { BUILDINGS, CREW, GIMMICKS, WATER_Y } from '../../shared/defs.js';
+import { BUILDINGS, CREW, GIMMICKS, TRUHEN, WATER_Y } from '../../shared/defs.js';
 import { TREE } from '../../shared/tree.js';
 import { store } from './store.js';
 import { createNet } from './net.js';
@@ -215,6 +215,7 @@ function boot() {
 
   function gimmick(m) {
     const g = GIMMICKS.find((x) => x.id === m.id), at = g ? [g.x, g.y + 0.8, g.z] : null;
+    if (m.id === 'truhe') { audio.play('chest', { pos: [m.x, -4, m.z] }); M.fx('points', { x: m.x, y: 0.6, z: m.z, text: '+2 Legenden', size: 0.9, life: 2.6 }); }
     if (m.id === 'bombe') { M.fx('splash', { x: m.x, y: WATER_Y, z: m.z, count: 60 }); M.fx('points', { x: m.x, y: 1.2, z: m.z, text: m.note.toLocaleString('de-DE'), size: 0.9, life: 2.2 }); if (m.pid !== store.me) audio.play('splash', { pos: [m.x, 0, m.z] }); }
     if (m.id === 'horn') audio.play('nebelhorn', { pos: at });
     if (m.id === 'musik') audio.music(m.song);
@@ -251,8 +252,12 @@ function boot() {
     const hr = store.holdRing; if (!!hr === ring.hidden) ring.hidden = !hr; if (hr) ring.style.setProperty('--k', hr.k.toFixed(3));
     const g = !!drink.state && drink.state.inZone, s = player.sucking;
     if (g !== gulping) { gulping = g; if (g) audio.loop(store.stats.dual >= 2 ? 'gulp2' : 'gulp', true, { vol: 0.8 }); else { audio.loop('gulp', false); audio.loop('gulp2', false); } } if (s !== sucking) audio.loop('suck', (sucking = s), { vol: 0.6 });
-    if (slow <= 0) { slow = 0.25; audio.listener(player.eye, player.body.yaw); audio.machines(store.buildings, store.machines); }
+    if (slow <= 0) { slow = 0.25; audio.listener(player.eye, player.body.yaw); audio.machines(store.buildings, store.machines);
+      env.setChest?.(!store.eco.truhe);
+      let near = 99; for (const [x, z] of env.midges || []) near = Math.min(near, Math.hypot(player.eye[0] - x, player.eye[2] - z)); audio.midge?.(Math.max(0, 1 - near / 7)); }
+    const under = camera.position.y < WATER_Y; if (under !== wasUnder) audio.underwater?.(wasUnder = under);
   }
+  let wasUnder = false;
   const render = () => env.render();
   let raf = 0;
   function loop(t) {

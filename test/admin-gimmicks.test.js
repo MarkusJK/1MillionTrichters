@@ -6,7 +6,7 @@ import path from 'node:path';
 import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { createGame } from '../server/engine/game.js';
-import { ACTS, BUILDINGS, GIMMICKS, ROOF } from '../shared/defs.js';
+import { ACTS, BUILDINGS, GIMMICKS, ROOF, TRUHEN } from '../shared/defs.js';
 import { STATS } from '../shared/stats.js';
 import { TREE } from '../shared/tree.js';
 import { buildWorld, newBody, stepBody, climb } from '../client/src/gameplay/physics.js';
@@ -69,4 +69,12 @@ test('Server: eigenes/ liefert nur Bilder und Töne, nichts von außerhalb', asy
     const l = JSON.parse((await get('/eigenes.json'))[1]); assert.ok(l.includes('/eigenes/etikett.png') && l.includes('/eigenes/unter/ruf%201.mp3')); assert.ok(!l.some((f) => /LIES|html|svg|geheim/.test(f)));
     for (const p of ['/eigenes/LIESMICH.md', '/eigenes/x.html', '/eigenes/x.svg', '/eigenes/.geheim.png', '/eigenes/link.png', '/eigenes/', '/eigenes', '/eigenes/../aussen.png', '/eigenes/%2e%2e/aussen.png', '/eigenes/..%5caussen.png', '/eigenes/unter/..%2f..%2faussen.png', '/eigenes//aussen.png', '/eigenes/%00.png']) { const r = await get(p); assert.ok(r[0] >= 400, `${p} ${r[0]}`); assert.ok(!/geheim/.test(r[1])); }
   } finally { c.removeAllListeners('exit'); c.kill('SIGTERM'); await new Promise((r) => (c.exitCode === null ? c.on('exit', r) : r())); fs.rmSync(tmp, { recursive: true, force: true }); }
+});
+
+test('Truhe: nur tief getaucht, einmal je Akt, bleibt nach dem Speichern leer', () => {
+  const g = createGame({ seed: 1 }), p = g.join('max', 'a'), [x, z] = TRUHEN[1]; g.state.rt = 60;
+  const open = (y) => { g.handle(p, { t: 'pos', p: [x, y, z], yaw: 0, pitch: 0, a: 'swim' }); run(g, 1); g.handle(p, { t: 'gimmick', id: 'truhe' }); };
+  open(-2); assert.equal(g.state.legends, 0);
+  open(-5); assert.equal(g.state.legends, 2); open(-5); assert.equal(g.state.legends, 2);
+  const h = createGame({ save: g.serialize() }); assert.deepEqual(h.state.truhen, [1]);
 });

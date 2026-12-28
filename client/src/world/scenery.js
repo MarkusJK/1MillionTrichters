@@ -4,7 +4,7 @@ import { WATER_Y } from '../../../shared/defs.js';
 import { DISC } from '../gameplay/physics.js';
 import { Builder, matte, rng, noise, fbm, lerp, smooth, C, disposeTree, GLSL_SKY } from './common.js';
 
-const D2R = Math.PI / 180, W = WATER_Y;
+const DEEP = C('#1d5f6c'), D2R = Math.PI / 180, W = WATER_Y;
 const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3(), COL = new THREE.Color();
 const setM = (m, i, x, y, z, ry = 0, s = 1, sy = s, rx = 0, rz = 0) => m.setMatrixAt(i, M4.compose(P.set(x, y, z), Q.setFromEuler(E.set(rx, ry, rz, 'YXZ')), S.set(s, sy, s)));
 
@@ -31,7 +31,7 @@ function birchGeo() { const b = new Builder(); b.cyl(0.15, 6.5, 0, 3.25, 0, '#e9
 function reedGeo() { const b = new Builder(), R = rng(11); for (let i = 0; i < 16; i++) { const x = (R() - 0.5) * 1.8, z = (R() - 0.5) * 1.3, h = 1.5 + R() * 1.1, a = R() * 6.28, w = 0.05 + R() * 0.03, lx = (R() - 0.5) * 0.7, lz = (R() - 0.5) * 0.6; const c = C('#5f7d35').lerp(C('#b3a552'), R() * 0.85); b.tri([x - Math.cos(a) * w, -0.9, z - Math.sin(a) * w], [x + Math.cos(a) * w, -0.9, z + Math.sin(a) * w], [x + lx, h, z + lz], c); if (i % 6 === 0) { b.cyl(0.05, 0.3, x + lx * 0.45, h * 0.85, z + lz * 0.45, '#5a3520', { seg: 3 }); } } return b.build(); }
 function lilyGeo() { const b = new Builder(), R = rng(2); for (let i = 0; i < 6; i++) { const a = i * 2.39, r = Math.sqrt(i) * 0.62, s = 0.3 + R() * 0.2, x = Math.cos(a) * r, z = Math.sin(a) * r, c = C('#3f7a3a').lerp(C('#86a545'), R()); for (let k = 0; k < 6; k++) { const u = a + 0.3 + k * 0.98, v = u + 0.98; b.tri([x, 0.05, z], [x + Math.cos(v) * s, 0.06, z + Math.sin(v) * s], [x + Math.cos(u) * s, 0.06, z + Math.sin(u) * s], c); } if (i % 3 === 0) for (let k = 0; k < 6; k++) { const u = k * 1.047; b.tri([x, 0.08, z], [x + Math.cos(u) * 0.17, 0.2, z + Math.sin(u) * 0.17], [x + Math.cos(u + 0.9) * 0.13, 0.24, z + Math.sin(u + 0.9) * 0.13], i ? '#fff3ea' : '#ffc4d6'); if (i % 3 === 0) b.ball(0.05, x, 0.14, z, '#f5b700', { det: 0 }); } } return b.build(); }
 function bushGeo() { const b = new Builder(); blob(b, 1, 0, 0.55, 0, '#2c5526', '#8aa945'); blob(b, 0.7, 0.9, 0.35, 0.2, '#2c5526', '#9fb350', { det: 0 }); return b.build(); }
-function duckGeo() { const b = new Builder(); b.ball(0.2, 0, 0.06, 0, '#8a7a68', { sz: 1.6, sy: 0.75 }).ball(0.1, 0, 0.27, 0.27, '#1f6b4a').box(0.07, 0.03, 0.12, 0, 0.25, 0.4, '#f0a52e').cyl(0.06, 0.05, 0, 0.17, 0.25, '#f4efe2', { seg: 6 }).ball(0.1, 0, 0.13, -0.3, '#e9e2d2', { sz: 1.4, sy: 0.5, det: 0 }); return b.build(); }
+export function duckGeo(head = '#1f6b4a') { const b = new Builder(); b.ball(0.2, 0, 0.06, 0, '#8a7a68', { sz: 1.6, sy: 0.75 }).ball(0.1, 0, 0.27, 0.27, head).box(0.07, 0.03, 0.12, 0, 0.25, 0.4, '#f0a52e').cyl(0.06, 0.05, 0, 0.17, 0.25, '#f4efe2', { seg: 6 }).ball(0.1, 0, 0.13, -0.3, '#e9e2d2', { sz: 1.4, sy: 0.5, det: 0 }); return b.build(); }
 function swanGeo() { const b = new Builder(); const w = '#fbf7ee'; b.ball(0.42, 0, 0.14, 0, w, { sz: 1.65, sy: 0.75, det: 2 }).ball(0.3, 0, 0.36, -0.28, w, { sz: 1.6, sy: 0.7, rx: 0.35 }); const n = [[0, 0.3, 0.5], [0, 0.62, 0.72], [0, 0.95, 0.66], [0, 1.16, 0.58], [0, 1.2, 0.72]]; for (let i = 0; i < 4; i++) b.rod(n[i], n[i + 1], 0.075 - i * 0.008, w, { seg: 7 }); b.ball(0.1, 0, 1.2, 0.76, w, { sz: 1.25 }).cone(0.045, 0.2, 0, 1.17, 0.94, RED_, { rx: Math.PI / 2, seg: 6 }).box(0.06, 0.05, 0.07, 0, 1.23, 0.86, '#222'); return b.build(); }
 const RED_ = '#e4672e';
 
@@ -54,12 +54,12 @@ function land(U, mats, { pts, cz, seed, isles = [], hills = 1, meadow = () => 0,
   const height = (x, z) => {
     for (const i of isles) { const d = Math.hypot(x - i.x, z - i.z); if (d < i.r + 8) return W + Math.min(i.h, (i.r - d) * 0.42) + (noise(x * 0.2, z * 0.2) - 0.5) * 0.3 * smooth(0, 4, i.r - d); }
     const dz = z - cz, r = Math.hypot(x, dz), d = r - rad(Math.atan2(x, dz) / D2R);
-    if (d < 0) return W + Math.max(-2.6, d * 0.22);
+    if (d < 0) return W + Math.max(-4.5, d * 0.24);
     return W + d * 0.22 * Math.exp(-d * 0.12) + 1.5 * smooth(0, 14, d) + (hills * 12 * fbm(x * 0.012 + seed, z * 0.012) - hills * 3) * smooth(15, 140, d) + (noise(x * 0.12, z * 0.12) - 0.4) * 1.1 * smooth(4, 20, d);
   };
-  const SEG = 176, R = [-16, -7, -2.5, 0, 0.9, 2, 4, 7, 11, 17, 26, 38, 55, 80, 115, 165, 230, depth], pos = [], col = [], idx = [], glow = [];
+  const SEG = 176, R = [-23, -14, -7, -2.5, 0, 0.9, 2, 4, 7, 11, 17, 26, 38, 55, 80, 115, 165, 230, depth], pos = [], col = [], idx = [], glow = [];
   const sand = C('#e3cf98'), grass = C('#8fae48'), dry = C('#c0b45c'), wood = C('#3f5a2c'), wet = C('#7d7a55'), c = new THREE.Color();
-  for (let j = 0; j < SEG; j++) { const deg = j / SEG * 360, r0 = rad(deg), sx = Math.sin(deg * D2R), sz = Math.cos(deg * D2R); for (const d of R) { const x = sx * (r0 + d), z = cz + sz * (r0 + d); pos.push(x, height(x, z), z); const n = noise(x * 0.09, z * 0.09), mk = meadow(x, z); c.copy(wet).lerp(sand, smooth(-3, 0.8, d)); c.lerp(COL.copy(grass).lerp(dry, n * 0.8), smooth(1.5, 5, d + n * 2)); c.lerp(wood, smooth(9, 26, d + n * 10) * (1 - mk) * 0.85); col.push(c.r, c.g, c.b); glow.push(0); } }
+  for (let j = 0; j < SEG; j++) { const deg = j / SEG * 360, r0 = rad(deg), sx = Math.sin(deg * D2R), sz = Math.cos(deg * D2R); for (const d of R) { const x = sx * (r0 + d), z = cz + sz * (r0 + d); pos.push(x, height(x, z), z); const n = noise(x * 0.09, z * 0.09), mk = meadow(x, z); c.copy(DEEP).lerp(wet, smooth(-17, -5, d)).lerp(sand, smooth(-3, 0.8, d)); c.lerp(COL.copy(grass).lerp(dry, n * 0.8), smooth(1.5, 5, d + n * 2)); c.lerp(wood, smooth(9, 26, d + n * 10) * (1 - mk) * 0.85); col.push(c.r, c.g, c.b); glow.push(0); } }
   const n = R.length; for (let j = 0; j < SEG; j++) for (let i = 0; i < n - 1; i++) { const a = j * n + i, b = ((j + 1) % SEG) * n + i; idx.push(a, a + 1, b, b, a + 1, b + 1); }
   for (const is of isles) { const base = pos.length / 3, K = [1.18, 1.04, 0.97, 0.88, 0.72, 0.45, 0]; for (const k of K) for (let j = 0; j < 40; j++) { const a = j / 40 * Math.PI * 2, x = is.x + Math.sin(a) * is.r * k, z = is.z + Math.cos(a) * is.r * k; pos.push(x, height(x, z), z); const d = is.r * (1 - k); c.copy(wet).lerp(sand, smooth(-3, 0.5, d)).lerp(COL.copy(grass).lerp(dry, noise(x * 0.2, z * 0.2) * 0.6), smooth(1, 3, d)); col.push(c.r, c.g, c.b); glow.push(0); } for (let i = 0; i < K.length - 1; i++) for (let j = 0; j < 40; j++) { const a = base + i * 40 + j, b = base + i * 40 + (j + 1) % 40; idx.push(a, b, a + 40, b, b + 40, a + 40); } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('aGlow', new THREE.Float32BufferAttribute(glow, 1)); g.setIndex(idx); g.computeVertexNormals();
@@ -72,10 +72,11 @@ function plant(L, mats, R, { trees, near = 70, mix, clear = () => false, reeds, 
   const kind = (x, z) => { const n = noise(x * 0.03 + 9, z * 0.03), r = R(); return r < mix[0] * (0.5 + n) ? 'pine' : r < mix[0] + mix[1] ? 'spruce' : r < mix[0] + mix[1] + mix[2] ? 'birch' : 'leaf'; };
   const T = []; let g = 0; while (T.length < trees && g++ < trees * 12) { const a = R() * 360, d = 6 + Math.pow(R(), 1.7) * maxD, [x, z] = L.at(a, d); if (clear(x, z, a, d) || noise(x * 0.045, z * 0.045 + 5) < 0.3) continue; T.push({ x, z, k: kind(x, z), r: R() * 6.28, s: (0.85 + R() * 0.6) * (d < 12 ? 0.85 : 1.1) }); }
   forest(L.grp, mats, L.height, T, near);
-  const Re = []; g = 0; while (Re.length < reeds && g++ < reeds * 8) { const a = R() * 360; if (noise(a * 0.09, 3) < 0.36 || !reedMask(a)) continue; const [x, z] = L.at(a, -4.4 + R() * 5); Re.push({ x, z, y: W, r: R() * 6.28, s: 0.85 + R() * 0.5 }); }
+  const Li0 = [], Re = []; g = 0; while (Re.length < reeds && g++ < reeds * 8) { const a = R() * 360; if (noise(a * 0.09, 3) < 0.36 || !reedMask(a)) continue; const [x, z] = L.at(a, -4.4 + R() * 5); Re.push({ x, z, y: W, r: R() * 6.28, s: 0.85 + R() * 0.5 }); }
+  L.spots = { reeds: Re, lilies: Li0 };
   scatter(L.grp, mats.reed, 'reed', reedGeo, Re, L.height);
   const Li = []; g = 0; while (Li.length < lilies && g++ < lilies * 9) { const a = R() * 360; if (noise(a * 0.07, 13) < 0.5 || !reedMask(a)) continue; const [x, z] = L.at(a, -5.5 - R() * 4); Li.push({ x, z, y: W, r: R() * 6.28, s: 0.8 + R() * 0.6 }); }
-  scatter(L.grp, mats.float, 'lily', lilyGeo, Li, L.height);
+  Li0.push(...Li); scatter(L.grp, mats.float, 'lily', lilyGeo, Li, L.height);
   const Bu = []; while (Bu.length < bushes && g++ < 9999) { const a = R() * 360, d = 3 + R() * 12, [x, z] = L.at(a, d); if (!clear(x, z, a, d)) Bu.push({ x, z, r: R() * 6.28, s: 0.7 + R() * 1.1 }); } scatter(L.grp, mats.sway, 'bush', bushGeo, Bu, L.height);
 }
 // Geschlossene Waldkulisse: gezackte Bänder hinter den Einzelbäumen
@@ -262,6 +263,6 @@ function moon(U, mats, atlas) {
 function boathouseLand(b, x, y, z, ry) { b.push(x, y - W, z, ry, 0.9); boathouse(b, 0, 0, 0, '#9c3f2b', '#5d5148', 7); b.pop(); }
 
 const BUILD = [mirow, priepert, rechlin, mueritz, moon];
-export function buildScene(act, U, mats, atlas, wave) { const s = BUILD[act - 1](U, mats, atlas, wave); return { act, group: s.L.grp, signs: s.signs, apply: s.L.apply, update: s.update, dispose() { disposeInst(s.L.grp); s.L.tex.dispose(); } }; }
+export function buildScene(act, U, mats, atlas, wave) { const s = BUILD[act - 1](U, mats, atlas, wave); return { act, spots: s.L.spots || { reeds: [], lilies: [] }, group: s.L.grp, signs: s.signs, apply: s.L.apply, update: s.update, dispose() { disposeInst(s.L.grp); s.L.tex.dispose(); } }; }
 function disposeInst(g) { g.traverse((c) => { if (c.isInstancedMesh) { c.dispose(); } if (c.geometry && !c.userData.shared) c.geometry.dispose(); }); }
 export { disposeTree };

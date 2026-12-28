@@ -83,6 +83,8 @@ export function matte(U, { mode = '', side = THREE.FrontSide, rough = 0.85, map 
         wp0=instanceMatrix*wp0; vec3 ip=(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xyz;
         ${mode === 'sway' ? 'float sw=transformed.y*.012*sin(uTime*1.3+ip.x*.35+ip.z*.27+transformed.y*.25); transformed.x+=sw; transformed.z+=sw*.6;' : ''}
         ${mode === 'reed' ? 'float sw=transformed.y*transformed.y*.022*sin(uTime*1.7+ip.x*.5+ip.z*.4); transformed.x+=sw; transformed.z+=sw*.7;' : ''}
+        ${mode === 'fish' ? 'float fs=max(length(instanceMatrix[1].xyz),.01); transformed.x+=sin(uTime*7./sqrt(fs)+ip.x*2.+ip.z*3.-position.z*4.)*.10*smoothstep(.45,-.6,position.z);' : ''}
+        ${mode === 'flap' ? 'float fr=mix(9.,3.2,step(.9,length(instanceMatrix[1].xyz))); transformed.y+=abs(position.x)*sin(uTime*fr+ip.x*1.7+float(gl_InstanceID)*2.1)*.75;' : ''}
         ${mode === 'float' ? 'transformed.y+=waveH(ip.xz)/max(length(instanceMatrix[1].xyz),.01);' : ''}
       #endif
       vWP=(modelMatrix*wp0).xyz;`);
@@ -92,10 +94,11 @@ export function matte(U, { mode = '', side = THREE.FrontSide, rough = 0.85, map 
       ${mode === 'deck' ? DECK_FRAG : ''}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       totalEmissiveRadiance+=diffuseColor.rgb*vGlow*uGlow;
+      if(uUnder>.5&&vWP.y<-.75){ float ca=abs(texture2D(uNoise,vWP.xz*.16+uTime*.013).r-texture2D(uNoise,vWP.xz*.21-uTime*.016).r); totalEmissiveRadiance+=diffuseColor.rgb*uSunCol*(smoothstep(.075,.0,ca)*1.1+.10)*(1.-uSpace*.7); }
       ${mode === 'gloss' ? 'float fr=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),2.2); diffuseColor.rgb*=.35+.4*fr; totalEmissiveRadiance+=vec3(.35,.85,.95)*fr*.9;' : ''}`)
       .replace('#include <fog_fragment>', `
       { vec3 fd=vWP-cameraPosition; float dist=length(fd); fd/=dist; fd.y=max(fd.y,0.)*.3; vec3 fc=skyBase(normalize(fd+vec3(0.,.012,0.)));
-        float f=1.-exp(-pow(dist*uFogD,1.35)-pow(dist*.0245*uHaze,3.)); f=mix(f,1.-exp(-dist*.062),uUnder);
+        float f=1.-exp(-pow(dist*uFogD,1.35)-pow(dist*.0245*uHaze,3.)); f=mix(f,1.-exp(-dist*.055),uUnder);
         gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(fc,uUnderCol*(1.+.8*(vWP.y-cameraPosition.y)/(dist+1.)),uUnder),f*(1.-uSpace*(1.-uUnder))); }`);
   };
   m.customProgramCacheKey = () => 'w' + mode + (map ? 'm' : '');

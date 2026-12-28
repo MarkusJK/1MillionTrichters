@@ -9,7 +9,7 @@ const PROPS = FIXTURES.filter((f) => f.id !== 'board').map((f) => ({ x0: f.x - 0
 // Dach: Geländer mit Lücke an der Leiter (x 0..1,73) und ein paar Möbel. y0/y1 = Höhenbereich, in dem es im Weg ist.
 const RY = ROOF.y, rail = (x0, x1, z0, z1) => ({ x0, x1, z0, z1, y0: RY, y1: RY + 0.5 });
 const ROOFTOP = [
-  rail(-5.24, 0, 0.27, 0.33), rail(1.73, 5.24, 0.27, 0.33), rail(-5.24, 5.24, -8.33, -8.27), rail(-5.24, -5.17, -8.3, 0.3), rail(5.17, 5.24, -8.3, 0.3),
+  rail(-5.24, 0, 0.27, 0.33), rail(1.73, 5.24, 0.27, 0.33), rail(-5.24, -4.65, -8.33, -8.27), rail(-3.75, 5.24, -8.33, -8.27), rail(-5.24, -5.17, -8.3, 0.3), rail(5.17, 5.24, -8.3, 0.3),
   { x0: -0.42, x1: -0.18, z0: -3.32, z1: -3.08, y0: RY, y1: RY + 3 }, { x0: 0.55, x1: 1.25, z0: -3.2, z1: -2.8, y0: RY, y1: RY + 0.5 },
   { x0: -4.65, x1: -2.15, z0: -6.7, z1: -5.1, y0: RY, y1: RY + 0.6 }, { x0: 2.7, x1: 3.7, z0: -7.9, z1: -4.1, y0: RY, y1: RY + 0.6 }, { x0: -1.25, x1: -0.55, z0: -5.8, z1: -5.4, y0: RY, y1: RY + 0.5 },
   { x0: 4.05, x1: 4.55, z0: -3.35, z1: -2.85, y0: RY, y1: RY + 0.9 },
@@ -70,6 +70,7 @@ function sub(b, inp, dt, env) {
     const up = Math.min(1, m.t * 1.7), over = clamp((m.t - 0.35) / 0.65, 0, 1), e = (k) => k * k * (3 - 2 * k);
     const v = m.down ? over : up, q = m.down ? up : over;
     b.y = m.y0 + (m.y1 - m.y0) * e(v); b.x = m.x0 + (m.x1 - m.x0) * e(q); b.z = m.z0 + (m.z1 - m.z0) * e(q);
+    if (m.t >= 1 && m.off) { b.mantle = null; b.ground = false; b.vx = b.vy = b.vz = 0; return; }
     if (m.t >= 1) { b.mantle = null; b.mode = 'walk'; b.ground = true; b.vx = b.vy = b.vz = 0; b.wet = 1; }
     return;
   }
@@ -90,7 +91,7 @@ function sub(b, inp, dt, env) {
 
   if (swim) {
     const surf = env.wave(b.x, b.z), diving = inp.dive || (inp.f > 0 && b.pitch < -0.65);
-    const want = surf - FLOAT - (diving ? 1.3 : 0) + (inp.jump ? 0.12 : 0);
+    const want = surf - FLOAT - (diving ? (b.deep = Math.min(w.act >= 5 ? 1.6 : 3.2, (b.deep || 0.8) + dt * 2.2)) : (b.deep = 0)) + (inp.jump ? 0.12 : 0);
     b.vy += ((want - b.y) * 14 - b.vy * 5) * dt; b.vy = clamp(b.vy, -4, 4);
     b.y += b.vy * dt;
     const hit = hullBlock(b, w);
@@ -166,7 +167,8 @@ function hullBlock(b, w) {
   return { nx, nz };
 }
 /** Leiter hoch aufs Kajütendach bzw. wieder runter. */
-export function climb(b, up) {
+export function climb(b, up, heck) {
+  if (heck) { b.mode = 'walk'; b.ground = false; b.vx = b.vy = b.vz = 0; b.mantle = up ? { t: 0, dur: 1.5, x0: b.x, y0: b.y, z0: b.z, x1: -4.2, y1: RY, z1: -7.7 } : { t: 0, dur: 0.9, x0: -4.2, y0: RY, z0: -8.2, x1: -4.2, y1: 0.3, z1: -11.4, down: true, off: true }; return; }
   b.mode = 'walk'; b.ground = false; b.vx = b.vy = b.vz = 0;
   b.mantle = up ? { t: 0, dur: 1.1, x0: 1.28, y0: Math.max(0, b.y), z0: 0.85, x1: 1.28, y1: RY, z1: -0.35 } : { t: 0, dur: 0.9, x0: 1.28, y0: RY, z0: 0.1, x1: 1.28, y1: 0, z1: 0.95, down: true };
 }

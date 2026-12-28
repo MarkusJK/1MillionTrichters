@@ -50,8 +50,8 @@ export function hitFixture(o, d, reach) {
   // Bordquatsch: nur auf der eigenen Etage
   const roof = o[1] - 1.62 > 1.5 || o[1] > 3.2;
   for (const f of GIMMICKS) {
-    if ((f.y > 1) !== roof) continue;
-    const t = f.id === 'runter' && o[1] > 4 && d[1] > -0.35 ? null : rayBox(o, d, [f.x - f.r, f.y - 0.2, f.z - f.r], [f.x + f.r, f.y + (f.id === 'leiter' ? 2.8 : f.id === 'runter' ? 0.6 : f.id === 'horn' ? 1.5 : 1.1), f.z + f.r]);
+    if ((f.y > 1) !== roof || (f.id === 'heck' && o[2] > -8.4)) continue;
+    const t = f.id === 'runter' && o[1] > 4 && d[1] > -0.35 ? null : rayBox(o, d, [f.x - f.r, f.y - 0.2, f.z - f.r], [f.x + f.r, f.y + (f.id === 'leiter' ? 2.8 : f.id === 'heck' ? 3.2 : f.id === 'runter' ? 0.6 : f.id === 'horn' ? 1.5 : 1.1), f.z + f.r]);
     if (t !== null && t < reach && (!best || t < best.t)) best = { f, t, gimmick: true };
   }
   return best;

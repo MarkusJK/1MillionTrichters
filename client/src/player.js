@@ -14,7 +14,7 @@ export function createPlayer({ store, camera, dom, wave = () => WATER_Y, onSplas
     down: (...c) => c.some((k) => keys.has(k)),
     clear() { keys.clear(); mouse.l = mouse.r = mouse.m = false; },
     rebuild() { if (growT <= 0) { physAct = store.act; physPont = store.pontons; } world = buildWorld(physAct, store.buildings, physPont); },
-    seat: null, climb(up) { p.stand(); climb(body, up); },
+    seat: null, climb(up, heck) { p.stand(); climb(body, up, heck); },
     sit(f) { p.seat = f; Object.assign(body, { x: f.x, y: f.y, z: f.z, vx: 0, vy: 0, vz: 0, mantle: null, mode: 'walk', ground: true, yaw: Math.PI + f.yaw, pitch: 0.05 }); },
     stand() { if (!p.seat) return; const f = p.seat; p.seat = null; Object.assign(body, { x: f.x, y: f.y, z: f.z + 0.95 }); if (body.z > -0.2) body.z = -0.2; onStand(); },
     /** Aktwechsel: Boden wächst erst, wenn auch das sichtbare Deck gewachsen ist. */

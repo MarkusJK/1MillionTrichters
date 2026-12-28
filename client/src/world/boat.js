@@ -24,7 +24,7 @@ export function ring(b, x, y, z, ry, r = 0.33) { // Rettungsring: vier rote, vie
   b.push(x, y, z, ry); for (let i = 0; i < 8; i++) b.torus(r, 0.075, 0, 0, 0, i % 2 ? '#f4efe2' : RED, { rz: i * Math.PI / 4 + (i % 2 ? 0 : 0), seg: 5, tube: 8, arc: Math.PI / 4 }); b.pop();
 }
 function window_(b, w, h, x, y, z, ry, warm = '#ffcf87') {
-  b.push(x, y, z, ry); b.box(w + 0.2, h + 0.2, 0.08, 0, 0, 0.02, BLUE); b.box(w, h, 0.04, 0, 0, 0.05, '#3a5a6b', { top: warm, glow: 0.55 }); b.box(0.045, h, 0.05, 0, 0, 0.065, FOAM); b.box(w, 0.045, 0.05, 0, h * 0.18, 0.065, FOAM); b.box(w + 0.34, 0.06, 0.2, 0, -h / 2 - 0.12, 0.1, WOOD);
+  b.push(x, y, z, ry); b.box(w + 0.2, h + 0.2, 0.08, 0, 0, 0.02, BLUE); b.box(w, h, 0.04, 0, 0, 0.05, '#3a5a6b', { top: warm, glow: 0.8 }); b.box(0.045, h, 0.05, 0, 0, 0.065, FOAM); b.box(w, 0.045, 0.05, 0, h * 0.18, 0.065, FOAM); b.box(w + 0.34, 0.06, 0.2, 0, -h / 2 - 0.12, 0.1, WOOD);
   b.box(w * 0.2, h, 0.03, -w * 0.4, 0, 0.064, '#e8b9a0'); b.box(w * 0.2, h, 0.03, w * 0.4, 0, 0.064, '#e8b9a0'); b.pop();
 }
 function deckchair(b, x, y, z, ry, col) {
@@ -57,7 +57,7 @@ function cabin(U, atlas) {
   b.box(10.7, 0.16, 8.9, 0, 2.64, -4, FOAM).box(10.76, 0.07, 8.96, 0, 2.6, -4, AMBER); for (let i = 0; i < 26; i++) b.box(0.38, 0.03, 8.6, -5.1 + i * 0.408, 2.735, -4, C(WOOD).multiplyScalar(0.85 + R() * 0.35));
   const ry = 2.75, post = []; for (let i = 0; i <= 6; i++) for (const z of [0.3, -8.3]) post.push([-5.2 + i * 10.4 / 6, z]); for (let i = 1; i < 5; i++) for (const x of [-5.2, 5.2]) post.push([x, 0.3 - i * 8.6 / 5]);
   for (const [x, z] of post) b.cyl(0.03, 0.92, x, ry + 0.46, z, FOAM, { seg: 6 });
-  for (const [y, r, c] of [[0.92, 0.035, WOOD], [0.62, 0.012, STEEL], [0.32, 0.012, STEEL]]) { b.rod([-5.2, ry + y, -8.3], [5.2, ry + y, -8.3], r, c, { seg: 5 }); b.rod([-5.2, ry + y, 0.3], [0, ry + y, 0.3], r, c, { seg: 5 }); b.rod([1.733, ry + y, 0.3], [5.2, ry + y, 0.3], r, c, { seg: 5 }); for (const x of [-5.2, 5.2]) b.rod([x, ry + y, 0.3], [x, ry + y, -8.3], r, c, { seg: 5 }); }
+  for (const [y, r, c] of [[0.92, 0.035, WOOD], [0.62, 0.012, STEEL], [0.32, 0.012, STEEL]]) { b.rod([-5.2, ry + y, -8.3], [-4.65, ry + y, -8.3], r, c, { seg: 5 }); b.rod([-3.75, ry + y, -8.3], [5.2, ry + y, -8.3], r, c, { seg: 5 }); b.rod([-5.2, ry + y, 0.3], [0, ry + y, 0.3], r, c, { seg: 5 }); b.rod([1.733, ry + y, 0.3], [5.2, ry + y, 0.3], r, c, { seg: 5 }); for (const x of [-5.2, 5.2]) b.rod([x, ry + y, 0.3], [x, ry + y, -8.3], r, c, { seg: 5 }); }
   deckchair(b, -3.4, ry, -1.4, 0.15, RED); deckchair(b, -2.2, ry, -1.6, -0.1, BLUE); deckchair(b, 3.2, ry, -1.5, -0.35, AMBER); deckchair(b, 1.9, ry, -1.7, 0.1, '#3a7d44');
   b.push(-0.3, ry, -3.2); b.cyl(0.35, 0.08, 0, 0.04, 0, '#7c8790', { seg: 12 }).cyl(0.03, 2.5, 0, 1.25, 0, FOAM, { seg: 6 }); // Sonnenschirm
   for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2, c = (i + 1) / 12 * Math.PI * 2, r = 1.75, t = [0, 2.6, 0], p = [Math.sin(a) * r, 2.08, Math.cos(a) * r], q = [Math.sin(c) * r, 2.08, Math.cos(c) * r], k = i % 2 ? FOAM : AMBER; b.tri(t, p, q, k); b.tri(t, q, p, k); const p2 = [p[0], 1.93, p[2]], q2 = [q[0], 1.93, q[2]]; b.tri(p, p2, q, k); b.tri(q, p2, q2, k); b.tri(p, q, p2, k); b.tri(q, q2, p2, k); } b.pop();
@@ -85,9 +85,28 @@ function cabin(U, atlas) {
   // Grill (GIMMICKS 'grill'), Kollision x 4.05..4.55, z -3.35..-2.85
   b.push(4.3, ry, -3.1); for (let i = 0; i < 3; i++) { const a = i * 2.094 + 0.5; b.rod([Math.cos(a) * 0.12, 0.6, Math.sin(a) * 0.12], [Math.cos(a) * 0.26, 0, Math.sin(a) * 0.26], 0.014, STEEL, { seg: 5 }); } b.ball(0.25, 0, 0.7, 0, '#1e2226', { sy: 0.7, det: 2 }).torus(0.25, 0.013, 0, 0.72, 0, STEEL, { rx: Math.PI / 2 }).cyl(0.235, 0.01, 0, 0.876, 0, '#2a2a2a', { seg: 16 }); for (let i = 0; i < 4; i++) b.add(new THREE.CapsuleGeometry(0.018, 0.13, 2, 6), 1, 1, 1, -0.1 + i * 0.065, 0.9, 0, '#a5482a', { rx: Math.PI / 2 }); b.pop();
   ring(b, 3.45, 1.55, 0.1, 0, 0.32); ring(b, -5.08, 1.05, -2.85, -Math.PI / 2); ring(b, 5.08, 1.05, -5.15, Math.PI / 2);
+  // Heckleiter: vom Wasser aufs Dach, Geländerlücke x -4,65..-3,75
+  for (const x of [-4.65, -3.75]) b.cyl(0.03, 0.92, x, ry + 0.46, -8.3, FOAM, { seg: 6 });
+  { const z0 = -10.02, y0 = -1.6, y1 = 3.7, z1 = -8.42, at = (k) => [y0 + (y1 - y0) * k, z0 + (z1 - z0) * k]; for (const s of [-0.25, 0.25]) { b.rod([-4.2 + s, y0, z0], [-4.2 + s, y1, z1], 0.032, FOAM, { seg: 6 }).rod([-4.2 + s, y1, z1], [-4.2 + s, y1 - 0.1, -8.05], 0.032, FOAM, { seg: 6 }).rod([-4.2 + s, y1 - 0.1, -8.05], [-4.2 + s, ry, -8.05], 0.026, FOAM, { seg: 6 }); b.rod([-4.2 + s, 0.05, -9.5], [-4.2 + s, 0.05, at(0.312)[1]], 0.025, STEEL, { seg: 5 }).rod([-4.2 + s, 2.62, -8.4], [-4.2 + s, 2.62, at(0.796)[1]], 0.025, STEEL, { seg: 5 }); } for (let i = 0; i < 16; i++) { const [y, z] = at(0.04 + i * 0.0535); b.rod([-4.45, y, z], [-3.95, y, z], 0.026, RED, { seg: 6 }); } }
+  // Wäsche auf dem Geländer
+  const towel = (x, z, len, c1, c2) => { for (const s of [-1, 1]) for (let i = 0; i < 5; i++) b.box(0.018, 0.62 - (s > 0 ? 0.12 : 0), len / 5, x + s * 0.05, ry + 0.64 + (s > 0 ? 0.06 : 0), z + (i - 2) * len / 5, i % 2 ? c1 : c2, { rz: s * 0.05 }); b.box(0.12, 0.02, len, x, ry + 0.965, z, c1); };
+  towel(5.2, -2.1, 0.8, FOAM, RED); towel(5.2, -5.2, 0.85, BLUE, '#8fc7d6'); towel(-5.2, -3.4, 0.8, AMBER, FOAM);
+  const trunks = (x, z, c, d) => { b.box(0.06, 0.2, 0.46, x, ry + 0.86, z, c).box(0.075, 0.05, 0.47, x, ry + 0.95, z, FOAM); for (const s of [-1, 1]) { b.box(0.055, 0.26, 0.21, x, ry + 0.65, z + s * 0.125, c, { rx: -s * 0.12 }).box(0.06, 0.05, 0.2, x, ry + 0.56, z + s * 0.137, d, { rx: -s * 0.12 }); b.ball(0.03, x + 0.035, ry + 0.75, z + s * 0.13, d, { det: 0 }).ball(0.03, x - 0.035, ry + 0.82, z + s * 0.09, d, { det: 0 }); } };
+  trunks(-5.2, -4.6, '#2f9c95', AMBER); trunks(-5.2, -2.4, '#e06a8a', FOAM); trunks(5.2, -6.6, NIGHT, RED);
+  const flip = (x, y, z, a, c) => { for (const s of [-0.09, 0.09]) { b.push(x + s, y, z + s * 0.5, a + s).box(0.095, 0.025, 0.27, 0, 0.013, 0, c).rod([-0.035, 0.03, 0.0], [0, 0.06, 0.05], 0.009, FOAM).rod([0.035, 0.03, 0.0], [0, 0.06, 0.05], 0.009, FOAM).rod([0, 0.06, 0.05], [0, 0.02, 0.09], 0.009, FOAM).pop(); } };
+  flip(-2.75, ry, -0.65, 0.3, AMBER); flip(2.5, ry, -0.7, -0.4, RED); flip(3.05, 0.02, -8.7, 1.1, BLUE); flip(-4.6, ry, -7.6, 2.6, '#3a7d44');
+  // Heck: Taurollen, Fender, Bojen
+  for (const [x, z, r] of [[2.2, -9.1, 0.26], [-2.5, -9.15, 0.24]]) { for (let i = 0; i < 4; i++) b.torus(r - (i % 2) * 0.04, 0.035, x, 0.05 + i * 0.055, z, i % 2 ? '#c9b27a' : '#e0cc98', { rx: Math.PI / 2, seg: 16, tube: 5 }); b.torus(r * 0.4, 0.035, x, 0.05, z, '#c9b27a', { rx: Math.PI / 2, seg: 10, tube: 5 }); }
+  for (const x of [-1.7, 1.7, 3.1]) b.add(new THREE.CapsuleGeometry(0.13, 0.42, 3, 9), 1, 1, 1, x, -0.36, -9.98, x > 3 ? FOAM : RED).rod([x, -0.02, -9.98], [x, 0.04, -9.75], 0.014, FOAM); b.ball(0.24, 4.75, -0.25, -9.5, '#ff7a2f', { det: 2 }).rod([4.75, -0.02, -9.5], [4.4, 0.05, -9.1], 0.014, FOAM);
+  // Ofenrohr außen an der Bordwand (Rauch: life.js)
+  b.cyl(0.085, 4.1, -5.5, 2.75, -7.3, '#4a5157', { seg: 9 }).cyl(0.105, 0.05, -5.5, 3.2, -7.3, STEEL, { seg: 9 }).cone(0.19, 0.16, -5.5, 4.98, -7.3, '#3a4045', { seg: 9 }).cyl(0.075, 0.12, -5.5, 4.85, -7.3, '#2a2e32', { seg: 7 }).cyl(0.085, 0.55, -5.25, 0.75, -7.3, '#4a5157', { rz: Math.PI / 2, seg: 9 });
+  // Silhouetten in den Fenstern
+  const sil = (x, y, z, ry_, o) => { b.push(x, y, z, ry_); const c = '#6b3d1c', q = { rx: Math.PI / 2, seg: 14, glow: 0.12 }; b.cyl(0.125, 0.008, 0, 0.02, 0.073, c, q).box(0.4, 0.3, 0.008, 0, -0.32, 0.073, c, { glow: 0.12 }).cyl(0.2, 0.008, 0, -0.2, 0.0725, c, q); if (o === 1) b.box(0.07, 0.36, 0.008, 0.22, -0.02, 0.073, c, { glow: 0.12, rz: -0.35 }).cone(0.09, 0.2, 0.17, 0.24, 0.073, c, { seg: 3, rx: Math.PI, glow: 0.12 }); else if (o === 2) b.box(0.32, 0.03, 0.008, 0, 0.11, 0.0735, c, { glow: 0.12 }).box(0.2, 0.09, 0.008, 0, 0.16, 0.0735, c, { glow: 0.12 }); b.pop(); };
+  sil(4.99, 1.57, -4.12, Math.PI / 2, 1); sil(4.99, 1.57, -1.55, Math.PI / 2, 2); sil(-4.99, 1.57, -6.2, -Math.PI / 2, 2); sil(-4.99, 1.57, -1.85, -Math.PI / 2, 1); sil(2.55, 1.55, -8, Math.PI, 1); sil(1.9, 1.55, -8, Math.PI, 0); sil(-2.4, 1.55, -8, Math.PI, 2);
   const mesh = b.mesh(matte(U, { rough: 0.7 }), { cast: true });
   // Schilder
   const g = [atlas.quad('ring', 0.8, 0.8, 3.45, 1.55, 0.182), atlas.quad('ring', 0.82, 0.82, 5.165, 1.05, -5.15, Math.PI / 2), atlas.quad('ring', 0.82, 0.82, -5.165, 1.05, -2.85, -Math.PI / 2), atlas.quad('pfand', 0.62, 0.2, 4, 0.33, 0.795), atlas.quad('name', 3.4, 0.62, 0, 2.02, -8.13, Math.PI), atlas.quad('name', 2.6, 0.475, 5.1, 0.42, -2.6, Math.PI / 2), atlas.quad('name', 2.6, 0.475, -5.1, 0.42, -5.4, -Math.PI / 2)];
+  g.push(atlas.quad('ordnung', 0.66, 0.53, 5.075, 1.6, -2.85, Math.PI / 2), atlas.quad('anlegen', 0.66, 0.53, -5.075, 1.6, -5.15, -Math.PI / 2), atlas.quad('motor', 0.86, 0.33, 0, 1.45, -8.07, Math.PI));
   return { mesh, signs: g };
 }
 
@@ -102,7 +121,10 @@ function stencils() {
 export function createBoat(U, atlas) {
   atlas.region('ring', 256, 256, (g, w) => { g.translate(w / 2, w / 2); g.fillStyle = '#14213d'; g.font = '900 38px Georgia, "DejaVu Serif", serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; const put = (t, a0, flip) => [...t].forEach((ch, i) => { const a = a0 + (i - (t.length - 1) / 2) * 0.34 * (flip ? -1 : 1); g.save(); g.rotate(a); g.translate(0, flip ? 102 : -102); g.fillText(ch, 0, 0); g.restore(); }); put('MIROW', 0, false); put('MIROW', 0, true); });
   atlas.region('pfand', 256, 80, (g, w, h) => { g.fillStyle = '#fff6dc'; g.fillRect(0, 0, w, h); g.strokeStyle = '#1c6e8c'; g.lineWidth = 8; g.strokeRect(8, 8, w - 16, h - 16); g.fillStyle = '#14213d'; g.font = '900 44px Impact, "DejaVu Sans Condensed", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('PFAND', w / 2, h / 2 + 3); });
+  const schild = (id, w, h, bg, fg, lines) => atlas.region(id, w, h, (g) => { g.fillStyle = bg; g.fillRect(0, 0, w, h); g.strokeStyle = fg; g.lineWidth = 5; g.strokeRect(7, 7, w - 14, h - 14); g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle'; lines.forEach(([t, s], i) => { g.font = `900 ${s}px Arial, "DejaVu Sans", sans-serif`; g.fillText(t, w / 2, h * (i + 0.62) / (lines.length + 0.2), w - 28); }); });
+  schild('ordnung', 256, 204, '#fff6dc', '#14213d', [['BORDORDNUNG', 28], ['1. Käpt’n hat recht.', 21], ['2. Käpt’n hat Durst.', 21], ['3. Siehe 2.', 21]]); schild('anlegen', 256, 204, '#f5b700', '#14213d', [['ANLEGEN NUR', 28], ['MIT GRUND', 28], ['(Bier ist ein Grund)', 20]]);
   atlas.region('name', 700, 128, (g, w, h) => { g.fillStyle = '#14213d'; g.fillRect(0, 0, w, h); g.strokeStyle = '#f5b700'; g.lineWidth = 6; g.strokeRect(9, 9, w - 18, h - 18); g.fillStyle = '#fff6dc'; g.font = 'italic 900 66px Georgia, "DejaVu Serif", serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('MS Dosenperle', w / 2, h / 2 + 3); });
+  schild('motor', 312, 120, '#e4572e', '#fff6dc', [['MOTOR: NUR DEKO', 27], ['Treiben lassen.', 23]]);
   const boatGroup = new THREE.Group(), deckGroup = new THREE.Group(); boatGroup.name = 'boat'; deckGroup.name = 'deck'; boatGroup.add(deckGroup);
   const { mesh, signs } = cabin(U, atlas); boatGroup.add(mesh);
   U.uStencil.value = stencils();

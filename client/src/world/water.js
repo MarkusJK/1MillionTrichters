@@ -31,7 +31,7 @@ export function createWater(U) {
       if(cameraPosition.y<vW.y){ // von unten
         float up=max(dot(-V,vec3(0.,1.,0.)),0.); vec3 R=refract(-V,vec3(-N.x,-N.y,-N.z),1.33);
         float win=smoothstep(.60,.80,up+nn.x*.6); vec3 c=mix(uUnderCol*1.25,skyBase(normalize(vec3(-V.x,.7,-V.z)))*vec3(.62,.95,.9)+uSunCol*pow(max(dot(-V,uSunDir),0.),24.)*1.2,win);
-        float ca=abs(texture2D(uNoise,q*.16+uTime*.012).r-texture2D(uNoise,q*.21-uTime*.015).r); c*=.72+.5*texture2D(uNoise,q*.09+uTime*.01).r; c+=(uUnderCol*.7+uSunCol*.25)*smoothstep(.07,.0,ca)*.75; c=mix(c,uUnderCol*(1.+up*.4),1.-exp(-dist*.045)); gl_FragColor=vec4(c,1.);
+        float ca=abs(texture2D(uNoise,q*.16+uTime*.012).r-texture2D(uNoise,q*.21-uTime*.015).r); c*=.72+.5*texture2D(uNoise,q*.09+uTime*.01).r; c+=(uUnderCol*.7+uSunCol*.25)*smoothstep(.07,.0,ca)*.75; c=mix(c,uUnderCol*(1.+up*.4),1.-exp(-dist*.05)); gl_FragColor=vec4(c,1.);
       } else {
         // Ufer
         vec2 sp=p-vec2(0.,uShoreC+uSceneZ); float sr=length(sp); float sd=texture2D(uShore,vec2(atan(sp.x,sp.y)/6.2831853+.5,.5)).r-sr;

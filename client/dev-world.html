@@ -10,8 +10,8 @@ const renderer = new THREE.WebGLRenderer({ antialias: !still, preserveDrawingBuf
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.06, 1700); camera.rotation.order = 'YXZ';
 const env = createEnvironment({ scene, renderer, camera }); env.setAct(1); window.env = env; window.T = 20; window.camera = camera; window.renderer = renderer; window.scene = scene;
 const look = (p, l) => { camera.position.set(...p); camera.lookAt(...l); };
-window.shot = ({ act, p, l, t, q, fov = 72, event, kater, trip, pontons, ghost, steps = 1, dt = 0.05 }) => {
-  if (pontons) env.setPontons(pontons); env.pontonGhost(...(ghost || [0, 0, null]));
+window.shot = ({ act, p, l, t, q, fov = 72, event, kater, trip, pontons, ghost, chest, steps = 1, dt = 0.05 }) => {
+  if (chest !== undefined) env.setChest(chest); if (pontons) env.setPontons(pontons); env.pontonGhost(...(ghost || [0, 0, null]));
   if (q && q !== window._q) { env.setQuality(q); window._q = q; } if (act) env.setAct(act); if (event !== undefined) env.setEvent(event); if (kater !== undefined) env.setKater(kater); if (trip) env.setAct(trip, { animate: true });
   camera.fov = fov; camera.updateProjectionMatrix(); look(p, l); if (t) window.T = t; for (let i = 0; i < steps; i++) { window.T += dt; env.update(dt, window.T, camera.position); } env.render(); renderer.getContext().finish(); return { calls: renderer.info.render.calls, tris: renderer.info.render.triangles };
 };

@@ -84,6 +84,11 @@ export const SFX = {
   basket: (k, t, o) => { for (let i = 0; i < 6; i++) { const at = i * 0.05 + R() * 0.02, f = 900 + R() * 900; k.tone(t + at, o, { f, f2: f * 0.8, type: 'triangle', v: 0.14, d: 0.07 }); k.tone(t + at, o, { f: f * 2.76, v: 0.05, d: 0.05 }); k.noise(t + at, o, { f: 2800, q: 4, v: 0.13, d: 0.03 }); } k.tone(t + 0.3, o, { f: 190, f2: 110, v: 0.2, d: 0.09 }); return 0.5; },
   tier: (k, t, o) => { k.noise(t, o, { f: 1700, f2: 500, q: 1.3, v: 0.26, d: 0.14 }); for (let i = 0; i < 3; i++) k.noise(t + 0.16 + i * 0.07, o, { f: 2600 + i * 350, q: 5, v: 0.26, d: 0.03 }); k.tone(t + 0.4, o, { f: 115, f2: 52, v: 0.48, d: 0.2 }); jingle(k, t + 0.42, o, [[523, 0, 0.12], [784, 0.08, 0.12], [1047, 0.16, 0.5]]); k.noise(t + 0.55, o, { type: 'highpass', f: 5600, f2: 2400, v: 0.13, a: 0.03, d: 0.4 }); return 1.1; },
   pop: (k, t, o) => { const f = 320 + R() * 160; k.tone(t, o, { f, f2: f * 2.6, v: 0.26, d: 0.06 }); return 0.08; },
+  fishjump: (k, t, o) => { k.noise(t, o, { f: 900, f2: 2400, q: 0.8, v: 0.12, a: 0.03, d: 0.13 }); k.tone(t + 0.42, o, { f: 230, f2: 95, v: 0.22, d: 0.1 }); k.noise(t + 0.42, o, { type: 'lowpass', f: 2400, f2: 400, v: 0.32, a: 0.008, d: 0.32 }); for (let i = 0; i < 4; i++) bubble(k, t + 0.55 + R() * 0.3, o, 0.05); return 1; },
+  chest: (k, t, o) => { for (let i = 0; i < 9; i++) k.tone(t + i * 0.055, o, { f: 190 + i * 14 + R() * 30, type: 'sawtooth', lp: 750, v: 0.07, a: 0.01, d: 0.05 }); k.tone(t + 0.55, o, { f: 120, f2: 62, v: 0.36, d: 0.15 }); jingle(k, t + 0.62, o, [[784, 0, 0.12], [988, 0.09, 0.12], [1175, 0.18, 0.12], [1568, 0.27, 0.6]], { v: 0.13 }); for (let i = 0; i < 6; i++) k.tone(t + 0.8 + R() * 0.5, o, { f: 2300 + R() * 1500, v: 0.05, d: 0.14 }); return 1.7; },
+  bubbles: (k, t, o) => { for (let i = 0; i < 9; i++) bubble(k, t + i * 0.06 + R() * 0.05, o, 0.13); return 0.8; },
+  gull: (k, t, o) => { gull(k, t, o); return 1.6; },
+  ladder: (k, t, o) => { const f = 480 + R() * 120; k.tone(t, o, { f, v: 0.12, d: 0.16 }); k.tone(t, o, { f: f * 2.7, v: 0.05, d: 0.09 }); k.tone(t, o, { f: 140, f2: 80, v: 0.16, d: 0.07 }); return 0.2; },
   win: (k, t, o) => { jingle(k, t, o, [[523, 0, 0.2], [523, 0.18, 0.2], [523, 0.36, 0.2], [698, 0.54, 0.5], [659, 1.0, 0.2], [698, 1.18, 0.2], [784, 1.36, 0.9], [1047, 1.36, 1.4]], { v: 0.18 }); horn(k, t + 1.36, o, 131, 1.8, 0.12); return 3.3; },
 };
 // Gängige Zweitnamen, damit Aufrufer nicht raten müssen.
@@ -111,9 +116,8 @@ export const LOOPS = {
     const run = () => { const t = Math.max(next, k.ctx.currentTime); if (t > k.ctx.currentTime + 0.15) return; const f = (330 + R() * 160) * p; k.tone(t, g, { f, f2: f * 2.7, v: 0.3, d: 0.06, a: 0.006 }); k.noise(t + 0.045, g, { f: 2300 + R() * 900, q: 7, v: 0.2, d: 0.04 }); next = t + (0.13 + R() * 0.12) / p; }; const id = setInterval(run, 50);
     return { gain: { setTargetAtTime: (v, ...x) => { air.gain.setTargetAtTime(v, ...x); g.gain.setTargetAtTime(v * 0.8, ...x); } }, pitch: (v) => { p = v; }, stop: () => { clearInterval(id); air.stop(); k.tone(k.ctx.currentTime, g, { f: 420, f2: 90, type: 'sawtooth', lp: 700, v: 0.1, d: 0.25 }); setTimeout(() => g.disconnect(), 600); } };
   },
-  lake: (k, out) => bed(k, out, [['lowpass', 420, 0.4, 0.5], ['bandpass', 900, 0.7, 0.1]], [], 0.21),
 };
-function bed(k, out, noises, tones, rate, wobble = 3) {
+export function bed(k, out, noises, tones, rate, wobble = 3) {
   const { ctx } = k, g = ctx.createGain(), trem = ctx.createGain(), lfo = ctx.createOscillator(), dep = ctx.createGain(), dt = ctx.createGain(), nodes = [lfo];
   g.gain.value = 0; trem.gain.value = 0.7; dep.gain.value = 0.3; dt.gain.value = wobble; lfo.frequency.value = rate;
   lfo.connect(dep); dep.connect(trem.gain); lfo.connect(dt); trem.connect(g); g.connect(out); lfo.start();
@@ -121,6 +125,8 @@ function bed(k, out, noises, tones, rate, wobble = 3) {
   for (const [f, type, v, lp] of tones) { const o = ctx.createOscillator(), b = ctx.createBiquadFilter(), a = ctx.createGain(); o.type = type; o.frequency.value = f; b.type = 'lowpass'; b.frequency.value = lp; a.gain.value = v; dt.connect(o.detune); o.connect(b); b.connect(a); a.connect(trem); o.start(); nodes.push(o); }
   return { gain: g.gain, stop: () => { g.gain.setTargetAtTime(0, ctx.currentTime, 0.08); setTimeout(() => { nodes.forEach((n) => { try { n.stop(); } catch { /* lief nicht mehr */ } }); g.disconnect(); }, 500); } };
 }
+export const bubble = (k, t, out, v = 0.1) => { const f = 260 + R() * 520; k.tone(t, out, { f, f2: f * 2.1, v, a: 0.008, d: 0.055 + R() * 0.05 }); };
+export const gull = (k, t, out, v = 0.12) => { const f = 1050 + R() * 250; for (let i = 0, n = 2 + (R() * 3 | 0); i < n; i++) { k.tone(t + i * 0.36, out, { f: f * 1.25, f2: f * 0.78, type: 'sawtooth', lp: 2300, v, a: 0.05, d: 0.28 }); k.tone(t + i * 0.36, out, { f: f * 2.5, f2: f * 1.56, v: v * 0.25, a: 0.05, d: 0.24 }); } };
 export function bird(k, t, out) {
   const kind = R(), base = 2300 + R() * 1500;
   if (kind < 0.55) for (let i = 0, n = 3 + (R() * 5 | 0); i < n; i++) k.tone(t + i * 0.13, out, { f: base * (1 + 0.12 * (i % 2)), f2: base * 1.35, v: 0.05, a: 0.015, d: 0.09 });

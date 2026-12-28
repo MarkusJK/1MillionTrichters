@@ -7,6 +7,8 @@ import { createSky } from './sky.js';
 import { createWater, createReflection } from './water.js';
 import { createBoat } from './boat.js';
 import { createMaterials, buildScene } from './scenery.js';
+import { createUnderwater } from './underwater.js';
+import { createLife } from './life.js';
 import { createEvents } from './events.js';
 import { createPost } from './post.js';
 export { BOARD } from './boat.js';
@@ -52,6 +54,7 @@ export function createEnvironment({ scene, renderer, camera }) {
   const events = createEvents(U, mats, atlas, signMat, lakeWave); root.add(events.grp);
   for (const l of [sun, hemi]) l.layers.enable(LAYER_REFLECT); events.grp.traverse((o) => o.layers.enable(LAYER_REFLECT));
   const refl = createReflection(U, LAYER_REFLECT);
+  const under = createUnderwater(U, mats, lakeWave), life = createLife(U, mats, lakeWave); root.add(under.grp, life.grp);
   const pmrem = new THREE.PMREMGenerator(renderer), envScene = new THREE.Scene(), envSky = new THREE.Mesh(new THREE.SphereGeometry(5, 32, 16), sky.material); envSky.frustumCulled = false; envScene.add(envSky); let envRT = null;
 
   // Palette: cur-Werte liegen in P, Ziel wird eingemischt
@@ -77,7 +80,7 @@ export function createEnvironment({ scene, renderer, camera }) {
     applyVeg(s.group); onReflect(s.group); return s;
   }
   function applyVeg(g) { g.traverse((o) => { if (o.userData.full) o.count = Math.max(1, Math.round(o.userData.full * lerp(1, q.veg, o.userData.veg))); }); }
-  function show(s) { root.add(s.group); s.apply(); s.update(0, time); }
+  function show(s) { under.setAct(s.act); life.setAct(s.act, s.spots); root.add(s.group); s.apply(); s.update(0, time); }
   function drop(s) { root.remove(s.group); s.dispose(); }
 
   function setAct(n, { animate = false } = {}) {
@@ -110,7 +113,7 @@ export function createEnvironment({ scene, renderer, camera }) {
 
   function update(dt, t, camPos) {
     dt = Math.min(dt, 0.1); time = t; frame++; U.uTime.value = t; if (trip) travel(dt); boat.update(dt); events.update(dt, t, camPos || camera.position); pushPal(); cur?.update(dt, t); kater += (katerT - kater) * Math.min(1, dt * 1.5); if (kater < 0.003 && !katerT) kater = 0;
-    const c = camPos || camera.position; camUnder = c.y < waveHeight(c.x, c.z) - 0.01 && Math.hypot(c.x, c.z - DISC.z) < U.uDisc.value ? 1 : 0; U.uUnder.value = camUnder;
+    const c = camPos || camera.position; camUnder = c.y < waveHeight(c.x, c.z) - 0.01 && Math.hypot(c.x, c.z - DISC.z) < U.uDisc.value ? 1 : 0; U.uUnder.value = camUnder; under.update(dt, t, c, camUnder, !!trip && U.uHaze.value > 0.2); life.update(dt, t, c, camUnder, U.uDeck.value, trip ? 1 - U.uHaze.value : 1);
     // Schattenkamera folgt dem Spieler, auf Texel gerastet
     const D = U.uDeck.value, h = half; camera.getWorldDirection(fwd); const fl = Math.hypot(fwd.x, fwd.z) || 1, ahead = Math.max(0, h * 0.42 * SHADOW[act - 1] - 8) / fl, tx = clamp(c.x + fwd.x * ahead, -Math.max(0, D.x - h * 0.55), Math.max(0, D.x - h * 0.55)), tz = clamp(c.z + fwd.z * ahead, D.z + h * 0.62, Math.max(D.z + h * 0.62, D.y - h * 0.45)), s = 2 * h / q.shadow;
     right.set(P.sun.z, 0, -P.sun.x).normalize(); up.crossVectors(P.sun, right); tmp2.set(tx, 0, tz); const a = tmp2.dot(right), b = tmp2.dot(up); tmp2.addScaledVector(right, Math.round(a / s) * s - a).addScaledVector(up, Math.round(b / s) * s - b); sun.target.position.copy(tmp2); sun.position.copy(tmp2).addScaledVector(P.sun, 95);
@@ -130,11 +133,11 @@ export function createEnvironment({ scene, renderer, camera }) {
     W = Math.max(1, w); H = Math.max(1, h); const pr = Math.min(window.devicePixelRatio || 1, q.pr); renderer.setPixelRatio(pr); renderer.setSize(W, H); camera.aspect = W / H; camera.updateProjectionMatrix(); if (q.refl) refl.size(W * pr, H * pr, q.refl); post?.size(W, H);
   }
   function setQuality(l) {
-    q = Q[l] || Q.high; sun.shadow.mapSize.set(q.shadow, q.shadow); sun.shadow.map?.dispose(); sun.shadow.map = null; fitShadow(); renderer.shadowMap.autoUpdate = true; if (cur) applyVeg(cur.group);
+    q = Q[l] || Q.high; sun.shadow.mapSize.set(q.shadow, q.shadow); sun.shadow.map?.dispose(); sun.shadow.map = null; fitShadow(); renderer.shadowMap.autoUpdate = true; if (cur) applyVeg(cur.group); under.setQuality(l); life.setQuality(l);
     if (!q.post && post) { post.dispose(); post = null; } resize(W, H); if (q.post && !post) post = createPost(renderer, scene, camera, W, H);
   }
   { const s = renderer.getSize(new THREE.Vector2()); W = s.x || 1280; H = s.y || 720; } setQuality('high');
-  return { setAct, setPontons, pontonGhost: boat.pontonGhost, update, waveHeight, deckGroup: boat.deckGroup, boatGroup: boat.boatGroup, render, setQuality, resize, setKater(v) { katerT = clamp(+v || 0, 0, 1); }, setEvent(t) { events.set(t || null); }, get travelling() { return !!trip; }, get act() { return act; }, uniforms: U };
+  return { setAct, setPontons, setChest: under.setChest, midges: life.midges, pontonGhost: boat.pontonGhost, update, waveHeight, deckGroup: boat.deckGroup, boatGroup: boat.boatGroup, render, setQuality, resize, setKater(v) { katerT = clamp(+v || 0, 0, 1); }, setEvent(t) { events.set(t || null); }, get travelling() { return !!trip; }, get act() { return act; }, uniforms: U };
 }
 
 function mergeQuads(list) {

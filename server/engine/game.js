@@ -1,6 +1,6 @@
 // Autoritative Spielsimulation. Ohne Timer und Netzwerk, deterministisch (eigener RNG).
 // Zwei Uhren: `rt` = Echtzeit (Trichterzeit, Kater, Events, Spielzeit); Fabrik/Spawns/NPCs laufen mit `speed`.
-import { ACTS, CREW, BUILDINGS, DRINKS, ITEMS, EVENTS, FIXTURES, GIMMICKS, GRILL, REGIE, planMinute, BUFFS, TICK_HZ, WATER_Y, CABIN, FREE, HULL, ORDERS, PONTON, THIRST, TOOLS, WURST, ITEM_KINDS, TIERS, buildPrice, canUpgrade, footprint, makeDeck, maxTier, pontonError, tierName, tierOpen } from '../../shared/defs.js';
+import { ACTS, CREW, BUILDINGS, DRINKS, ITEMS, EVENTS, FIXTURES, GIMMICKS, TRUHEN, GRILL, REGIE, planMinute, BUFFS, TICK_HZ, WATER_Y, CABIN, FREE, HULL, ORDERS, PONTON, THIRST, TOOLS, WURST, ITEM_KINDS, TIERS, buildPrice, canUpgrade, footprint, makeDeck, maxTier, pontonError, tierName, tierOpen } from '../../shared/defs.js';
 import { computeStats, withPerk, nodeCost } from '../../shared/stats.js';
 import { SHOP, shopAct, shopCost } from '../../shared/shop.js';
 import { TREE } from './tree.js';
@@ -41,7 +41,7 @@ export function createGame({ seed = 1, save = null, nodes = TREE, shop = SHOP } 
     v: 4, rng: seed >>> 0, tick: 0, rt: 0, nextId: 1, act: 1, total: 0, points: 0, pfand: 0, legends: 0, levels: {}, shop: {},
     thirst: { kind: null, left: 0, next: null }, sat: 0, wurst: 0, buoys: [], drones: [], swarms: [], pontons: [], pontonPaid: [], pontonCredit: [], megaEnd: -1, megaAt: -1,
     buildings: [], flow: Object.fromEntries(ITEM_KINDS.map((k) => [k, [0, 0]])), peak: Object.fromEntries(ITEM_KINDS.map((k) => [k, 0])), orders: { offers: [], active: null, next: 0 }, pickups: new Map(), players: new Map(), npcs: [], records: {}, miles: {},
-    event: null, nextEvent: FIRST_EVENT, katerEnd: 0, won: false, speed: 1, regie: true, boost: 1, regieAt: 0, spawn: 0, rate: 0, raw: 0, pps: 0,
+    event: null, nextEvent: FIRST_EVENT, katerEnd: 0, won: false, speed: 1, truhen: [], regie: true, boost: 1, regieAt: 0, spawn: 0, rate: 0, raw: 0, pps: 0,
   };
   let base = null, unlock = null, deckN = 0, waterN = 0, dropN = 0, accF = 0, accP = 0, accN = 0, accW = 0, orderAt = -1;
   const gim = { cd: new Map(), buff: new Map(), seat: new Map(), fish: new Map(), grill: null, song: 0, post: -1e9 }; // Bordquatsch, wird nicht gespeichert
@@ -571,6 +571,12 @@ export function createGame({ seed = 1, save = null, nodes = TREE, shop = SHOP } 
     },
     gimmick(p, m) {
       if (m.id === 'bombe') return bombe(p, m);
+      if (m.id === 'truhe') {
+        const t = TRUHEN[state.act]; if (!t || state.truhen.includes(state.act)) return;
+        if (!near(p, t[0], t[1], 3.5) || p.y > -3.8) return error(p.id, 'Tiefer tauchen. Taste C.');
+        state.truhen.push(state.act); state.legends += 2; state.points += reward();
+        return say('truhe', `${nameOf(p)} hebt eine versunkene Truhe. +2 Legenden und Punkte für alle.`, { pid: p.id, x: t[0], z: t[1] });
+      }
       const f = GIMMICKS.find((x) => x.id === m.id); if (!f) return;
       if (!near(p, f.x, f.z, 2)) return error(p.id, 'Zu weit weg.');
       const id = f.id.startsWith('liege') ? 'liege' : f.id; if (Object.hasOwn(QUATSCH, id)) QUATSCH[id](p, m, f);
@@ -976,7 +982,7 @@ export function createGame({ seed = 1, save = null, nodes = TREE, shop = SHOP } 
     const i = fac.info;
     return {
       t: 'eco', total: r2(state.total), points: r2(state.points), pfand: r2(state.pfand), legends: state.legends, rate: r2(state.rate), pps: r2(state.pps),
-      looF: i.looF, powF: i.powF, loo: i.loo.map(r2), pow: i.pow.map(r2), kater: r2(katerLeft()), counts: i.counts, regie: state.regie, boost: r2(state.boost), lag: Math.round(lagMin()), flow: Object.fromEntries(ITEM_KINDS.map((k) => [k, state.flow[k].map((v) => Math.round(v * 10) / 10)])), mach: fac.mach(), wurst: r2(state.sat), thirst: state.act >= THIRST.act && state.thirst.kind ? { kind: state.thirst.kind, left: Math.ceil(state.thirst.left), next: state.thirst.next, nextIn: Math.ceil(state.thirst.left) } : null, megaCd: r2(Math.max(0, state.megaAt - state.rt)), grill: gim.grill === null ? -1 : r2(state.rt - gim.grill), speed: state.speed, playtime: Math.round(state.rt),
+      looF: i.looF, powF: i.powF, loo: i.loo.map(r2), pow: i.pow.map(r2), kater: r2(katerLeft()), counts: i.counts, truhe: !!TRUHEN[state.act] && !state.truhen.includes(state.act), regie: state.regie, boost: r2(state.boost), lag: Math.round(lagMin()), flow: Object.fromEntries(ITEM_KINDS.map((k) => [k, state.flow[k].map((v) => Math.round(v * 10) / 10)])), mach: fac.mach(), wurst: r2(state.sat), thirst: state.act >= THIRST.act && state.thirst.kind ? { kind: state.thirst.kind, left: Math.ceil(state.thirst.left), next: state.thirst.next, nextIn: Math.ceil(state.thirst.left) } : null, megaCd: r2(Math.max(0, state.megaAt - state.rt)), grill: gim.grill === null ? -1 : r2(state.rt - gim.grill), speed: state.speed, playtime: Math.round(state.rt),
     };
   }
   function full() {

@@ -29,6 +29,8 @@ export const ROOF = { x0: -5.2, x1: 5.2, z0: -8.3, z1: 0.3, y: 2.75 };
 export const GIMMICKS = [
   { id: 'leiter', name: 'Leiter', x: 1.28, y: 0, z: 0.5, r: 0.3 },
   { id: 'runter', name: 'Leiter', x: 1.28, y: ROOF.y, z: 0.3, r: 0.35 },
+  { id: 'heck', name: 'Heckleiter', x: -4.2, y: -1, z: -9.3, r: 0.8 },
+  { id: 'heckrunter', name: 'Heckleiter', x: -4.2, y: ROOF.y, z: -8.3, r: 0.35 },
   { id: 'grill', name: 'Grill', x: 4.3, y: ROOF.y, z: -3.1, r: 0.45 },
   { id: 'horn', name: 'Nebelhorn', x: -4.5, y: ROOF.y, z: -0.2, r: 0.35 },
   { id: 'kuehlbox', name: 'Kühlbox', x: 0.9, y: ROOF.y, z: -3, r: 0.5 },
@@ -39,6 +41,9 @@ export const GIMMICKS = [
   { id: 'liege2', name: 'Liegestuhl', x: 3.2, y: ROOF.y, z: -1.5, r: 0.5, yaw: -0.35 },
   { id: 'liege3', name: 'Liegestuhl', x: 1.9, y: ROOF.y, z: -1.7, r: 0.5, yaw: 0.1 },
 ];
+// Seegrund und je Akt eine versunkene Truhe (einmal zu heben, Akt 5 hat keinen Grund)
+export const BED_Y = -4.8;
+export const TRUHEN = { 1: [14, 17], 2: [-19, 14], 3: [23, -7], 4: [-31, 22] };
 export const GRILL = { ready: 10, burnt: 20, gone: 45 };           // Sekunden auf dem Rost
 export const BUFFS = { wurst: { name: 'Gute Grundlage', dur: 120, stat: 'handPoints', value: 1.15, text: '+15 % Handpunkte' }, ruhe: { name: 'Ausgeruht', dur: 180, stat: 'moveSpeed', value: 1.2, text: '+20 % Tempo' } };
 
