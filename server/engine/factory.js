@@ -153,9 +153,9 @@ export function createFactory(state, hooks) {
     if (t.pier && !hooks.room()) return false;
     return t.store ? t.out.length < t.cap && (t.mixed || !t.out.length || t.out[0].k === k) : t.inb[k].length < t.caps[k];
   }
-  function accept(t, k, n) {
+  function accept(t, k, n, f) {
     if (!hasRoom(t, k)) return false;
-    if (t.store) t.out.push({ k, n }); else t.inb[k].push(n);
+    if (t.store) t.out.push(f && t.mixed ? { k, n, f: 1 } : { k, n }); else t.inb[k].push(n);
     if (t.pier) hooks.booked(n);
     return true;
   }
@@ -218,13 +218,13 @@ export function createFactory(state, hooks) {
         else if (out[0].k === 'empty' && !m.store) { out.shift(); continue; } // kein Abnehmer: verfällt
         else return;
       }
-      const o = out[i];
+      const o = out[i], on = o.f ? o.n * (m.tier.chill || 1) : o.n;
       if (t.conv) {
         const ti = t.items;
         if ((ti.length && ti[ti.length - 1].p < GAP) || mustYield(t, f)) { t.want[f] = state.tick; return; }
-        push(t, { id: state.nextId++, k: o.k, n: o.n, p: 0, f: 0, o: -1 }, f, 0);
-      } else if (!accept(t, o.k, o.n)) return;
-      if (m.mixed) made[o.k] += o.n; // Handarbeit kommt hier in die Fabrik
+        push(t, { id: state.nextId++, k: o.k, n: on, p: 0, f: 0, o: -1 }, f, 0);
+      } else if (!accept(t, o.k, on)) return;
+      if (m.mixed) made[o.k] += on; // Handarbeit kommt hier in die Fabrik
       if (i) out.splice(i, 1); else out.shift();
     }
   }

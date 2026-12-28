@@ -18,6 +18,7 @@ export function adminPanel({ store, send, play }) {
     row('Skilltree', b('Alles bis zu diesem Akt', { do: 'tree', scope: 'act' }), b('Wirklich alles', { do: 'tree', scope: 'all' }), b('Leeren', { do: 'tree', scope: 'reset' })),
     row('Kiosk', b('Alles bis zu diesem Akt', { do: 'shop', scope: 'act' }), b('Den ganzen Laden', { do: 'shop', scope: 'all' })),
     row('Fortschritt', b(store.act < 5 ? 'Aktziel erreichen' : 'Auf 999.900 Trichter', { do: 'goal' }), ...later.filter((a) => a.id > store.act).map((a) => b(`Nur Akt ${a.id}`, { do: 'act', act: a.id })), b('Kater weg', { do: 'sober' })),
+    row(`Regie: ${store.eco.regie === false ? 'aus' : `an, Punkte und Pfand ×${(store.eco.boost ?? 1).toLocaleString('de-DE')}`}, ${Math.abs(store.eco.lag || 0)} min ${(store.eco.lag || 0) > 0 ? 'hinter' : 'vor'} Plan`, b('An', { do: 'regie', on: true }), b('Aus', { do: 'regie', on: false })),
     row('Event auslösen', ...Object.entries(EVENTS).map(([type, e]) => b(e.name, { do: 'event', type }))),
     row('Spielstand', sure('Zurück vor das Schummeln', { do: 'restore' }), sure('Neues Spiel', { do: 'new' })));
 }

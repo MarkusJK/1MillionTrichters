@@ -11,7 +11,7 @@ export const SHOP_CATS = [
 const T = (id, act, cost, max, growth, up) => { const t = TOOLS.find((x) => x.id === id); return { id: 'w_' + id, cat: 'tool', tool: id, name: t.name, icon: 'tool:' + id, act, cost, growth, max, req: [], effects: [{ unlock: 'tool:' + id }, ...up.map(([stat, op, value]) => ({ stat, op, value, from: 2 }))], desc: t.desc }; };
 const G = (id, name, act, cost, max, growth, eff, desc, req = []) => ({ id: 'g_' + id, cat: 'gear', name, icon: 'gear:' + id, act, cost, growth, max, req, effects: eff.map(([stat, op, value]) => ({ stat, op, value })), desc });
 const M = (b, cost, req = []) => ({ id: 'b_' + b, cat: 'machine', b, name: BUILDINGS[b].name, icon: 'b:' + b, act: BUILDINGS[b].act, cost, growth: 1, max: 1, req: req.map((x) => 'b_' + x), effects: [{ unlock: b }], desc: BUILDINGS[b].desc });
-const UCOST = { 2: 150, 3: 2200, 4: 9500, 5: 18000 }; // Grundpreis je Akt der Stufe
+const UCOST = { 2: 270, 3: 3960, 4: 17100, 5: 32400 }; // Grundpreis je Akt der Stufe
 const UF = { korb: 0.5, belt: 0.5, pfand: 0.6, hops: 0.5, refiner: 0.6, presse: 0.4, filler: 0.4, grill: 0.4, packer: 0.4, solar: 0.5, loo: 0.4, limo: 0.4, mixer: 0.5, bocktank: 0.4, megafunnel: 0.8 }; // Anteil davon für Nebenlinien
 const U = (b, T) => ({ id: 'u_' + b, cat: 'tier', b, name: T[1].name, icon: 'b:' + b, act: T[1].act, acts: T.slice(1).map((x) => x.act), costs: T.slice(1).map((x) => UCOST[x.act] * (UF[b] || 1)), cost: UCOST[T[1].act] * (UF[b] || 1), growth: 1, max: T.length - 1, req: FREE.includes(b) ? [] : ['b_' + b], effects: [], desc: T.slice(1).map((x) => x.name).join(', ') });
 export const SHOP = [

@@ -18,7 +18,7 @@ const SPEED = { kettle: 'brewSpeed', sudhaus: 'brewSpeed', cooler: 'coolSpeed', 
 /** Leistung einer Stufe: {v, text:'35/min', power, loo, note} */
 export function tierFacts(b, lv = 1, stats = {}) {
   const D = BUILDINGS[b], T = TIERS[b]?.[lv - 1] || { speed: 1, need: 1 }, S = (k) => stats[k] ?? 1, sup = T.supply || 1, f = { v: 0, text: '', power: D.power > 0 ? D.power * T.need * S('powerUse') : 0, loo: D.loo > 0 ? D.loo * T.need : 0, note: '' };
-  if (b === 'belt') { f.v = T.speed * (stats.beltSpeed ?? 2); f.text = `${nf(f.v)} Zellen/s`; } else if (b === 'korb') { f.v = Math.floor(T.cap * S('korbCap')); f.text = `${nf(f.v)} Dosen`; const r = T.catch && T.catch + (stats.korbCatch || 0); f.note = r ? `fängt ${nf(r)} m${T.water ? ', auch im See' : ' weit selbst'}` : 'von Hand füllen'; }
+  if (b === 'belt') { f.v = T.speed * (stats.beltSpeed ?? 2); f.text = `${nf(f.v)} Zellen/s`; } else if (b === 'korb') { f.v = Math.floor(T.cap * S('korbCap')); f.text = `${nf(f.v)} Dosen`; const r = T.catch && T.catch + (stats.korbCatch || 0); f.note = r ? `fängt ${nf(r)} m${T.water ? ', auch im See' : ' weit selbst'}, Dose zählt ×${T.chill}` : `von Hand füllen, Dose zählt ×${T.chill}`; }
   else if (D.power < 0) { f.v = -D.power * sup * S('powerCap'); f.text = `${nf(f.v)} Strom`; } else if (D.loo < 0) { f.v = -D.loo * sup * S('looCap'); f.text = `${nf(f.v)} Klo`; } else if (D.time) { f.v = (60 / D.time) * T.speed * S('machineSpeed') * S(SPEED[b]); f.text = `${nf(f.v)}/min`; if (T.pack) f.note = `×${T.pack} Gebinde`; }
   return f;
 }

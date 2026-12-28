@@ -20,7 +20,7 @@ export const BRANCHES = [
 
 // Kosten-Einheiten je Akt
 export const SCALE = {
-  points: { 1: 36, 2: 1300, 3: 55000, 4: 10000000, 5: 170000000 },
+  points: { 1: 46, 2: 2080, 3: 88000, 4: 16000000, 5: 272000000 },
   legends: { 1: 1, 2: 1, 3: 1, 4: 1, 5: 1 },
 };
 

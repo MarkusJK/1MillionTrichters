@@ -82,7 +82,7 @@ export const DIRS = [[0, 1], [1, 0], [0, -1], [-1, 0]];
 // Freischaltung im Kiosk (shared/shop.js), zusätzlich gilt act.
 const BEER = ['warm', 'cold', 'export', 'radler', 'premium', 'bock'];
 export const BUILDINGS = {
-  korb:      { name: 'Dosenkorb', size: 2, cost: 26, growth: 1.4, act: 1, cap: 30, power: 0, desc: 'Volle Dosen rein, vorn laufen sie aufs Band.' },
+  korb:      { name: 'Dosenkorb', size: 2, cost: 14, growth: 1.6, act: 1, cap: 30, power: 0, desc: 'Volle Dosen rein, vorn laufen sie aufs Band. Kühlt vor: Frisch gesammelte Dosen zählen darin mehrfach.' },
   belt:      { name: 'Förderband', size: 1, cost: 0.2, growth: 1, act: 1, desc: 'Schiebt alles in Pfeilrichtung.' },
   splitter:  { name: 'Verteiler', size: 1, cost: 2, growth: 1.03, act: 1, desc: 'Verteilt reihum nach vorn, links und rechts.' },
   filter:    { name: 'Sortierer', size: 1, cost: 8, growth: 1.03, act: 2, filter: true, desc: 'Eingestellte Ware geht geradeaus, alles andere zur Seite. E wechselt die Ware.' },
@@ -90,7 +90,7 @@ export const BUILDINGS = {
   malt:      { name: 'Malzsilo', size: 2, out: 'malt', time: 3.8, cost: 6, growth: 1.33, act: 2, power: 1, desc: 'Liefert Malz.' },
   kettle:    { name: 'Braukessel', size: 2, in: { malt: 1 }, out: 'warm', out2: 'treber', time: 8.5, cost: 11, growth: 1.5, act: 2, power: 2, desc: 'Malz rein, warmes Bier raus. Ab Akt 3 fällt Treber an, hinten raus. Bleibt er liegen, braut der Kessel nur halb so schnell.' },
   cooler:    { name: 'Durchlaufkühler', size: 2, in: { warm: 1 }, out: 'cold', time: 2.9, cost: 16, growth: 1.5, act: 2, power: 3, desc: 'Aus warm wird Fassbier. Doppelte Punkte.' },
-  funnelbot: { name: 'Trichterautomat', size: 2, anyOf: BEER, out: 'empty', time: 2.6, cost: 46, growth: 1.6, act: 1, loo: 2, power: 2, funnel: 1, desc: 'Trichtert selbstständig. Gibt Leergut aus.' },
+  funnelbot: { name: 'Trichterautomat', size: 2, anyOf: BEER, out: 'empty', time: 2.6, cost: 26, growth: 1.75, act: 1, loo: 2, power: 2, funnel: 1, desc: 'Trichtert selbstständig. Gibt Leergut aus.' },
   pfand:     { name: 'Pfandautomat', size: 2, in: { empty: 1 }, time: 1.5, cost: 16, growth: 1.65, act: 2, power: 1, desc: 'Leergut wird zu Pfand.' },
   storage:   { name: 'Lagerkiste', size: 2, cost: 11, growth: 1.08, act: 2, cap: 40, power: 0, desc: 'Lagert jede Ware, eine Sorte zur Zeit. Vorrat für den nächsten Durst.' },
   presse:    { name: 'Dosenpresse', size: 2, in: { empty: 1 }, out: 'dose', time: 1.5, cost: 6, growth: 1.25, act: 2, power: 2, desc: 'Leergut wird zu neuen Dosen. Pfand gibt es dafür keins.' },
@@ -120,7 +120,7 @@ export const WURST = { act: 3, max: 0.5, treberBuffer: 20, slow: 0.5 };
 // Index = lv-1. speed/need = Faktor auf Tempo bzw. Strom+Klo; up = Preis als Vielfaches des Neupreises von Stufe 1; act = ab wann im Kiosk.
 const t = (name, act, speed, need, up, extra) => ({ name, act, speed, need, up, ...extra });
 export const TIERS = {
-  korb:      [t('Dosenkorb', 1, 1, 1, 0, { cap: 30 }), t('Fangkorb', 2, 2, 1, 6, { cap: 120, catch: 4 }), t('Treibnetz', 4, 5, 1, 60, { cap: 500, catch: 14, water: true })],
+  korb:      [t('Dosenkorb', 1, 1, 1, 0, { cap: 30, chill: 2 }), t('Fangkorb', 2, 2, 1, 6, { cap: 120, catch: 4, chill: 3 }), t('Treibnetz', 4, 5, 1, 60, { cap: 500, catch: 14, water: true, chill: 4 })],
   belt:      [t('Holzband', 1, 1, 1, 0), t('Gummiband', 3, 2, 1, 5), t('Expressband', 4, 4, 1, 40)],
   malt:      [t('Malzsack-Rutsche', 2, 1, 1, 0), t('Malzsilo', 2, 2.2, 1.4, 1), t('Malzturm', 3, 5, 2, 2.2), t('Malzfrachter', 5, 12, 3, 5.2)],
   kettle:    [t('Einkochtopf', 2, 1, 1, 0), t('Braukessel', 2, 2.2, 1.4, 1), t('Sudwerk', 3, 5, 2, 2.2), t('Sudturm', 4, 12, 3, 5.2)],
@@ -174,6 +174,15 @@ export const ORDERS = { act: 3, offers: 3, refresh: 240, kinds: ['cold', 'export
 export const BUILDING_IDS = Object.keys(BUILDINGS);
 export const BASE_LOO = 4;      // der See
 export const BASE_POWER = 24;   // Bordgenerator
+
+// Regie: Zeitplan je Aktende in Minuten (Spielzeit). Hängt die Runde hinterher, steigen Punkte und Pfand sanft, bis sie wieder im Plan ist.
+// Liegt sie weit vorn, sinken sie etwas (min). slack = Minuten Rückstand ohne Hilfe, per = Minuten je +100 %, max = Obergrenze.
+export const REGIE = { ends: [27, 88, 165, 230, 285], bend: 2.5, slack: 3, per: 18, max: 3, min: 0.7 };
+/** Minute, in der man laut Plan bei diesem Stand wäre */
+export function planMinute(act, total) {
+  const a = Math.min(ACTS.length, Math.max(1, act)) - 1, g0 = a ? ACTS[a - 1].goal : 0, t0 = a ? REGIE.ends[a - 1] : 0, x = Math.min(1, Math.max(0, (total - g0) / (ACTS[a].goal - g0)));
+  return t0 + (REGIE.ends[a] - t0) * Math.log(1 + x * (Math.exp(REGIE.bend) - 1)) / REGIE.bend;
+}
 
 export const EVENTS = {
   sync:   { name: 'Synchrontrichtern', dur: 25, text: 'Alle gleichzeitig ansetzen!' },

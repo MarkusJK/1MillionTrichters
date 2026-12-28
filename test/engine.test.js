@@ -17,7 +17,7 @@ const TREE = (extra = []) => [
 ];
 function setup({ act = 2, extra } = {}) {
   const g = createGame({ nodes: TREE(extra) }), pid = g.join('max', 'tok');
-  if (act > 1) g.admin(pid, { do: 'act', act }); g.state.total = 0; g.state.points = g.state.pfand = 1e9; g.state.nextEvent = Infinity;
+  if (act > 1) g.admin(pid, { do: 'act', act }); g.state.total = 0; g.state.points = g.state.pfand = 1e9; g.state.nextEvent = Infinity; g.state.regie = false; // feste Preise und Punkte, die Regie hat eigene Tests
   g.handle(pid, { t: 'buy', node: 'all' });
   const build = (b, x, z, r = 0) => { g.handle(pid, { t: 'build', b, x, z, r }); const o = g.at(x, z); assert.equal(o?.b, b, `${b} ${x},${z} gebaut`); return o; };
   const run = (s) => { for (let i = 0; i < Math.round(s * 10); i++) g.step(0.1); };
@@ -449,11 +449,11 @@ test('Grundbauteile sind frei, die Minifabrik läuft in Akt 1', () => {
 test('Fangkorb: Deck ab Stufe 2, Wasser ab Stufe 3, Radius, Tempo, Abgelegtes bleibt liegen', () => {
   const s = setup({ act: 4 }), { g, pid } = s; clean(g); g.state.shop.u_korb = 2; const k = s.build('korb', 0, 5, 1), up = () => g.handle(pid, { t: 'upgrade', x: 0, z: 5 }), T = TIERS.korb; g.handle(pid, { t: 'pos', p: [12, 0, 12] });
   for (let i = 0; i < 40; i++) place(g, 9e5 + i, 3, 6, 0); place(g, 8e5, 1 + T[1].catch + 1.5, 6, 0); place(g, 7e5, 3, 6, 0, { d: 1 }); s.run(3); assert.equal(k.out.length, 0, 'Stufe 1 fängt nichts'); up(); s.run(5); near(k.out.length, 5 * T[1].speed, 2); s.run(30); assert.equal(k.out.length, 40); assert.ok(g.state.pickups.has(8e5) && g.state.pickups.has(7e5));
-  const w = s.build('korb', 20, 20, 1); w.lv = 3; up(); assert.equal(k.lv, 3); g.handle(pid, { t: 'rotate', x: 20, z: 20 }); place(g, 6e5, 24 + 5, 21, 1); s.run(3); assert.deepEqual(w.out, [{ k: 'cold', n: STATS.floatValue }]);
+  const w = s.build('korb', 20, 20, 1); w.lv = 3; up(); assert.equal(k.lv, 3); g.handle(pid, { t: 'rotate', x: 20, z: 20 }); place(g, 6e5, 24 + 5, 21, 1); s.run(3); assert.deepEqual(w.out, [{ k: 'cold', n: STATS.floatValue, f: 1 }]);
 });
 test('Helfer tragen Dosen zum Korb mit Abnehmer, sonst trinken sie selbst', () => {
   const s = setup({ act: 2 }), { g, pid } = s; clean(g); const k = s.build('korb', 4, 10, 1); g.handle(pid, { t: 'buy', node: 'npc' }); for (let i = 0; i < 8; i++) place(g, 9e5 + i, i - 4, 5, 0, { n: 3 }); s.run(25); assert.ok(g.state.total > 0, 'Korb ohne Band zählt nicht'); assert.equal(k.out.length, 0);
-  const z = s.build('storage', 6, 10, 1), t = g.state.total; for (let i = 0; i < 6; i++) place(g, 8e5 + i, i - 4, 5, 0, { n: 3 }); s.run(8); const mid = g.state.total; s.run(40); assert.equal(g.state.total, mid); assert.ok(z.out.length >= 4 && z.out.every((c) => c.n === 3), `${z.out.length} ${t}`);
+  const z = s.build('storage', 6, 10, 1), t = g.state.total; for (let i = 0; i < 6; i++) place(g, 8e5 + i, i - 4, 5, 0, { n: 3 }); s.run(8); const mid = g.state.total; s.run(40); assert.equal(g.state.total, mid); assert.ok(z.out.length >= 4 && z.out.every((c) => c.n === 3 * TIERS.korb[0].chill), `${z.out.length} ${t}`);
   // Korb verschwindet unterwegs: nichts geht verloren, der Helfer trinkt
   place(g, 7e5, -4, 5, 0); place(g, 7e5 + 1, -4, 5.5, 0); for (let i = 0; i < 300 && !g.state.npcs[0].korb; i++) g.step(0.1); assert.ok(g.state.npcs[0].korb); g.handle(pid, { t: 'remove', x: 4, z: 10 }); s.run(20); assert.equal(g.state.total, mid + 2);
 });
@@ -493,4 +493,19 @@ test('Spielstand v3: Zange und Grundpläne erstattet, Stufen freigeschaltet, Lei
 test('Admin: Fabrik mit Pontons, Gutschriften', () => {
   const g = createGame({ seed: 2 }), p = g.join('max', 'a'), X = ACTS[1].deck.x1; assert.equal(g.admin(p, { do: 'preset', act: 2 }, { 2: { pontons: [[X, -8], [X, 0], [99, 99]], b: [['malt', X + 2, -4, 0, 2], ['belt', 60, 0, 0]] } }), null); assert.deepEqual(g.state.pontons, [[X, 0], [X, -8]]); assert.deepEqual(g.state.buildings.map((b) => [b.b, b.lv]), [['malt', 2]]); assert.equal(g.state.shop.u_malt, 1); assert.equal(g.state.shop.u_belt, undefined);
   assert.equal(g.admin(p, { do: 'pontons' }), null); assert.equal(g.full().pontonFree, 3); assert.ok(g.admin(p, { do: 'pontons', n: -1 })); g.admin(p, { do: 'pontons', n: 1e9 }); assert.ok(g.full().pontonFree <= 28);
+});
+
+test('Korb kühlt nur frisch Aufgelesenes vor, Kreislauf und Umpacken bringen nichts', () => {
+  const s = setup({ act: 2 }), { g, pid } = s, me = g.state.players.get(pid); clean(g); const k = s.build('korb', 0, 5, 1), z = s.build('storage', 2, 5, 1), go2 = () => g.handle(pid, { t: 'pos', p: [0, 0, 4] });
+  me.carry = []; place(g, 9e5, 0, 4, 0); go2(); g.handle(pid, { t: 'pick', ids: [9e5] }); assert.equal(me.carry.length, 1); g.handle(pid, { t: 'put', id: k.id }); s.run(3); assert.equal(z.out[0].n, TIERS.korb[0].chill);
+  // aus der Kiste zurück in den Korb: kein zweites Mal
+  g.handle(pid, { t: 'take', id: z.id }); assert.equal(me.carry[0].n, TIERS.korb[0].chill); g.handle(pid, { t: 'put', id: k.id }); s.run(3); assert.equal(z.out[0].n, TIERS.korb[0].chill);
+  // ablegen und wieder aufheben auch nicht
+  g.handle(pid, { t: 'take', id: z.id }); g.handle(pid, { t: 'pos', p: [-8, 0, 8] }); g.handle(pid, { t: 'drop' }); const d = [...g.state.pickups.values()].find((c) => c.d); assert.ok(d); g.handle(pid, { t: 'pick', ids: [d.id] }); g.handle(pid, { t: 'pos', p: [0, 0, 4] }); g.handle(pid, { t: 'put', id: k.id }); s.run(3); assert.equal(z.out[0].n, TIERS.korb[0].chill);
+});
+test('Regie: hilft bei Rückstand, bremst bei Vorsprung, bleibt in Grenzen, abschaltbar, überlebt Speichern', async () => {
+  const { REGIE, planMinute } = await import('../shared/defs.js'); for (let a = 1; a <= 5; a++) assert.ok(Math.abs(planMinute(a, ACTS[a - 1].goal) - REGIE.ends[a - 1]) < 1e-6);
+  const g = createGame({ seed: 4 }), p = g.join('max', 'a'), run = (n) => { for (let i = 0; i < n * 10; i++) g.step(0.1); }; run(120); assert.equal(g.state.boost, 1);
+  g.state.rt = 3 * 3600; run(900); assert.equal(g.state.boost, REGIE.max); const h = createGame({ save: g.serialize() }); assert.equal(h.stats.pointMult, g.stats.pointMult);
+  g.state.rt = 60; g.state.total = ACTS[0].goal; run(900); assert.ok(g.state.boost < 1 && g.state.boost >= REGIE.min); g.admin(p, { do: 'regie', on: false }); run(200); assert.equal(g.state.boost, 1);
 });

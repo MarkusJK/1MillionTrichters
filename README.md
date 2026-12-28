@@ -60,7 +60,7 @@ Hand, Kescher, Dosensauger, Megafon, Zapfpistole, Harpunennetz, Magnetboje, Tric
 
 ## Fabrik
 
-- **Akt 1:** Dosenkorb → Holzband → Trichterständer. Volle Dosen mit E in den Korb, der Rest läuft.
+- **Akt 1:** Dosenkorb → Holzband → Trichterständer. Volle Dosen mit E in den Korb, der Rest läuft. Im Korb zählt jede frisch gesammelte Dose doppelt, in späteren Stufen drei- und vierfach.
 - **Akt 2:** Malz → Braukessel → Kühler → Trichterautomat. Dann der Kreislauf: Leergut → Dosenpresse → Dosenfüller → Export.
 - **Akt 3:** Kessel werfen Treber ab, die Wurstbude macht daraus einen Trichterbonus. Hopfen macht Fassbier zu Edelhell. Strom und Klos werden knapp.
 - **Akt 4:** Radler und Seebock. Der Durst wechselt und wird vorher angesagt, Lagerkisten und Sortierer helfen.
@@ -80,7 +80,7 @@ Rechts neben der Bestzeitentafel führt eine Leiter aufs Kajütendach. Oben: Lie
 
 ## Admin zum Testen
 
-`F9` öffnet den Adminbereich: Währungen, Skilltree, Akte, Events und fertige Fabriken bis zum Endgame. Vor dem ersten Schummeln wird der Spielstand gesichert, „Zurück vor das Schummeln“ stellt ihn wieder her. Das geht nur am Rechner, auf dem der Server läuft. Für alle im Netz: `npm start -- --admin`.
+`F9` öffnet den Adminbereich: Währungen, Skilltree, Akte, Events und fertige Fabriken bis zum Endgame. Vor dem ersten Schummeln wird der Spielstand gesichert, „Zurück vor das Schummeln“ stellt ihn wieder her. Das geht nur am Rechner, auf dem der Server läuft. **Regie** (dort an/aus) hält die Runde bei etwa 4¾ Stunden: Hinkt ihr dem Zeitplan hinterher, gibt es mehr Punkte und Pfand, liegt ihr weit vorn, etwas weniger. Für alle im Netz: `npm start -- --admin`.
 
 ## Eigenes Etikett
 

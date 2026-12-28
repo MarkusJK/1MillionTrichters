@@ -1,6 +1,6 @@
 // Autoritative Spielsimulation. Ohne Timer und Netzwerk, deterministisch (eigener RNG).
 // Zwei Uhren: `rt` = Echtzeit (Trichterzeit, Kater, Events, Spielzeit); Fabrik/Spawns/NPCs laufen mit `speed`.
-import { ACTS, CREW, BUILDINGS, DRINKS, ITEMS, EVENTS, FIXTURES, GIMMICKS, GRILL, BUFFS, TICK_HZ, WATER_Y, CABIN, FREE, HULL, ORDERS, PONTON, THIRST, TOOLS, WURST, ITEM_KINDS, TIERS, buildPrice, canUpgrade, footprint, makeDeck, maxTier, pontonError, tierName, tierOpen } from '../../shared/defs.js';
+import { ACTS, CREW, BUILDINGS, DRINKS, ITEMS, EVENTS, FIXTURES, GIMMICKS, GRILL, REGIE, planMinute, BUFFS, TICK_HZ, WATER_Y, CABIN, FREE, HULL, ORDERS, PONTON, THIRST, TOOLS, WURST, ITEM_KINDS, TIERS, buildPrice, canUpgrade, footprint, makeDeck, maxTier, pontonError, tierName, tierOpen } from '../../shared/defs.js';
 import { computeStats, withPerk, nodeCost } from '../../shared/stats.js';
 import { SHOP, shopAct, shopCost } from '../../shared/shop.js';
 import { TREE } from './tree.js';
@@ -41,7 +41,7 @@ export function createGame({ seed = 1, save = null, nodes = TREE, shop = SHOP } 
     v: 4, rng: seed >>> 0, tick: 0, rt: 0, nextId: 1, act: 1, total: 0, points: 0, pfand: 0, legends: 0, levels: {}, shop: {},
     thirst: { kind: null, left: 0, next: null }, sat: 0, wurst: 0, buoys: [], drones: [], swarms: [], pontons: [], pontonPaid: [], pontonCredit: [], megaEnd: -1, megaAt: -1,
     buildings: [], flow: Object.fromEntries(ITEM_KINDS.map((k) => [k, [0, 0]])), peak: Object.fromEntries(ITEM_KINDS.map((k) => [k, 0])), orders: { offers: [], active: null, next: 0 }, pickups: new Map(), players: new Map(), npcs: [], records: {}, miles: {},
-    event: null, nextEvent: FIRST_EVENT, katerEnd: 0, won: false, speed: 1, spawn: 0, rate: 0, raw: 0, pps: 0,
+    event: null, nextEvent: FIRST_EVENT, katerEnd: 0, won: false, speed: 1, regie: true, boost: 1, regieAt: 0, spawn: 0, rate: 0, raw: 0, pps: 0,
   };
   let base = null, unlock = null, deckN = 0, waterN = 0, dropN = 0, accF = 0, accP = 0, accN = 0, accW = 0, orderAt = -1;
   const gim = { cd: new Map(), buff: new Map(), seat: new Map(), fish: new Map(), grill: null, song: 0, post: -1e9 }; // Bordquatsch, wird nicht gespeichert
@@ -131,6 +131,7 @@ export function createGame({ seed = 1, save = null, nodes = TREE, shop = SHOP } 
 
   function restat() {
     ({ stats: base, unlock } = computeStats({ ...state.levels, ...state.shop }, all)); for (const b of FREE) unlock.add(b);
+    base.pointMult *= state.boost; base.pfandMult *= state.boost;
     for (const p of state.players.values()) p.stats = withPerk(base, crewById.get(p.crew).perk);
     fac.refresh(base);
   }
@@ -235,15 +236,16 @@ export function createGame({ seed = 1, save = null, nodes = TREE, shop = SHOP } 
   // ---- Spieler
   const slots = (p) => p.carry.reduce((a, c) => a + (c.k !== 'empty'), 0);
   const cap = (p) => Math.max(1, Math.floor(p.stats.carryCap + 1e-6));
-  function give(p, k, n) {
+  function give(p, k, n, f) {
     if (k === 'empty') { const e = p.carry.find((c) => c.k === 'empty'); if (e) e.n += n; else p.carry.push({ k, n }); return true; }
     if (slots(p) >= cap(p)) return false;
-    p.carry.push({ k, n }); return true;
+    p.carry.push(f ? { k, n, f: 1 } : { k, n }); return true;
   }
   const owns = (id) => id === 'hand' || unlock.has('tool:' + id);
   const tankCap = (p) => (owns('sauger') ? Math.floor(p.stats.suckTank + 1e-6) : 0);
-  function giveTank(p, k, n) { if (k === 'empty') return give(p, k, n); if (p.tank.length >= tankCap(p)) return false; p.tank.push({ k, n }); return true; }
-  const giveAny = (p, k, n) => give(p, k, n) || giveTank(p, k, n);
+  function giveTank(p, k, n, f) { if (k === 'empty') return give(p, k, n); if (p.tank.length >= tankCap(p)) return false; p.tank.push(f ? { k, n, f: 1 } : { k, n }); return true; }
+  const giveAny = (p, k, n, f) => give(p, k, n, f) || giveTank(p, k, n, f);
+  const fresh = (c) => (c.d ? 0 : 1); // direkt aufgelesen: der Dosenkorb kühlt sie vor (TIERS.korb.chill). Abgelegtes und Fabrikware nicht, sonst ginge es im Kreis.
   const hasBeer = (p) => p.carry.some((c) => BEER.has(c.k)) || p.tank.some((c) => BEER.has(c.k));
   /** Nächstes Bier: erst Hände, dann Kanister */
   function sip(p) { for (const l of [p.carry, p.tank]) { const i = l.findIndex((c) => BEER.has(c.k)); if (i >= 0) return l.splice(i, 1)[0]; } return null; }
@@ -255,7 +257,7 @@ export function createGame({ seed = 1, save = null, nodes = TREE, shop = SHOP } 
   /** Alle Fundstücke im Umkreis, nächste zuerst, bis nichts mehr passt */
   function grab(p, x, z, rad) {
     const hit = []; let n = 0; for (const c of state.pickups.values()) { const d = Math.hypot(c.x - x, c.z - z); if (d <= rad) hit.push([d, c]); }
-    for (const [, c] of hit.sort((a, b) => a[0] - b[0])) if (giveAny(p, c.k, worth(c))) { delPickup(c); n++; }
+    for (const [, c] of hit.sort((a, b) => a[0] - b[0])) if (giveAny(p, c.k, worth(c), fresh(c))) { delPickup(c); n++; }
     if (n) sendYou(p); return n;
   }
   /** Ware aus einer Liste in Maschine, Kiste oder Steg. Der Steg nimmt nur, was der Auftrag noch braucht. */
@@ -263,7 +265,7 @@ export function createGame({ seed = 1, save = null, nodes = TREE, shop = SHOP } 
     let c = 0;
     for (let i = 0; i < list.length && c < max;) {
       const e = list[i], a = o.pier && state.orders.active, rest = a ? a.n - a.got : Infinity;
-      if (rest > 0 && e.n > rest) { if (fac.accept(o, e.k, rest)) { e.n -= rest; c++; } i++; } else if (fac.accept(o, e.k, e.n)) { list.splice(i, 1); c++; } else i++;
+      if (rest > 0 && e.n > rest) { if (fac.accept(o, e.k, rest)) { e.n -= rest; c++; } i++; } else if (fac.accept(o, e.k, e.n, e.f)) { list.splice(i, 1); c++; } else i++;
     }
     return c;
   }
@@ -374,7 +376,7 @@ export function createGame({ seed = 1, save = null, nodes = TREE, shop = SHOP } 
       const S = p.stats, suck = m.suck === true; if (suck && !owns('sauger')) return error(p.id, 'Den Sauger gibt es im Kiosk.');
       const b = suck ? tokens(p, 'suck', S.suckRate * 1.2, S.suckRate * 0.5 + 2) : tokens(p, 'hand', HAND_RATE, 6), range = suck ? S.suckRange : S.reach + S.pickRadius;
       let n = 0, full = false;
-      const take = (c) => { if (!(suck ? giveTank : give)(p, c.k, worth(c))) { full = true; return false; } if (suck) (p.sucked ||= []).push(c.id); delPickup(c); n++; return true; };
+      const take = (c) => { if (!(suck ? giveTank : give)(p, c.k, worth(c), fresh(c))) { full = true; return false; } if (suck) (p.sucked ||= []).push(c.id); delPickup(c); n++; return true; };
       for (const id of m.ids.slice(0, 64)) {
         if (b[0] < 1) break;
         const c = state.pickups.get(id); if (!c || Math.hypot(c.x - p.x, c.z - p.z) > range + TOL) continue;
@@ -701,6 +703,7 @@ export function createGame({ seed = 1, save = null, nodes = TREE, shop = SHOP } 
       case 'shop': setShop(p, m.scope === 'reset' ? {} : shopTo(m.scope === 'all' ? ACTS.length : state.act)); return null;
       case 'pontons': { const n = m.n === undefined ? 3 : m.n; if (!Number.isInteger(n) || n < 1) return 'Wie viele denn?'; for (let i = 0; i < n && state.pontonCredit.length < 28; i++) state.pontonCredit.push(0); send(null, deckMsg()); return null; }
       case 'event': if (!Object.hasOwn(EVENTS, m.type)) return 'Unbekanntes Event.'; if (state.event) endEvent({ ok: false, text: 'Abgebrochen.' }); return startEvent(m.type) === false ? 'Dafür braucht es erst eine Maschine.' : null;
+      case 'regie': state.regie = !!m.on; return null;
       case 'sober': state.katerEnd = 0; return null;
       default: return 'Unbekannter Befehl.';
     }
@@ -841,7 +844,7 @@ export function createGame({ seed = 1, save = null, nodes = TREE, shop = SHOP } 
     if (n.korb) {
       if (!npcWalk(n, dt)) return;
       const o = byId(n.korb); n.korb = 0;
-      if (o?.mixed) while (n.load.length && fac.accept(o, 'cold', n.load[0])) n.load.shift();
+      if (o?.mixed) while (n.load.length && fac.accept(o, 'cold', n.load[0], 1)) n.load.shift();
       if (n.load.length) { n.a = 'drink'; n.t = base.npcDrinkTime; } else { n.a = 'idle'; n.t = 0; } return;
     }
     let p = n.target && state.pickups.get(n.target);
@@ -868,7 +871,7 @@ export function createGame({ seed = 1, save = null, nodes = TREE, shop = SHOP } 
       while (o.prog >= 1 && fac.hasRoom(o, 'cold')) {
         let best = null, bd = T.catch + base.korbCatch + 1; const x = o.x + 1, z = o.z + 1;
         for (const c of state.pickups.values()) if (!c.d && !c.claim && (!c.w || T.water)) { const d = Math.hypot(c.x - x, c.z - z); if (d < bd) { bd = d; best = c; } }
-        if (!best) break; o.prog--; fac.accept(o, best.k, worth(best)); delPickup(best);
+        if (!best) break; o.prog--; fac.accept(o, best.k, worth(best), fresh(best)); delPickup(best);
       }
     }
   }
@@ -910,7 +913,7 @@ export function createGame({ seed = 1, save = null, nodes = TREE, shop = SHOP } 
         if (!c) { if (d.load.length) d.full = true; else flyTo(d, d.tx + Math.cos(a) * 1.2, 3, d.tz + Math.sin(a) * 1.2, v); continue; }
         c.claim = d.id; d.target = c.id;
       }
-      if (flyTo(d, c.x, c.y + 0.5, c.z, v)) { d.load.push({ k: c.k, n: worth(c) }); d.target = 0; delPickup(c); if (d.load.length >= Math.floor(S.droneCarry + 1e-6)) d.full = true; }
+      if (flyTo(d, c.x, c.y + 0.5, c.z, v)) { d.load.push({ k: c.k, n: worth(c), f: fresh(c) }); d.target = 0; delPickup(c); if (d.load.length >= Math.floor(S.droneCarry + 1e-6)) d.full = true; }
     }
   }
   // ---- Durst: läuft wie die Fabrik mit dem Host-Tempo
@@ -939,13 +942,20 @@ export function createGame({ seed = 1, save = null, nodes = TREE, shop = SHOP } 
     const nd = state.megaEnd > state.rt ? dt * base.megaBoost : dt;
     for (const n of state.npcs) npcStep(n, nd);
   }
+  const lagMin = () => state.rt / 60 - planMinute(state.act, state.total);
+  /** Alle 5 s nachsehen, in kleinen Schritten regeln */
+  function regieStep() {
+    if (state.rt < state.regieAt) return; state.regieAt = state.rt + 5;
+    const want = state.regie && !state.won ? clamp(1 + (Math.abs(lagMin()) > REGIE.slack ? lagMin() - Math.sign(lagMin()) * REGIE.slack : 0) / REGIE.per, REGIE.min, REGIE.max) : 1, b = state.boost + clamp(want - state.boost, -0.02, 0.02);
+    if (Math.abs(b - state.boost) > 1e-9) { state.boost = b; restat(); }
+  }
   /** dt = Echtzeit in Sekunden; das Host-Tempo wird intern in Teilschritten umgesetzt. */
   function step(dt = 1 / TICK_HZ) {
     state.rt += dt;
     const s = dt * state.speed, k = Math.max(1, Math.ceil(s / 0.1 - 1e-6));
     for (let i = 0; i < k; i++) sim(s / k);
     if (state.buoys.length) buoyStep(dt); if (state.drones.length) droneStep(dt);
-    eventStep(); gimStep();
+    regieStep(); eventStep(); gimStep();
     if (state.orders.active && state.rt - orderAt >= 0.95) sendOrders();
     if (!state.won && state.act === ACTS.length && state.total >= ACTS[ACTS.length - 1].goal) { state.won = true; send(null, { t: 'won', playtime: Math.round(state.rt) }); }
   }
@@ -966,7 +976,7 @@ export function createGame({ seed = 1, save = null, nodes = TREE, shop = SHOP } 
     const i = fac.info;
     return {
       t: 'eco', total: r2(state.total), points: r2(state.points), pfand: r2(state.pfand), legends: state.legends, rate: r2(state.rate), pps: r2(state.pps),
-      looF: i.looF, powF: i.powF, loo: i.loo.map(r2), pow: i.pow.map(r2), kater: r2(katerLeft()), counts: i.counts, flow: Object.fromEntries(ITEM_KINDS.map((k) => [k, state.flow[k].map((v) => Math.round(v * 10) / 10)])), mach: fac.mach(), wurst: r2(state.sat), thirst: state.act >= THIRST.act && state.thirst.kind ? { kind: state.thirst.kind, left: Math.ceil(state.thirst.left), next: state.thirst.next, nextIn: Math.ceil(state.thirst.left) } : null, megaCd: r2(Math.max(0, state.megaAt - state.rt)), grill: gim.grill === null ? -1 : r2(state.rt - gim.grill), speed: state.speed, playtime: Math.round(state.rt),
+      looF: i.looF, powF: i.powF, loo: i.loo.map(r2), pow: i.pow.map(r2), kater: r2(katerLeft()), counts: i.counts, regie: state.regie, boost: r2(state.boost), lag: Math.round(lagMin()), flow: Object.fromEntries(ITEM_KINDS.map((k) => [k, state.flow[k].map((v) => Math.round(v * 10) / 10)])), mach: fac.mach(), wurst: r2(state.sat), thirst: state.act >= THIRST.act && state.thirst.kind ? { kind: state.thirst.kind, left: Math.ceil(state.thirst.left), next: state.thirst.next, nextIn: Math.ceil(state.thirst.left) } : null, megaCd: r2(Math.max(0, state.megaAt - state.rt)), grill: gim.grill === null ? -1 : r2(state.rt - gim.grill), speed: state.speed, playtime: Math.round(state.rt),
     };
   }
   function full() {

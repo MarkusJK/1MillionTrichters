@@ -57,6 +57,11 @@ Kescher 0:01 · Taucherflossen 0:10 · Bollerwagen 0:16 · Pfandautomat 0:27 · 
 - Der Gärdom braucht von jeder Sorte ein Stück je Vorgang. Radler nicht vorher zu Fässern packen.
 - Mondtrichter geben kein Leergut zurück. Danach ist Pfand knapp, also vorher ausbauen.
 
+## Regie
+Der Zeitplan steht in `REGIE` (`shared/defs.js`). Liegt die Runde hinter dem Plan, steigen Punkte und Pfand sanft bis ×3, liegt sie weit vorn, sinken sie bis ×0,7. Damit landen im Bot 1 bis 8 Spieler, starke wie schwache, zwischen 4:31 und 4:49. Abschaltbar unter F9.
+
+Der Dosenkorb zählt frisch gesammelte Dosen ×2/×3/×4 (`TIERS.korb.chill`), damit der Weg über die Fabrik besser ist als selbst zu trinken. Die Tabellen oben stammen von vor dieser Änderung.
+
 ## Woran drehen
 | Zu … | Stellschraube |
 |---|---|
