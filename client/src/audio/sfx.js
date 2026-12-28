@@ -63,10 +63,16 @@ export const SFX = {
   horn: (k, t, o) => { horn(k, t, o, 131, 0.8, 0.2); horn(k, t + 0.95, o, 131, 1.9, 0.22); return 3; },
   siren: (k, t, o) => { for (let i = 0; i < 6; i++) k.tone(t + i * 0.55, o, { f: i % 2 ? 440 : 587, type: 'square', lp: 850, v: 0.075, a: 0.03, d: 0.54 }); return 3.4; },
   event: (k, t, o) => { k.tone(t, o, { f: 1480, type: 'triangle', v: 0.2, d: 0.9 }); k.tone(t, o, { f: 3960, v: 0.07, d: 0.5 }); k.tone(t + 0.28, o, { f: 1480, type: 'triangle', v: 0.2, d: 1.1 }); k.tone(t + 0.28, o, { f: 3960, v: 0.07, d: 0.6 }); return 1.5; },
+  harpoon: (k, t, o) => { k.noise(t, o, { type: 'lowpass', f: 1800, f2: 260, v: 0.55, d: 0.13 }); k.tone(t, o, { f: 210, f2: 62, v: 0.4, d: 0.14 }); k.noise(t + 0.05, o, { f: 1500, f2: 4200, q: 2.2, v: 0.2, a: 0.05, d: 0.42 }); k.tone(t + 0.02, o, { f: 340, f2: 190, type: 'triangle', v: 0.13, d: 0.3 }); return 0.55; },
+  net: (k, t, o) => { k.noise(t, o, { type: 'lowpass', f: 2200, f2: 400, v: 0.34, a: 0.02, d: 0.45 }); for (let i = 0; i < 6; i++) k.noise(t + 0.12 + i * 0.075, o, { f: 1700 + i * 130, q: 6, v: 0.24, d: 0.035 }); for (let i = 0; i < 5; i++) { const f = 1100 + R() * 800; k.tone(t + 0.3 + R() * 0.35, o, { f, f2: f * 0.7, type: 'triangle', v: 0.12, d: 0.07 }); } return 0.85; },
+  upgrade: (k, t, o) => { for (let i = 0; i < 4; i++) k.noise(t + i * 0.065, o, { f: 2400 + i * 260, q: 5, v: 0.3, d: 0.03 }); k.tone(t + 0.3, o, { f: 130, f2: 66, v: 0.4, d: 0.15 }); jingle(k, t + 0.32, o, [[392, 0, 0.12], [587, 0.08, 0.12], [784, 0.16, 0.42]]); k.noise(t + 0.5, o, { type: 'highpass', f: 5200, f2: 2600, v: 0.12, a: 0.03, d: 0.35 }); return 0.95; },
+  orderDone: (k, t, o) => { horn(k, t, o, 196, 0.16, 0.14); horn(k, t + 0.22, o, 262, 0.5, 0.16); jingle(k, t + 0.3, o, [[1047, 0, 0.16], [1319, 0.1, 0.16], [1568, 0.2, 0.5]], { v: 0.13 }); for (let i = 0; i < 5; i++) k.tone(t + 0.55 + i * 0.05, o, { f: 2300 + R() * 1500, v: 0.07, d: 0.15 }); return 1.1; },
+  orderFail: (k, t, o) => { horn(k, t, o, 165, 0.32, 0.14); horn(k, t + 0.36, o, 123, 0.75, 0.15); return 1.15; },
+  gulp2: (k, t, o) => { glug(k, t, o, 0.3, 0.82); glug(k, t + 0.045, o, 0.26, 1.24); return 0.17; },
   win: (k, t, o) => { jingle(k, t, o, [[523, 0, 0.2], [523, 0.18, 0.2], [523, 0.36, 0.2], [698, 0.54, 0.5], [659, 1.0, 0.2], [698, 1.18, 0.2], [784, 1.36, 0.9], [1047, 1.36, 1.4]], { v: 0.18 }); horn(k, t + 1.36, o, 131, 1.8, 0.12); return 3.3; },
 };
 // Gängige Zweitnamen, damit Aufrufer nicht raten müssen.
-export const ALIAS = { can: 'open', zisch: 'open', openCan: 'open', coin: 'coins', deposit: 'coins', pfand: 'coins', foamfail: 'foam', funnel: 'done', funnelDone: 'done', finish: 'done', place: 'build', destroy: 'remove', act: 'horn', police: 'siren', wapo: 'siren', footstep: 'step', land: 'step', vacuum: 'suck', sync: 'event', bell: 'event', put: 'build', take: 'pick', drop: 'remove', ui: 'click', gluck: 'gulp' };
+export const ALIAS = { haul: 'net', harpune: 'harpoon', mk: 'upgrade', order: 'orderDone', orderOk: 'orderDone', doubleGulp: 'gulp2', can: 'open', zisch: 'open', openCan: 'open', coin: 'coins', deposit: 'coins', pfand: 'coins', foamfail: 'foam', funnel: 'done', funnelDone: 'done', finish: 'done', place: 'build', destroy: 'remove', act: 'horn', police: 'siren', wapo: 'siren', footstep: 'step', land: 'step', vacuum: 'suck', sync: 'event', bell: 'event', put: 'build', take: 'pick', drop: 'remove', ui: 'click', gluck: 'gulp' };
 
 // Dauerklänge: liefern {gain, stop()}, Lautstärke regelt der Aufrufer.
 export const LOOPS = {
@@ -75,6 +81,10 @@ export const LOOPS = {
     const run = () => { while (next < k.ctx.currentTime + 0.2) { glug(k, Math.max(next, k.ctx.currentTime), g, 0.34, p); next += (0.135 + R() * 0.03) / p; } };
     run(); const id = setInterval(run, 60);
     return { gain: g.gain, pitch: (v) => { p = v; }, stop: () => { clearInterval(id); g.gain.setTargetAtTime(0, k.ctx.currentTime, 0.03); setTimeout(() => g.disconnect(), 300); } };
+  },
+  gulp2(k, out) { // Doppeltrichter: zwei Kehlen, leicht versetzt
+    const a = LOOPS.gulp(k, out), b = LOOPS.gulp(k, out), set = (n, v, ...x) => { a.gain[n](v * 0.8, ...x); b.gain[n](v * 0.7, ...x); }; a.pitch(0.86); b.pitch(1.18);
+    return { gain: { setTargetAtTime: (...x) => set('setTargetAtTime', ...x) }, pitch: (v) => { a.pitch(v * 0.86); b.pitch(v * 1.18); }, stop: () => { a.stop(); b.stop(); } };
   },
   belt: (k, out) => bed(k, out, [['bandpass', 240, 2, 0.5]], [[55, 'sawtooth', 0.12, 220]], 7),
   machine: (k, out) => bed(k, out, [['bandpass', 420, 1.2, 0.35]], [[73, 'square', 0.07, 260], [110, 'triangle', 0.13, 500]], 3.2),

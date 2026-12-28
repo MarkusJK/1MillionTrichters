@@ -1,19 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame } from '../server/engine/game.js';
-import { ACTS, BASE_LOO, BASE_POWER, BUILDINGS, BUILDING_IDS, FIXTURES, GOAL } from '../shared/defs.js';
+import { ACTS, BASE_LOO, BASE_POWER, BUILDINGS, BUILDING_IDS, FIXTURES, GOAL, ITEM_KINDS, MK, ORDERS } from '../shared/defs.js';
 import { STATS } from '../shared/stats.js';
 
 const near = (a, b, tol, m) => assert.ok(Math.abs(a - b) <= tol, `${m || ''} ${a} ≉ ${b} (±${tol})`);
 // Baum, der alles freischaltet, ohne Werte zu ändern. extra = zusätzliche Effekte
 const TREE = (extra = []) => [
-  { id: 'all', act: 1, max: 1, cost: 0, cur: 'points', req: [], effects: [...BUILDING_IDS.map((unlock) => ({ unlock })), ...extra] },
+  { id: 'all', act: 1, max: 1, cost: 0, cur: 'points', req: [], effects: [...[...BUILDING_IDS, 'mk2', 'mk3'].map((unlock) => ({ unlock })), ...extra] },
   { id: 'two', act: 1, max: 2, cost: 10, growth: 2, cur: 'points', req: ['all'], effects: [{ stat: 'carryCap', op: 'add', value: 1 }] },
   { id: 'npc', act: 1, max: 7, cost: 0, cur: 'points', req: [], effects: [{ stat: 'npcCount', op: 'add', value: 1 }] },
 ];
 function setup({ act = 2, extra } = {}) {
   const g = createGame({ nodes: TREE(extra) }), pid = g.join('max', 'tok');
-  g.state.act = act; g.state.points = g.state.pfand = 1e9; g.state.nextEvent = Infinity;
+  if (act > 1) g.admin(pid, { do: 'act', act }); g.state.total = 0; g.state.points = g.state.pfand = 1e9; g.state.nextEvent = Infinity;
   g.handle(pid, { t: 'buy', node: 'all' });
   const build = (b, x, z, r = 0) => { g.handle(pid, { t: 'build', b, x, z, r }); const o = g.at(x, z); assert.equal(o?.b, b, `${b} ${x},${z} gebaut`); return o; };
   const run = (s) => { for (let i = 0; i < Math.round(s * 10); i++) g.step(0.1); };
@@ -77,7 +77,7 @@ test('Kette Malz → Kessel → Kühler → Trichterautomat → Pfandautomat', (
   // Engpass = langsamste Maschine, Vorlauf = alle Maschinen einmal plus 4 Bandzellen
   const ts = ['malt', 'kettle', 'cooler', 'funnelbot'].map((b) => BUILDINGS[b].time), slow = Math.max(...ts), lead = ts.reduce((a, b) => a + b, 0) + 4 / STATS.beltSpeed;
   near(n, (120 - lead) / slow + 1, 2, 'Trichter'); near((g.state.pfand - p0) / 0.25, n, 3, 'Pfand je Leergut'); near(g.state.rate, 1 / slow, 0.2 / slow, 'Rate');
-  near(g.state.points - 1e9 + Object.entries(g.state.paid).reduce((a, [b, l]) => a + (BUILDINGS[b].currency === 'points' ? l.reduce((x, y) => x + y, 0) : 0), 0), n * STATS.coldQ, 1e-3, 'Punkte = Trichter × coldQ');
+  near(g.state.points - 1e9 + g.state.buildings.reduce((a, b) => a + (b.def.currency === 'points' ? b.paid : 0), 0), n * STATS.coldQ, 1e-3, 'Punkte = Trichter × coldQ');
 });
 test('Fassabfüller und Gesamterhaltung', () => {
   const s = setup({ act: 3 }), { g } = s, a = s.build('storage', -12, 1, 1); fill(g, a, 38); fill(g, a, 2, 'warm');
@@ -94,14 +94,14 @@ test('Edelhell und Pipeline', () => {
   const r = s.build('refiner', 0, 3, 1); r.inb.cold = [7]; r.inb.hops = [1]; const p = s.build('pipeline', 0, 6, 1); p.inb.malt = [3, 3]; p.inb.hops = [1];
   s.run(6); assert.deepEqual(r.out, [{ k: 'premium', n: 7 }]); assert.deepEqual(p.out, [{ k: 'premium', n: (3 + 3) * (STATS.brewBatch + 1) * BUILDINGS.pipeline.batch }]);
 });
-test('Abriss erstattet den zuletzt gezahlten Preis', () => {
+test('Abriss erstattet genau das für dieses Gebäude Gezahlte', () => {
   const { cost, growth } = BUILDINGS.malt, first = Math.ceil(cost), second = Math.ceil(cost * growth); assert.ok(second > first);
   const s = setup(), { g } = s, p0 = g.state.points; s.build('malt', 0, 3); s.build('malt', 3, 3); assert.equal(p0 - g.state.points, first + second);
-  g.handle(s.pid, { t: 'remove', x: 1, z: 4 }); assert.equal(p0 - g.state.points, first); g.handle(s.pid, { t: 'remove', x: 3, z: 3 }); assert.equal(g.state.points, p0);
+  g.handle(s.pid, { t: 'remove', x: 1, z: 4 }); assert.equal(p0 - g.state.points, second); g.handle(s.pid, { t: 'remove', x: 3, z: 3 }); assert.equal(g.state.points, p0);
 });
 test('Bauregeln', () => {
   const s = setup(), { g, pid } = s; g.drain(); s.build('malt', 0, 3); g.drain();
-  for (const [b, x, z] of [['malt', 1, 4], ['belt', 0, 0], ['belt', 8, 3], ['malt', 7, 3], ['belt', 0, 14], ['loo', 4, 4]]) { const n = g.state.buildings.length; g.handle(pid, { t: 'build', b, x, z, r: 0 }); assert.equal(g.state.buildings.length, n); assert.equal(s.errs().length, 1, `${b} ${x},${z}`); }
+  for (const [b, x, z] of [['malt', 1, 4], ['belt', 0, 0], ['belt', ACTS[1].deck.x1, 3], ['malt', ACTS[1].deck.x1 - 1, 3], ['belt', 0, ACTS[1].deck.z1], ['loo', 4, 4]]) { const n = g.state.buildings.length; g.handle(pid, { t: 'build', b, x, z, r: 0 }); assert.equal(g.state.buildings.length, n); assert.equal(s.errs().length, 1, `${b} ${x},${z}`); }
   g.state.points = BUILDINGS.belt.cost - 1; g.handle(pid, { t: 'build', b: 'belt', x: 5, z: 5, r: 0 }); assert.deepEqual(s.errs(), ['Zu wenig Punkte.']);
   assert.ok(![...g.state.pickups.values()].some((p) => !p.w && p.x > 0 && p.x < 2 && p.z > 3 && p.z < 5));
 });
@@ -189,8 +189,8 @@ test('Host-Tempo beschleunigt die Fabrik, nicht die Stoppuhr', () => {
 test('Unsinn vom Client wirft nie und ändert keine Zahlen', () => {
   const s = setup(), { g, pid } = s, m = s.build('malt', 0, 3); s.run(5); const p0 = g.state.points;
   const vals = [undefined, null, NaN, Infinity, -1, 1e308, 0.5, '', '__proto__', 'constructor', [], {}, [null], true, m.id, { length: 5 }];
-  for (const t of ['pos', 'pick', 'drink', 'deposit', 'build', 'rotate', 'take', 'put', 'fix', 'buy', 'advance', 'emote', 'host', 'ping', 'remove', 'toString', '__proto__', 5, null])
-    for (const v of vals) g.handle(pid, { t, p: v, yaw: v, pitch: v, a: v, ids: v, start: v, time: v, clean: v, b: v, x: v, z: v, y: v, r: v, id: v, node: v, speed: v });
+  for (const t of ['pos', 'pick', 'drink', 'deposit', 'build', 'rotate', 'take', 'put', 'fix', 'upgrade', 'harpoon', 'order', 'buy', 'advance', 'emote', 'host', 'ping', 'remove', 'toString', '__proto__', 5, null])
+    for (const v of vals) g.handle(pid, { t, p: v, yaw: v, pitch: v, a: v, ids: v, start: v, time: v, clean: v, b: v, x: v, z: v, y: v, r: v, id: v, node: v, speed: v, cancel: v });
   for (const v of vals) { g.handle(pid, v); g.handle(v, { t: 'pick', ids: [1] }); assert.equal(g.join(v, v), null); }
   g.handle(pid, { t: 'pos', p: [NaN, 0, 0] }); g.handle(pid, { t: 'pick', ids: [{}, null, 1e9] }); g.handle(pid, { t: 'build', b: 'belt', x: 1e9, z: 2 });
   s.run(2); assert.ok(g.state.points <= p0 && Number.isFinite(g.state.points)); assert.ok(Number.isFinite(g.state.players.get(pid).x)); JSON.stringify(g.tickMsg());
@@ -200,4 +200,92 @@ test('Tempo: 200 Gebäude, 20.000 Schritte zügig', () => {
   for (let i = 0; i < 9; i++) { const z = 1 + i * 3; s.build('malt', -20, z, 1); belt(s, -18, z, 1, 6); s.build('kettle', -12, z, 1); belt(s, -10, z, 1, 6); s.build('cooler', -4, z, 1); belt(s, -2, z, 1, 6); s.build('storage', 4, z, 1); }
   const t = performance.now(); for (let i = 0; i < 20000; i++) { g.step(0.1); if (i % 50 === 0) g.drain(); }
   const ms = performance.now() - t; console.log(`# ${g.state.buildings.length} Gebäude, ${onBelts(g).length} Items: ${(ms / 20).toFixed(1)} µs/Schritt, 5 h ≈ ${(ms * 9 / 1000).toFixed(1)} s`); assert.ok(ms < 15000);
+});
+
+// ---- Nachtrag 2
+const go = (s, x, z) => s.g.handle(s.pid, { t: 'pos', p: [x, 0, z], yaw: 0, pitch: 0, a: 'idle' });
+const add = (o) => Object.entries(o).map(([stat, value]) => ({ stat, op: 'add', value }));
+test('Harpunennetz: Reichweite, Radius, Abklingzeit, Hände voll', () => {
+  const s = setup({ act: 1, extra: add({ harpRange: 15, carryCap: 1 }) }), { g, pid } = s, me = g.state.players.get(pid); go(s, 0, 4); g.state.spawn = -1e9;
+  const put = (x, z, w) => g.state.pickups.set(9e5 + g.state.pickups.size, { id: 9e5 + g.state.pickups.size, x, y: 0, z, n: 1, w, claim: 0 });
+  g.state.pickups.clear(); put(10, 4, 1); put(11, 4, 1); put(10, 5, 0); put(10 + STATS.harpRadius + 0.5, 4, 1);
+  const shot = (x, z) => { g.drain(); g.handle(pid, { t: 'harpoon', x, z }); return g.drain().find((e) => e.msg.k === 'harpoon')?.msg; };
+  assert.equal(shot(40, 4), undefined); assert.equal(shot(NaN, 4), undefined);
+  assert.equal(shot(10, 4).n, 3); assert.deepEqual(me.carry.map((c) => c.n), [STATS.floatValue, STATS.floatValue, 1].sort((a, b) => b - a)); assert.equal(g.state.pickups.size, 1);
+  assert.equal(shot(10, 4), undefined, 'lädt noch'); s.run(STATS.harpCd); assert.equal(shot(12, 4).n, 1); s.run(STATS.harpCd); put(10, 4, 1); assert.equal(shot(10, 4), undefined, 'voll');
+  const o = setup({ act: 1 }); o.g.handle(o.pid, { t: 'harpoon', x: 0, z: 3 }); assert.match(o.errs()[0], /Harpunennetz/);
+});
+test('Doppeltrichter vervielfacht die Dosen je Vorgang', () => {
+  const s = setup({ act: 1, extra: add({ dual: 1, gulpCans: 1 }) }), { g, pid } = s, me = g.state.players.get(pid); me.carry = Array.from({ length: 5 }, () => ({ k: 'cold', n: 1 }));
+  g.handle(pid, { t: 'drink', start: true }); s.run(1); g.handle(pid, { t: 'drink', time: 1, clean: true }); assert.equal(g.state.total, 4 * STATS.handSize); assert.equal(me.carry.filter((c) => c.k === 'cold').length, 1);
+});
+test('Ausbaustufen: Preis, Tempo, Bedarf, Erstattung, Speichern', () => {
+  const s = setup({ act: 3 }), { g, pid } = s, p0 = g.state.points, m = s.build('malt', 0, 3), v = m.speed, pow = g.info.pow[0]; g.drain();
+  for (const lv of [2, 3]) {
+    const c = g.price('malt') * MK.up[lv - 1], b = g.state.points; assert.equal(g.upgradePrice(m.id), c); g.handle(pid, { t: 'upgrade', x: 1, z: 4 });
+    assert.equal(m.lv, lv); assert.equal(b - g.state.points, c); near(m.speed / v, MK.speed[lv - 1], 1e-9); near(g.info.pow[0] / pow, MK.need[lv - 1], 1e-9);
+  }
+  assert.equal(g.drain().filter((e) => e.msg.t === 'ent').at(-1).msg.upd[0].lv, 3); assert.equal(g.upgradePrice(m.id), null); g.handle(pid, { t: 'upgrade', x: 0, z: 3 }); assert.match(s.errs()[0], /Mk 3/);
+  const h = createGame({ nodes: TREE(), save: g.serialize() }); assert.equal(h.at(0, 3).lv, 3); assert.equal(h.at(0, 3).speed, m.speed);
+  g.handle(pid, { t: 'remove', x: 0, z: 3 }); assert.equal(g.state.points, p0);
+  s.build('belt', 0, 3); s.build('storage', 2, 3); g.drain(); g.handle(pid, { t: 'upgrade', x: 0, z: 3 }); g.handle(pid, { t: 'upgrade', x: 2, z: 3 }); assert.equal(s.errs().length, 2);
+  const o = createGame({ nodes: TREE().map((n) => ({ ...n, effects: n.effects.filter((e) => e.unlock !== 'mk2') })) }), q = o.join('max', 'a'); o.state.act = 3; o.state.points = 1e6; o.handle(q, { t: 'buy', node: 'all' }); o.handle(q, { t: 'build', b: 'malt', x: 0, z: 3, r: 0 }); o.handle(q, { t: 'upgrade', x: 0, z: 3 }); assert.equal(o.at(0, 3).lv, 1);
+});
+test('Leitstand: Ströme je Minute und Maschinenzustände', () => {
+  const s = setup(), { g } = s; s.build('malt', -8, 1, 1); belt(s, -6, 1, 1, 2); s.build('kettle', -4, 1, 1); belt(s, -2, 1, 1, 2); s.build('funnelbot', 0, 1, 1); s.build('malt', 0, 6); s.build('kettle', 5, 6);
+  s.run(200); const e = g.ecoMsg(), slow = 60 / Math.max(BUILDINGS.malt.time, BUILDINGS.kettle.time, BUILDINGS.funnelbot.time);
+  near(e.flow.malt[1], slow, slow * 0.15); near(e.flow.warm[0], slow, slow * 0.15); near(e.flow.warm[1], slow, slow * 0.15); near(e.flow.empty[0], slow, slow * 0.15); assert.equal(e.flow.hops[0], 0);
+  assert.deepEqual(Object.keys(e.flow), ITEM_KINDS); assert.deepEqual(e.mach.malt[2], 1, 'ein Silo blockiert'); assert.equal(e.mach.kettle[1], 1); assert.equal(e.mach.funnelbot.reduce((a, b) => a + b), 1);
+});
+function brewery(o = {}) {
+  const s = setup({ act: 3, ...o }); s.build('malt', -12, 1, 1); s.build('kettle', -10, 1, 1); s.build('cooler', -8, 1, 1); belt(s, -6, 1, 1, 3); s.pier = s.build('versand', -3, 1, 1);
+  s.orders = () => s.g.full().orders; s.take = (kind) => { const o = s.g.state.orders; for (let i = 0; i < 400; i++) { const f = o.offers.find((x) => x.kind === kind && x.n < 200); if (f) { s.g.handle(s.pid, { t: 'order', id: f.id }); return f; } o.next = 0; s.run(0.1); } assert.fail('kein Angebot ' + kind); };
+  s.run(90); return s;
+}
+test('Aufträge: Angebote passen zur laufenden Produktion', () => {
+  const s = brewery(), { g } = s; g.state.orders.next = 0;
+  for (let i = 0; i < 40; i++) {
+    g.state.orders.next = 0; s.run(0.1); const O = s.orders(); assert.equal(O.offers.length, ORDERS.offers); assert.equal(new Set(O.offers.map((o) => o.kind)).size, 3); assert.equal(new Set(O.offers.map((o) => o.name)).size, 3);
+    const cold = g.state.peak.cold; assert.ok(cold > 10);
+    // Der Kühler ist die einzige Quelle: Angebot 1 ist kaltes Bier und in der Frist zu schaffen, aber keine Kleinigkeit
+    const o = O.offers[0]; assert.equal(o.kind, 'cold'); const min = o.n / cold; assert.ok(min >= 2.8 && min <= 6.3, `${min} min`); assert.ok(o.sec / 60 > min * 1.4);
+    const worth = o.reward.points / (o.n * STATS.coldQ * BUILDINGS.funnelbot.funnel); assert.ok(worth >= 1.5 && worth <= 2.5, `Wert ${worth}`); for (const f of O.offers) assert.ok(f.n > 0 && f.reward.points + f.reward.pfand > 0 && Object.values(f.reward).every(Number.isFinite));
+  }
+});
+test('Auftrag: Steg nimmt nur, was bestellt ist, bis die Menge voll ist', () => {
+  const s = brewery(), { g, pid, pier } = s; assert.equal(pier.inb.cold.length, 0, 'ohne Auftrag zu'); const me = g.state.players.get(pid); go(s, -1, 5);
+  me.carry = [{ k: 'cold', n: 3 }]; g.drain(); g.handle(pid, { t: 'put', id: pier.id }); assert.equal(me.carry.length, 1); assert.match(s.errs()[0], /Auftrag/);
+  const o = s.take('cold'), leg = g.state.legends, tot = g.state.total; assert.equal(s.orders().active.n, o.n); g.handle(pid, { t: 'order', id: s.orders().offers[0].id }); assert.match(s.errs().at(-1), /läuft/);
+  g.handle(pid, { t: 'put', id: pier.id }); assert.equal(me.carry.length, 0); me.carry = [{ k: 'warm', n: 3 }, { k: 'empty', n: 9 }]; g.handle(pid, { t: 'put', id: pier.id }); assert.equal(me.carry.length, 2);
+  g.drain(); const p0 = g.state.points; let t = 0; while (g.state.orders.active && t++ < 9000) { g.step(0.1); const a = g.state.orders.active; if (a) assert.ok(a.got <= a.n + 1); }
+  const m = g.drain().map((e) => e.msg), f = m.find((x) => x.k === 'order'); assert.equal(f.ok, true); assert.ok(t / 10 < o.sec); near(g.state.points - p0, o.reward.points, 1e-3); assert.equal(g.state.legends - leg, o.reward.legends); assert.equal(g.state.total, tot, 'zählt nicht als Trichter');
+  near(m.filter((x) => x.t === 'orders').length, t / 10, 4, '1 Hz'); s.run(5); assert.equal(pier.inb.cold.length, 0);
+});
+test('Auftrag: Teilmenge von Hand, Fristablauf, Abbruch, Abriss', () => {
+  const s = brewery(), { g, pid, pier } = s, me = g.state.players.get(pid); go(s, -1, 5); g.handle(pid, { t: 'remove', x: -6, z: 1 });
+  let o = s.take('empty'); me.carry = [{ k: 'empty', n: o.n + 50 }]; g.handle(pid, { t: 'put', id: pier.id }); assert.deepEqual(me.carry, [{ k: 'empty', n: 50 }]); s.run(2); assert.equal(g.state.orders.active, null);
+  s.run(20); g.drain(); o = s.take('cold'); const p0 = g.state.points; s.run(o.sec + 1); assert.equal(g.drain().map((e) => e.msg).find((x) => x.k === 'order').ok, false); assert.equal(g.state.points, p0);
+  o = s.take('cold'); me.carry = [{ k: 'cold', n: 2 }]; g.handle(pid, { t: 'put', id: pier.id }); g.handle(pid, { t: 'remove', x: -3, z: 1 }); assert.equal(g.state.orders.active.got, 0); g.drain(); g.handle(pid, { t: 'order', cancel: true });
+  assert.equal(g.state.orders.active, null); assert.ok(!g.state.orders.offers.some((x) => x.id === o.id)); assert.ok(!g.drain().some((e) => e.msg.k === 'order'));
+  g.handle(pid, { t: 'order', id: g.state.orders.offers[0].id }); assert.match(s.errs()[0], /Versandsteg/);
+});
+test('Auftrag übersteht Speichern mit gleicher Zukunft', () => {
+  const s = brewery(), { g } = s; s.take('cold'); g.state.nextEvent = 1e9; s.run(13.7); g.leave(s.pid); const h = createGame({ nodes: TREE(), save: JSON.stringify(g.serialize()) });
+  for (let i = 0; i < 8000; i++) { g.step(0.1); h.step(0.1); } assert.deepEqual(h.serialize(), g.serialize()); assert.equal(g.state.orders.active, null);
+});
+test('Alter Spielstand: ohne lv, Strom, Aufträge; Preise je Typ; Dosen unterm neuen Deck', () => {
+  const s = setup({ act: 4 }), { g, pid } = s; s.build('malt', -3, 3); s.build('malt', 3, 3); const o = JSON.parse(JSON.stringify(g.serialize())); o.paid = { malt: [30, 41] }; for (const k of ['flow', 'peak', 'orders', 'raw']) delete o[k]; for (const b of o.buildings) { delete b.lv; delete b.paid; }
+  o.pickups.push({ id: 8e5, x: 20, y: -0.7, z: 30, n: 1, w: 1, claim: 0 });
+  const h = createGame({ nodes: TREE(), save: o }), p = h.join('max', 'tok'); assert.equal(p, pid); assert.equal(h.at(3, 3).lv, 1); assert.deepEqual([h.refund(h.at(-3, 3).id), h.refund(h.at(3, 3).id)], [30, 41]);
+  const d = ACTS[3].deck; assert.ok(![...h.state.pickups.values()].some((c) => c.w && c.x > d.x0 && c.x < d.x1 && c.z > d.z0 && c.z < d.z1)); for (let i = 0; i < 100; i++) h.step(0.1); assert.equal(h.full().orders.offers.length, 3); JSON.stringify(h.ecoMsg());
+});
+test('Großes Deck: Dosen bleiben in Reichweite, NPCs bleiben billig', () => {
+  const s = setup({ act: 5 }), { g, pid } = s; for (let i = 0; i < 6; i++) g.handle(pid, { t: 'buy', node: 'npc' }); for (let i = 0; i < 12; i++) for (let j = 0; j < 12; j++) if ((i + j) % 3) s.build('storage', -30 + i * 5, 2 + j * 4);
+  go(s, 25, 45); s.run(120); const who = [g.state.players.get(pid), ...g.state.npcs], c = [...g.state.pickups.values()].filter((p) => !p.w); assert.ok(c.length >= 3);
+  assert.ok(c.filter((p) => who.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 24)).length >= c.length * 0.8); assert.ok(c.some((p) => Math.hypot(25 - p.x, 45 - p.z) < 14)); assert.ok(c.every((p) => !g.at(Math.floor(p.x), Math.floor(p.z))));
+  const t = performance.now(), n = 20000; for (let i = 0; i < n; i++) { g.step(0.1); if (i % 50 === 0) g.drain(); } const us = (performance.now() - t) * 1000 / n; console.log(`# 7 Helfer auf 64x52: ${us.toFixed(1)} µs/Schritt`); assert.ok(us < 300);
+});
+test('Admin-Fabrik mit Ausbaustufen', () => {
+  const g = createGame({ seed: 2 }), p = g.join('max', 'a'); assert.equal(g.admin(p, { do: 'preset', act: 3 }, { 3: [['malt', 0, 3, 0, 3], ['belt', 3, 3, 0, 2], ['kettle', 5, 3, 1], ['cooler', 8, 3, 1, 99]] }), null);
+  assert.deepEqual(g.state.buildings.map((b) => b.lv), [3, 1, 1, 3]);
 });

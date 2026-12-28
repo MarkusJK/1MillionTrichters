@@ -3,6 +3,8 @@ import { createFunnel, timeBonus } from '../funnel.js';
 import { readLocal, writeLocal } from './settings.js';
 import { fmt } from '../../../shared/defs.js';
 
+/** Dosen je Vorgang: Schluck × Anzahl Trichter. */
+export const gulp = (S) => Math.max(1, Math.floor(S.gulpCans + 1e-6)) * Math.max(1, Math.floor((S.dual || 1) + 1e-6));
 export function createDrink({ store, send, player, models, ui, audio, toast, card, now = () => performance.now() }) {
   let f = null, ht = 1, consumed = 0, queued = false, lastDone = 0, foamed = 0, needRelease = false;
   const key = () => '1mt.best.' + (store.myCrew?.id || '');
@@ -36,7 +38,7 @@ export function createDrink({ store, send, player, models, ui, audio, toast, car
   store.on('welcome', () => { consumed = 0; if (f) end(); });
   function end() { f = null; player.drinking = false; ui.funnelHud(null); models.viewmodel.funnel(null); }
   function finish() {
-    const time = Math.round(f.time * 1000) / 1000, clean = f.clean, cans = Math.min(Math.floor(store.stats.gulpCans), D.ready());
+    const time = Math.round(f.time * 1000) / 1000, clean = f.clean, cans = Math.min(gulp(store.stats), D.ready());
     const old = parseFloat(readLocal(key())) || null, record = !old || time < old, again = queued;
     end(); lastDone = now(); consumed += cans; queued = false;
     if (record) writeLocal(key(), String(time));

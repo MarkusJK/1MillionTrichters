@@ -8,6 +8,8 @@ Ausgelegt auf 4 Spieler und etwa 5 Stunden, spielbar mit 1 bis 8.
 
 ![Akt 4 mit Fabrik](docs/img/akt4.jpg)
 
+![Leitstand](docs/img/leitstand.jpg)
+
 ![Skilltree](docs/img/skilltree.jpg)
 
 Kasse und Skilltree gehören dem ganzen Team: Ein gekauftes Upgrade gilt für alle.
@@ -40,12 +42,19 @@ Gespeichert wird automatisch in `saves/`.
 | Linke / rechte Maustaste | Dose nehmen / Dosensauger |
 | F | Trichtern, dann linke Maustaste halten und im grünen Bereich bleiben |
 | E | Benutzen, einlegen, entnehmen |
-| B | Baumenü: 1–9 wählen, R drehen, X abreißen |
+| R | Harpunennetz: halten, zielen, loslassen (ab Akt 3) |
+| U | Maschine auf Mk 2 / Mk 3 ausbauen |
+| L | Leitstand: Warenfluss, Engpass, Aufträge |
+| B | Baumenü: 1–9 wählen, R drehen, X abreißen, C ziehen kopiert einen Bereich, V fügt ihn ein |
 | Tab | Skilltree |
 | Q / G | Markieren / „Dosenbier saufn!“ |
 | C | Tauchen, bei der Arschbombe anhocken |
 | Esc | Menü |
 | F9 | Adminbereich (nur am Host-Rechner) |
+
+## Endgame
+
+Die Handarbeit wird von Akt zu Akt unwichtiger, die Fabrik übernimmt. Der Leitstand zeigt, was entsteht, was verbraucht wird und wo es klemmt. Ab Akt 3 nehmt ihr Aufträge an: Ware, die zum Versandsteg geht, zählt nicht als Trichter, bringt aber deutlich mehr Punkte, Pfand und manchmal Legenden.
 
 ## An Bord
 

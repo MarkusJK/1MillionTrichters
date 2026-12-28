@@ -1,6 +1,8 @@
 // Spielerphysik ohne DOM/Three, damit sie testbar bleibt. Körper = Kreis (Radius R) mit Fußpunkt (x,y,z).
 import { ACTS, CABIN, BUILDINGS, DIRS, FIXTURES, ROOF, WATER_Y } from '../../../shared/defs.js';
 export const R = 0.28, EYE = 1.62, SWIM_EYE = 0.32, SWIM_RANGE = 30;
+// Wasserscheibe im Orbit (Akt 5): Mitte (0,z), sichtbarer Rand r, Schwimmgrenze swim. Die Welt zeichnet nach denselben Werten.
+export const DISC = { z: 24, r: 74, swim: 68 };
 const LOW = { belt: 0.3, splitter: 0.3, tunnel: 0.3 };       // begehbar, alles andere ist Wand
 // Steuerrad und Pfandkiste: schmal genug, dass Reihe 0 ein Durchgang bleibt.
 const PROPS = FIXTURES.filter((f) => f.id !== 'board').map((f) => ({ x0: f.x - 0.4, x1: f.x + 0.4, z0: 0, z1: 0.4 }));
@@ -106,7 +108,7 @@ function sub(b, inp, dt, env) {
     }
   }
   const D = w.deck, m = SWIM_RANGE;
-  if (w.act >= 5) { const r = Math.hypot(b.x, b.z - 14), M = 60; if (r > M) { b.x *= M / r; b.z = 14 + (b.z - 14) * (M / r); } }   // Wasserscheibe im Orbit endet bei 66 m
+  if (w.act >= 5) { const r = Math.hypot(b.x, b.z - DISC.z), M = DISC.swim; if (r > M) { b.x *= M / r; b.z = DISC.z + (b.z - DISC.z) * (M / r); } }
   b.x = clamp(b.x, D.x0 - m, D.x1 + m); b.z = clamp(b.z, Math.min(D.z0, CABIN.z0) - m, D.z1 + m);
   if (!Number.isFinite(b.x + b.y + b.z) || b.y < WATER_Y - 12) Object.assign(b, { x: 0, y: 0, z: 1.5, vx: 0, vy: 0, vz: 0, mode: 'walk', ground: true });
   b.wet = Math.max(0, swim ? 1 : b.wet - dt / 12);

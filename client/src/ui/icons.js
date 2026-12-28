@@ -63,6 +63,6 @@ export function svgIcon(id, bg = 'var(--ibg, transparent)') {
   if (d.f) add(d.f, { fill: 'currentColor', 'fill-rule': d.evenodd ? 'evenodd' : 'nonzero' }); if (d.s) add(d.s, { ...line, stroke: 'currentColor' }); if (d.c) add(d.c, { ...line, style: `stroke:${bg}`, 'stroke-width': 1.7 });
   return svg;
 }
-export const BUILDING_ICON = { belt: 'belt', splitter: 'splitter', tunnel: 'tunnel', malt: 'malt', kettle: 'kettle', funnelbot: 'funnel', storage: 'box', pfand: 'coin', cooler: 'snow', loo: 'toilet', hops: 'hops', refiner: 'diamond', packer: 'keg', solar: 'sun', dj: 'music', megafunnel: 'funnel', pipeline: 'wrench', moonfunnel: 'moon' };
+export const BUILDING_ICON = { belt: 'belt', splitter: 'splitter', tunnel: 'tunnel', malt: 'malt', kettle: 'kettle', funnelbot: 'funnel', storage: 'box', pfand: 'coin', cooler: 'snow', loo: 'toilet', hops: 'hops', refiner: 'diamond', packer: 'keg', solar: 'sun', dj: 'music', megafunnel: 'funnel', pipeline: 'wrench', moonfunnel: 'moon', versand: 'anchor' };
 export const ITEM_ICON = { malt: 'malt', hops: 'hops', warm: 'flame', cold: 'can', premium: 'diamond', empty: 'can' };
 export const CREW_ICON = { erik: 'shoe', sebastian: 'box', max: 'clock', markus: 'arm', richard: 'megaphone', plinski: 'foam', franz: 'goggles', paul: 'net' };

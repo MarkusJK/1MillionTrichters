@@ -1,5 +1,5 @@
 // Zielauswahl fürs Fadenkreuz: Strahl gegen Kisten/Punkte. Rein, ohne Three.
-import { BUILDINGS, FIXTURES, GIMMICKS, WATER_Y, ACTS } from '../../../shared/defs.js';
+import { BUILDINGS, FIXTURES, GIMMICKS, ROOF, WATER_Y, ACTS } from '../../../shared/defs.js';
 const TALL = { belt: 0.35, splitter: 0.5, tunnel: 0.6, storage: 1.3, solar: 1.2 };
 export const heightOf = (b) => TALL[b] ?? 1.9;
 export const lookDir = (yaw, pitch) => [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
@@ -73,4 +73,13 @@ export function hitWorld(buildings, act, o, d, max = 60) {
     else { const tw = (WATER_Y - o[1]) / d[1]; if (tw > 0 && tw < t) t = tw; }
   }
   return [o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t];
+}
+/** Harpunenziel: Fadenkreuzstrahl auf Deck/Wasser, waagerecht auf die Reichweite begrenzt. */
+export function harpAim(act, o, d, range) {
+  const D = ACTS[act - 1].deck, on = (x, z) => x >= D.x0 && x <= D.x1 && z >= D.z0 && z <= D.z1, h = Math.hypot(d[0], d[2]) || 1e-6;
+  const flat = (y) => (d[1] < -1e-4 ? ((y - o[1]) / d[1]) * h : Infinity);
+  let dist = Math.min(flat(0), range), x = o[0] + (d[0] / h) * dist, z = o[2] + (d[2] / h) * dist;
+  if (!on(x, z)) { dist = Math.min(flat(WATER_Y), range); x = o[0] + (d[0] / h) * dist; z = o[2] + (d[2] / h) * dist; }
+  const roof = o[1] > ROOF.y && x > ROOF.x0 && x < ROOF.x1 && z > ROOF.z0 && z < ROOF.z1;
+  return { x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100, y: roof ? ROOF.y : on(x, z) ? 0 : WATER_Y, dist };
 }

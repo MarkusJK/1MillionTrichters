@@ -15,7 +15,7 @@ export const REG = {
   white: [4, 4, 24, 24], canCold: [0, 64, 512, 192], canWarm: [512, 64, 512, 192], canPrem: [0, 256, 512, 192], crate: [512, 256, 256, 192], arrow: [768, 256, 128, 128],
   star: [896, 256, 128, 128], malz: [0, 448, 256, 128], screen: [256, 448, 256, 128], klo: [512, 448, 128, 128], heart: [640, 448, 128, 128], solar: [768, 448, 256, 256],
   hazard: [0, 576, 256, 64], edel: [256, 576, 256, 128], snow: [512, 576, 128, 128], gauge: [640, 576, 128, 128], fass: [0, 704, 256, 128], dj: [256, 704, 512, 128],
-  sud: [768, 704, 256, 128], mega: [0, 832, 512, 96], moon: [512, 832, 256, 96], kalt: [768, 832, 256, 96], hops: [0, 928, 256, 96], pipe: [256, 928, 256, 96], besetzt: [512, 928, 192, 96], vinyl: [896, 928, 96, 96], parasol: [64, 0, 256, 60],
+  sud: [768, 704, 256, 128], mega: [0, 832, 512, 96], moon: [512, 832, 256, 96], kalt: [768, 832, 256, 96], hops: [0, 928, 256, 96], pipe: [256, 928, 256, 96], besetzt: [512, 928, 192, 96], vinyl: [896, 928, 96, 96], parasol: [64, 0, 256, 60], mk2: [336, 0, 120, 58], mk3: [464, 0, 120, 58], jackpot: [592, 0, 256, 60], versand: [704, 928, 186, 96],
 };
 const FONT = '"Arial Black","Franklin Gothic Heavy",Impact,"DejaVu Sans",sans-serif';
 function txt(c, s, x, y, px, col, w, stroke) {
@@ -61,6 +61,8 @@ export function atlas() {
   { const [x, y, w, h] = R.dj; fill(R.dj, PAL.night); txt(c, 'DJ DOSENÖFFNER', x + w / 2, y + 50, 52, PAL.amber, w - 40); for (let i = 0; i < 32; i++) { c.fillStyle = i % 3 ? PAL.red : '#ff8fab'; const q = 8 + 22 * Math.abs(Math.sin(i * 1.7)); c.fillRect(x + 12 + i * 15.4, y + h - 8 - q, 10, q); } }
   fill(R.mega, PAL.red); txt(c, 'MEGATRICHTER', 256, 882, 60, PAL.foam, 480);
   { fill(R.vinyl, '#15161a'); c.strokeStyle = '#3a3c44'; c.lineWidth = 2; for (let i = 18; i < 46; i += 6) { c.beginPath(); c.arc(944, 976, i, 0, 7); c.stroke(); } c.fillStyle = PAL.red; c.beginPath(); c.arc(944, 976, 15, 0, 7); c.fill(); c.fillStyle = PAL.foam; c.fillRect(940, 934, 8, 26); }
+  for (const [r, bg, fg, s] of [[R.mk2, '#e6eef1', '#1f6f98', 'MK 2'], [R.mk3, '#ffcf4a', '#a3201a', 'MK 3']]) { fill(r, bg); c.fillStyle = fg; c.fillRect(r[0], r[1] + 46, r[2], 12); txt(c, s, r[0] + 60, 24, 40, fg, 108); }
+  fill(R.jackpot, '#7a1420'); txt(c, 'JACKPOTT!', 720, 32, 42, '#ffe08a', 240); sign(R.versand, PAL.night, PAL.foam, 'VERSAND', 34);
   for (let i = 0; i < 8; i++) { c.fillStyle = i % 2 ? PAL.foam : PAL.amber; c.fillRect(64 + i * 32, 0, 32, 60); }
   _atlas = new THREE.CanvasTexture(cv); _atlas.colorSpace = THREE.SRGBColorSpace; _atlas.anisotropy = 8;
   return _atlas;
@@ -169,6 +171,20 @@ export function hull(geo) {
   const a = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) { const e = map.get(keys[i]), l = Math.hypot(...e) || 1; a.set([e[0] / l, e[1] / l, e[2] / l], i * 3); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', p); g.setAttribute('normal', new THREE.BufferAttribute(a, 3)); g.setIndex(geo.index); return g;
 }
+/** Fernmodell: Vertices auf ein Raster zusammenziehen, entartete Dreiecke verwerfen. Harte Kanten, Farben und Schilder bleiben. */
+export function decimate(geo, cell = 0.1) {
+  const P = geo.attributes.position, N = geo.attributes.normal, U = geo.attributes.uv, C = geo.attributes.color, M = geo.attributes.aMat, I = geo.index, cells = new Map(), verts = new Map(), vi = new Uint32Array(P.count), pc = [], out = { p: [], n: [], u: [], c: [], m: [] }, own = [];
+  for (let i = 0; i < P.count; i++) {
+    const ck = `${Math.round(P.getX(i) / cell)},${Math.round(P.getY(i) / cell)},${Math.round(P.getZ(i) / cell)}`; let c = cells.get(ck); if (c === undefined) { c = pc.length; cells.set(ck, c); pc.push([0, 0, 0, 0]); } const q = pc[c]; q[0] += P.getX(i); q[1] += P.getY(i); q[2] += P.getZ(i); q[3]++;
+    const x = N.getX(i), y = N.getY(i), z = N.getZ(i), a = Math.abs(x), b = Math.abs(y), d = Math.abs(z), ax = a > b && a > d ? (x > 0 ? 0 : 1) : b > d ? (y > 0 ? 2 : 3) : z > 0 ? 4 : 5, tx = U.getX(i) > 0.03 || U.getY(i) < 0.97, k = `${c}|${ax}|${C.getX(i) * 5 | 0},${C.getY(i) * 5 | 0},${C.getZ(i) * 5 | 0}|${tx ? `${U.getX(i) * 60 | 0},${U.getY(i) * 60 | 0}` : ''}`;
+    let v = verts.get(k); if (v === undefined) { v = own.length; verts.set(k, v); own.push(c); out.n.push(0, 0, 0); out.u.push(U.getX(i), U.getY(i)); out.c.push(C.getX(i), C.getY(i), C.getZ(i)); out.m.push(M.array[i * 3], M.array[i * 3 + 1], M.array[i * 3 + 2]); } vi[i] = v; out.n[v * 3] += x; out.n[v * 3 + 1] += y; out.n[v * 3 + 2] += z;
+  }
+  const idx = [], seen = new Set(); for (let i = 0; i < I.count; i += 3) { const a = vi[I.getX(i)], b = vi[I.getX(i + 1)], c = vi[I.getX(i + 2)], x = own[a], y = own[b], z = own[c]; if (x === y || y === z || x === z) continue; const m = Math.min(x, y, z), k = x === m ? `${x},${y},${z}` : y === m ? `${y},${z},${x}` : `${z},${x},${y}`; if (seen.has(k)) continue; seen.add(k); idx.push(a, b, c); }
+  for (let v = 0; v < own.length; v++) { const q = pc[own[v]]; out.p.push(q[0] / q[3], q[1] / q[3], q[2] / q[3]); const l = Math.hypot(out.n[v * 3], out.n[v * 3 + 1], out.n[v * 3 + 2]) || 1; for (let j = 0; j < 3; j++) out.n[v * 3 + j] /= l; }
+  const g = new THREE.BufferGeometry(), f = (a, k) => new THREE.Float32BufferAttribute(a, k); g.setAttribute('position', f(out.p, 3)); g.setAttribute('normal', f(out.n, 3)); g.setAttribute('uv', f(out.u, 2)); g.setAttribute('color', f(out.c, 3)); g.setAttribute('aMat', new THREE.BufferAttribute(new Uint8Array(out.m), 3, true)); g.setIndex(idx); g.computeBoundingSphere(); return g;
+}
+const _lod = new WeakMap();
+export const lodGeo = (geo, cell) => { let g = _lod.get(geo); if (!g) { g = decimate(geo, cell); _lod.set(geo, g); } return g; };
 export function each(c, fn) { if (!c) return; if (Array.isArray(c)) { for (let i = 0; i < c.length; i++) fn(c[i]); } else if (typeof c.values === 'function') { for (const v of c.values()) fn(v); } else for (const k in c) fn(c[k]); }
 export const clamp = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v;
 export const smooth = (a, b, v) => { v = clamp((v - a) / (b - a)); return v * v * (3 - 2 * v); };

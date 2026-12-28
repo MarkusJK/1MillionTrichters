@@ -1,6 +1,7 @@
 // Modelle, Figuren, Effekte. API siehe docs/CONTRACT.md.
 // Zusätze: BELT_Y (Oberkante Band), setBeltSpeed(v), setStorageCap(v) optional; ghost(b,x,z,r,valid): x,z = kleinste Zelle.
 // fx(name,{x,y,z,...}): foam|funnel{n,text,big} · points{text,color,size} · coins{count,text} · dust{s} · confetti · record{text} · act · win · firework
+//   · harpoon{pid,x,z,n,from?,y?} · upgrade{lv,s} · order{ok}
 //   · splash · suck{x,y,z,tx,ty,tz} · ping{crew|color} · wasps{s,h,dur} · buy
 // syncX darf je Tick oder je Frame gerufen werden; update(dt,t) einmal je Frame.
 import * as THREE from 'three';
@@ -11,14 +12,21 @@ import { Viewmodel } from './viewmodel.js';
 import { Board } from './board.js';
 import { Fx } from './fx.js';
 import { BELT_Y } from './buildings.js';
-import { fmt } from '../../../shared/defs.js';
+import { each } from './kit.js';
+import { fmt, ACTS, WATER_Y } from '../../../shared/defs.js';
 export { BELT_Y };
 
 export function createModels({ scene, camera }) {
   const root = new THREE.Group(); root.name = 'models'; scene.add(root);
-  const fx = new Fx(root), factory = new Factory(root, (n, d) => fx.play(n, d)), items = new Items(root, (x, z, o) => factory.shows(x, z, o)), pickups = new Pickups(root), crew = new Characters(root), ghost = new Ghost(root), hl = new Highlight(root), board = new Board(root), vm = new Viewmodel(scene, camera);
+  const fx = new Fx(root), factory = new Factory(root, (n, d) => fx.play(n, d), camera), items = new Items(root, (x, z, o) => factory.shows(x, z, o), camera), pickups = new Pickups(root), crew = new Characters(root), ghost = new Ghost(root), hl = new Highlight(root), board = new Board(root), vm = new Viewmodel(scene, camera);
+  const dualOf = (p) => { if (p.dual != null && p.id === crew.me) vm.setDual(p.dual); };
   let time = 0, belt = 0, target = null, botNext = 0; const fwd = new THREE.Vector3(); const hit = new THREE.Vector3(), box = new THREE.Box3(), sph = new THREE.Sphere(), S = 0.5;
   const hm = new THREE.Matrix4();
+  let deck = null, meDual = 1; const duals = new Map();
+  // Harpune: Ziel an Deck (y 0) oder auf dem Wasser; Ursprung = Mündung bzw. Hände des Schützen
+  fx.ground = (x, z) => { const d = deck; if (d ? x >= d.x0 - 0.3 && x <= d.x1 + 0.3 && z >= d.z0 - 0.3 && z <= d.z1 + 0.3 : factory.grid.has((Math.floor(x) + 512) * 1024 + Math.floor(z) + 512)) return 0; if (!d) { let b = 9, y = null; for (const o of pickups.list) { const q = (o.p.x - x) ** 2 + (o.p.z - z) ** 2; if (q < b) { b = q; y = o.p.w ? null : 0; } } if (y === 0) return 0; } const h = pickups.wave ? pickups.wave(x, z, time) : WATER_Y; return Number.isFinite(h) ? h : WATER_Y; };
+  crew.onNew = (a) => { a.dual = duals.get(a.id) ?? duals.get('*') ?? 1; };
+  fx.origin = (pid, out) => { const a = pid == null ? null : crew.find(pid); if (a) { const s = Math.sin(a.yaw), c = Math.cos(a.yaw); out.set(a.x - s * 0.85, a.y + 1.2, a.z - c * 0.85); return true; } vm.muzzle(out); return 'own'; };
   const showTarget = () => {
     pickups.hi = null; if (!target) { hl.hide(); return; }
     if (target.type === 'building') { const r = factory.recs.get(target.id); r ? hl.building(r) : hl.hide(); }
@@ -30,17 +38,27 @@ export function createModels({ scene, camera }) {
     syncBuildings(list, machines) { factory.sync(list, machines); },
     syncItems(arr) { items.sync(arr); },
     syncPickups(list, wave, t) { pickups.sync(list, wave, time || t); },
-    syncPlayers(list, meId) { crew.players(list, meId); if (crew.meCrew) vm.setCrew(crew.meCrew); },
+    syncPlayers(list, meId) { crew.players(list, meId); each(list, dualOf); if (crew.meCrew) vm.setCrew(crew.meCrew); },
     syncNpcs(list) { crew.npcs(list); },
     setRecords(r) { const b = board.set(r); if (b) fx.play('record', { x: 0, y: 1.7, z: 0.9, count: 70, text: 'BESTZEIT!' }); },
     setBeltSpeed(v) { belt = v || 0; }, setStorageCap(v) { factory.capFill = v || 40; },
+    /** Aktiver Auftrag {kind,n,done} oder null/false → Schranke und Schild der Versandstege */
+    setOrder(a) { factory.setOrder(a || null); },
+    /** Akt setzen, damit Harpunentreffer Deck und Wasser unterscheiden */
+    setAct(a) { deck = (ACTS[a - 1] || ACTS[ACTS.length - 1]).deck; },
+    /** setDual(n) gilt für alle Figuren und die eigene Ansicht, setDual(pid,n) nur für eine Figur */
+    setDual(a, n) { if (n === undefined) { duals.set('*', a); vm.setDual(a); } else { duals.set(a, n); if (a === crew.me) vm.setDual(n); } for (const m of [crew.pl, crew.np]) for (const c of m.values()) c.dual = duals.get(c.id) ?? duals.get('*') ?? 1; },
+    /** Alle Gebäude eines Typs ~3 s sichtbar markieren, auch durch andere hindurch. Liefert die Anzahl */
+    locate(b, dur) { return factory.locate(b, dur); },
     ghost(b, x, z, r, valid) { ghost.set(b, x, z, r, valid); },
     highlight(t) { target = t || null; },
-    viewmodel: { setCarry: (c) => vm.setCarry(c), setTool: (t) => vm.setTool(t), setCrew: (c) => vm.setCrew(c), funnel: (a, b, c) => a && typeof a === 'object' ? vm.funnel(a.phase, a.pressure, a.foam) : vm.funnel(a, b, c), swing: () => vm.swing(), set visible(v) { vm.g.visible = v; vm.hidden = !v; } },
+    viewmodel: { setCarry: (c) => vm.setCarry(c), setTool: (t) => vm.setTool(t), setCrew: (c) => vm.setCrew(c), funnel: (a, b, c) => a && typeof a === 'object' ? vm.funnel(a.phase, a.pressure, a.foam) : vm.funnel(a, b, c), swing: () => vm.swing(), fire: (cd) => vm.fire(cd), setCooldown: (k) => vm.setCooldown(k), setDual: (n) => vm.setDual(n), set visible(v) { vm.g.visible = v; vm.hidden = !v; } },
     /** Servermeldungen (funnel/ping/buy mit pid/nid/bid) werden hier um Text und Farbe ergänzt */
     fx(name, data = {}) {
       if (name === 'buy' && data.x == null) return;
       if (name === 'ping' && data.pid != null && !data.crew && !data.color) { const a = crew.find(data.pid); fx.play('ping', { ...data, crew: a ? a.crew : crew.meCrew }); return; }
+      if (name === 'harpoon') { const a = data.pid == null ? null : crew.find(data.pid); if (a) a.aimT = time; }
+      if (name === 'order' && data.x == null) { const s = factory.types.versand; if (data.ok && s) for (const r of s.recs) { fx.play('confetti', { x: r.cx, y: 1.6, z: r.cz, count: 90 }); fx.play('coins', { x: r.cx, y: 1.4, z: r.cz, count: 18, text: 'GELIEFERT!' }); } return; }
       if (name === 'funnel' && data.n && !data.text) {
         const bot = data.bid != null, me = !bot && data.pid === crew.me; if (bot) { if (time < botNext) return; botNext = time + 0.12; }
         let { x = 0, y = 1.4, z = 0 } = data; if (me) { camera.getWorldDirection(fwd); x = camera.position.x + fwd.x * 2.2; z = camera.position.z + fwd.z * 2.2; y = camera.position.y - 0.15; } else if (bot) { const q = factory.recs.get(data.bid); if (q) { x = q.cx; z = q.cz; y = q.h * 0.8; } }

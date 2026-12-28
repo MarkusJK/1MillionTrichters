@@ -1,7 +1,7 @@
 // Fördergüter (10-Hz-Ticks, interpoliert) und Fundstücke (Dosen an Deck / im Wasser). Alles instanziert.
 import * as THREE from 'three';
 import { ITEM_KINDS, WATER_Y } from '../../../shared/defs.js';
-import { Geo, PAL as C, Inst, solidMat, lerpAngle, each } from './kit.js';
+import { Geo, PAL as C, Inst, solidMat, lerpAngle, each, lodGeo } from './kit.js';
 import { hopCone, kegGeo, BELT_Y } from './buildings.js';
 
 const BEER = { warm: ['canWarm', '#c4602a', '#8a3d18'], cold: ['canCold', '#1f7fa6', C.amber], premium: ['canPrem', '#f3c437', '#fff3b8'] };
@@ -38,7 +38,8 @@ const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler()
 
 export class Items {
   /** visible(cx,cz) → false blendet Items unter Deck (Tunnel) aus */
-  constructor(parent, visible) { this.parent = parent; this.visible = visible; this.map = new Map(); this.list = []; this.free = []; this.gen = 0; this.sets = new Map(); this.dt = 0.1; this.last = 0; this.now = 0; this.beltSpeed = 2; this.fast = 0; this.gx = []; }
+  constructor(parent, visible, cam) { this.cam = cam; this.parent = parent; this.visible = visible; this.map = new Map(); this.list = []; this.free = []; this.gen = 0; this.sets = new Map(); this.dt = 0.1; this.last = 0; this.now = 0; this.beltSpeed = 2; this.fast = 0; this.gx = []; }
+  far(kind, tier) { const id = 100 + kind * 5 + tier; let s = this.sets.get(id); if (!s) { s = new Inst(this.parent, lodGeo(sharedItemGeo(ITEM_KINDS[kind], tier), 0.085), solidMat(), { cap: 64, cast: false }); s.k = 0; this.sets.set(id, s); } return s; }
   set(kind, tier) { const id = kind * 5 + tier; let s = this.sets.get(id); if (!s) { s = new Inst(this.parent, sharedItemGeo(ITEM_KINDS[kind], tier), solidMat(), { cap: 64, cast: false }); s.k = 0; this.sets.set(id, s); } return s; }
   sync(arr) {
     if (!arr || arr === this.arr) return; this.arr = arr; const g = ++this.gen, iv = this.now - this.last; this.last = this.now; if (iv > 0.03 && iv < 0.4) this.dt += (iv - this.dt) * 0.15; let vmax = 0;
@@ -59,7 +60,7 @@ export class Items {
       else { const k = Math.min(1.15, (t - o.at) / this.dt); o.x = o.fx + (o.tx - o.fx) * k; o.z = o.fz + (o.tz - o.fz) * k; }
       o.yaw = lerpAngle(o.yaw, o.tyaw, Math.min(1, dt * 12));
       if (!this.visible(Math.floor(o.x), Math.floor(o.z), o)) continue;
-      const s = this.set(o.k, o.tier); s.need(s.k + 1); V.set(o.x, BELT_Y + 0.005, o.z); Q.setFromAxisAngle(UP, o.yaw + (o.tier === 2 || o.k === 5 ? Math.PI / 2 : 0)); SC.setScalar(sc); M.compose(V, Q, SC); s.set(s.k++, M);
+      const c = this.cam.position, s = (o.x - c.x) ** 2 + (o.z - c.z) ** 2 > 260 && (o.tier || o.k === 0) ? this.far(o.k, o.tier) : this.set(o.k, o.tier); s.need(s.k + 1); V.set(o.x, BELT_Y + 0.005, o.z); Q.setFromAxisAngle(UP, o.yaw + (o.tier === 2 || o.k === 5 ? Math.PI / 2 : 0)); SC.setScalar(sc); M.compose(V, Q, SC); s.set(s.k++, M);
     }
     for (const s of this.sets.values()) { s.setCount(s.k); if (s.k) s.flush(); }
   }

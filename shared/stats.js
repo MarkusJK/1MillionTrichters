@@ -4,7 +4,10 @@ export const STATS = {
   moveSpeed: 5, swimSpeed: 2.6, jump: 5.2, reach: 3, carryCap: 3, pickRadius: 0.4,
   suckRange: 0,        // >0: Dosensauger freigeschaltet (rechte Maustaste, Kegel in m)
   suckRate: 5,         // Dosen je Sekunde
+  harpRange: 0,        // >0: Harpunennetz freigeschaltet (Taste R, Reichweite in m, auch vom Deck in den See)
+  harpRadius: 2.5, harpCd: 5,
   // Handtrichter
+  dual: 1,             // Trichter gleichzeitig: 1 normal, 2 Doppeltrichter, 4 Trichterhelm. Vervielfacht gulpCans
   handSize: 1,         // Trichter je Dose
   gulpCans: 1,         // Dosen je Trichtervorgang
   handTime: 1,         // Faktor auf Trichterdauer

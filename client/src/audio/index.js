@@ -5,7 +5,7 @@ import { createMusic } from './music.js';
 const VOICE = { // Tonlage je Person für die Sprachausgabe
   richard: [0.72, 1.05], erik: [1, 1.15], sebastian: [0.85, 1], max: [1.1, 1.2], markus: [0.9, 1.05], plinski: [1.2, 1], franz: [0.8, 0.9], paul: [1.15, 1.1],
 };
-const RATE = { step: 90, hover: 40, pick: 35, coins: 60, coin: 60, done: 60, gulp: 50, build: 40, splash: 150, suck: 60 };
+const RATE = { orderDone: 900, orderFail: 900, upgrade: 120, net: 120, step: 90, hover: 40, pick: 35, coins: 60, coin: 60, done: 60, gulp: 50, build: 40, splash: 150, suck: 60 };
 const MIX = { master: 1, sfx: 0.85, music: 0.34, ambience: 0.5, voice: 1 };
 
 export function createAudio(opts = {}) {
@@ -67,7 +67,7 @@ export function createAudio(opts = {}) {
       if (pos) { const [x, y, z] = xyz(pos); if (Math.hypot(x - L.x, z - L.z) > 45) return; p = ctx.createPanner(); p.panningModel = 'equalpower'; p.distanceModel = 'inverse'; p.refDistance = 3; p.rolloffFactor = 1.3; p.positionX ? (p.positionX.value = x, p.positionY.value = y, p.positionZ.value = z) : p.setPosition(x, y, z); p.connect(dst); dst = p; }
       g.connect(dst); const d = fn(kit, now + 0.005, g) || 0.5;
       if (!opts.ctx) setTimeout(() => { g.disconnect(); p?.disconnect(); }, d * 1000 + 400);
-      if (name === 'horn' || name === 'record' || name === 'win') duck(d);
+      if (name === 'horn' || name === 'record' || name === 'win' || name === 'orderDone') duck(d);
     },
     // Dauerton an/aus: 'gulp' (Schlucken), 'suck' (Dosensauger). pitch optional 0.8–1.4.
     loop(name, on, { vol: v = 1, pitch } = {}) {

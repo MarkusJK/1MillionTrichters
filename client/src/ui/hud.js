@@ -2,6 +2,7 @@ import { BUFFS, ACTS, CREW, ITEMS, GOAL, EVENTS } from '../../../shared/defs.js'
 import { nodeCost } from '../../../shared/stats.js';
 import { h, setText, toggle, css, fmt, fmtRate, fmtTime, fmtDur, digits, smooth, CUR, money } from './dom.js';
 import { svgIcon, ITEM_ICON } from './icons.js';
+import { createOrderTag } from './leitstand.js';
 import { createGoals } from './goals.js';
 
 const crewOf = (id) => CREW.find((c) => c.id === id);
@@ -29,11 +30,11 @@ export function createHud(root, ctx) {
   // ---- Kasse
   const cur = {}; const purse = h('div.purse');
   for (const k in CUR) { const d = digits(), r = h('small'); cur[k] = { d, r, s: smooth(), row: h('div.coin.schild.' + k, { title: CUR[k][0] }, svgIcon(CUR[k][1]), d.el, h('span.cur-name', null, CUR[k][0]), r) }; purse.append(cur[k].row); }
-  const treeHint = h('div.treehint'); purse.append(treeHint); const goals = createGoals(purse, ctx);
+  const treeHint = h('div.treehint'); purse.append(treeHint); const leitHint = h('div.leithint', null, h('kbd', null, 'L'), h('span')); purse.append(leitHint); const goals = createGoals(purse, ctx);
   // ---- Mannschaft
-  const team = h('div.team'), feed = h('div.feed', { role: 'log' });
+  const team = h('div.team'), feed = h('div.feed', { role: 'log' }), right = h('div.rightcol', null, team), order = createOrderTag(right, ctx.mon);
   // ---- Mitte
-  const cross = h('div.cross'), prompt = h('div.prompt'), relock = h('div.relock.schild', null, 'Klick ins Bild, dann geht’s weiter');
+  const harp = harpoonRing(), cross = h('div.cross', null, harp.el), prompt = h('div.prompt'), relock = h('div.relock.schild', null, 'Klick ins Bild, dann geht’s weiter');
   const slots = h('div.slots'), combo = h('div.combo', null, h('b'), h('span')), carry = h('div.carry', null, combo, slots);
   // ---- Anzeigen
   const gauges = h('div.gauges'), loo = gauge('Klo', 'toilet', 'Zu wenig Klos. Alles stockt.'), pow = gauge('Strom', 'bolt', 'Zu wenig Strom. Alles kriecht.'); gauges.append(loo.el, pow.el);
@@ -42,7 +43,7 @@ export function createHud(root, ctx) {
   // ---- Ereignis
   const evT = h('b'), evX = h('span'), evN = h('div.ev-num'), evBar = h('div.ev-bar', null, h('i')), ev = h('div.event', { role: 'alert' }, evN, h('div.ev-txt', null, evT, evX), evBar);
   const card = h('div.actcard'), result = h('div.result'), toasts = h('div.toasts', { role: 'status' });
-  hud.append(counter, purse, team, h('div.leftlow', null, buffs, kater, feed), ev, cross, result, h('div.bottom', null, prompt, carry), gauges, relock, card);
+  hud.append(counter, purse, right, h('div.leftlow', null, buffs, kater, feed), ev, cross, result, h('div.bottom', null, prompt, carry), gauges, relock, card);
   root.append(toasts);
 
   const sTotal = smooth(); let slow = 0, resT = 0, cardT = 0, evType = null, affordable = 0, lastCarry = null, evResT = 0, lastKater = 0;
@@ -68,11 +69,12 @@ export function createHud(root, ctx) {
     setPrompt(t) { if (!t) { toggle(prompt, 'on', false); prompt._p = null; return; } if (prompt._p === t) return; prompt._p = t; prompt.textContent = ''; for (const part of String(t).split(/(\[[^\]]{1,12}\])/)) { if (!part) continue; const m = /^\[(.+)\]$/.exec(part), K = { LMB: 'Linksklick', RMB: 'Rechtsklick', MMB: 'Mittelklick' }; prompt.append(m ? h('kbd', null, K[m[1]] || m[1]) : part); } toggle(prompt, 'on', true); },
     actCard(n) { const a = ACTS[n - 1]; if (!a) return; card.textContent = ''; card.append(h('div.ac-board', null, h('div.ac-no', null, `Akt ${n}`), h('div.ac-title', null, a.title), h('div.ac-place', null, a.name), h('div.ac-sub', null, a.sub))); toggle(card, 'on', true); cardT = 5.2; },
     result(r) { result.textContent = ''; const rec = r.record || r.first; result.append(h('div.r-time', null, fmtTime(r.time)), h('div.r-line', null, r.record ? 'Bestzeit' : r.first ? 'Erste Zeit steht' : r.clean ? 'Sauber' : 'Geschäumt, Serie weg'), h('div.r-small', null, r.bonus ? `Zeitbonus ×${r.bonus.toLocaleString('de-DE', { maximumFractionDigits: 2 })}` : '', r.best && !rec ? `, Bestzeit ${fmtTime(r.best)}` : '')); toggle(result, 'rec', !!r.record); toggle(result, 'foul', !r.clean && !r.record); toggle(result, 'on', false); void result.offsetWidth; toggle(result, 'on', true); resT = 1.9; },
-    eventResult(text, good, gain) { toggle(ev, 'on', true); ev.className = 'event on done ' + (good ? 'good' : 'bad'); setText(evT, good ? 'Geschafft' : 'Daneben'); setText(evX, gain ? `${text} ${gain}` : text); setText(evN, good ? '✓' : '×'); css(evBar.firstChild, 'transform', 'scaleX(0)'); evResT = 3.5; evType = null; },
+    harpoon: () => harp.shot(store.stats.harpCd || 5),
+    eventResult(text, good, gain, head) { toggle(ev, 'on', true); ev.className = 'event on done ' + (good ? 'good' : 'bad'); setText(evT, head || (good ? 'Geschafft' : 'Daneben')); setText(evX, gain ? `${text} ${gain}` : text); setText(evN, good ? '✓' : '×'); css(evBar.firstChild, 'transform', 'scaleX(0)'); evResT = 3.5; evType = null; },
     get affordable() { return affordable; },
     update(dt, open) {
       const s = store, e = s.eco, A = ACTS[Math.min(5, s.act) - 1], prev = s.act > 1 ? ACTS[s.act - 2].goal : 0;
-      toggle(hud, 'dim', open); goals.update(dt);
+      toggle(hud, 'dim', open); goals.update(dt); harp.update(dt * (s.speed || 1)); s.diag = ctx.mon.diag;
       const T = Math.min(sTotal(s.total, e.rate || 0, dt), s.total + (e.rate || 0) * 0.6); num.set(Math.floor(T).toLocaleString('de-DE'));
       toggle(plate, 'long', T >= 1e7);
       for (const k in cur) { const v = cur[k].s(s[k], k === 'points' ? e.pps || 0 : 0, dt); cur[k].d.set(money(v, k)); }
@@ -85,7 +87,8 @@ export function createHud(root, ctx) {
       setText(cur.points.r, e.pps > 0 ? `+${fmtRate(e.pps)}/s` : ''); toggle(cur.pfand.row, 'off', !s.pfand && s.act < 2 && !Object.keys(s.levels).length); toggle(cur.legends.row, 'off', !s.legends && s.act < 2);
       affordable = 0; for (const n of s.tree) { const l = s.levels[n.id] || 0; if (l >= n.max || n.act > s.act || !reqMet(n, s.levels)) continue; if (s[n.cur] >= nodeCost(n, l)) affordable++; }
       if (treeHint._n !== affordable) { treeHint._n = affordable; treeHint.textContent = ''; if (affordable) treeHint.append(h('kbd', null, 'Tab'), h('span', null, affordable === 1 ? '1 Upgrade bezahlbar' : `${affordable} Upgrades bezahlbar`)); } toggle(treeHint, 'on', affordable > 0);
-      renderTeam(); renderCarry();
+      renderTeam(); renderCarry(); order.update(s);
+      const D = ctx.mon.diag, bad = D && D.level === 'bad'; toggle(leitHint, 'on', s.act >= 2); toggle(leitHint, 'bad', !!bad); setText(leitHint.lastChild, bad ? D.title : 'Leitstand');
       toggle(gauges, 'on', s.act >= 3); if (s.act >= 3) { loo.set(e.loo?.[0] || 0, e.loo?.[1] || 0, e.looF ?? 1); pow.set(e.pow?.[0] || 0, e.pow?.[1] || 0, e.powF ?? 1); }
       for (const b in buffEl) { const l = s.buffLeft?.(b) || 0, el = buffEl[b]; if (l > 0) { setText(el.lastChild, `: ${BUFFS[b].text}, ${Math.ceil(l)} s`); if (!el.isConnected) buffs.append(el); } else if (el.isConnected) el.remove(); }
       const k = e.kater || 0; toggle(kater, 'on', k > 0); if (k > 0) { setText(kater.lastChild, k > 1 ? ` noch ${Math.ceil(k)} s. Trichtern dauert länger.` : ' Trichtern dauert länger.'); } lastKater = k;
@@ -118,6 +121,12 @@ export function createHud(root, ctx) {
     const c = y.combo || 1; toggle(combo, 'on', c > 1.001); if (c > 1.001) { setText(combo.firstChild, '×' + c.toLocaleString('de-DE', { maximumFractionDigits: 2 })); setText(combo.lastChild, c >= (store.stats.comboMax || 9) - 0.001 ? 'Serie voll' : 'Serie'); }
   }
   return H;
+}
+// Ring ums Fadenkreuz: füllt sich, solange die Harpune nachlädt, und verschwindet dann.
+function harpoonRing() {
+  const svg = document.createElementNS(NS, 'svg'), el = h('div.harp', null, svg, h('kbd', null, 'R')); svg.setAttribute('viewBox', '-20 -20 40 40'); let cd = 0, max = 1, pop = 0;
+  const arc = ['hb', 'hf'].map((c) => { const e = document.createElementNS(NS, 'circle'); e.setAttribute('r', 16); e.setAttribute('class', c); e.setAttribute('transform', 'rotate(-90)'); svg.append(e); return e; })[1], L = 2 * Math.PI * 16; arc.setAttribute('stroke-dasharray', L);
+  return { el, shot(s) { cd = max = Math.max(0.1, s); pop = 0.45; toggle(el, 'on', true); toggle(el, 'ready', false); }, update(dt) { if (cd > 0) { cd = Math.max(0, cd - dt); css(arc, 'stroke-dashoffset', ((cd / max) * L).toFixed(1)); if (!cd) toggle(el, 'ready', true); } else if (pop > 0 && (pop -= dt) <= 0) toggle(el, 'on', false); } };
 }
 export const reqMet = (n, levels) => !n.req.length || (n.any ? n.req.some((r) => levels[r]) : n.req.every((r) => levels[r]));
 

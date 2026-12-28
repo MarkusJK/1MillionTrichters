@@ -2,7 +2,9 @@
 //
 // store.me        eigene pid | null (nicht beigetreten)
 // store.myCrew    CREW-Eintrag des eigenen Spielers | null
-// store.eco       letzte eco-Nachricht {total,points,pfand,legends,rate,pps,looF,powF,loo,pow,kater,counts}
+// store.eco       letzte eco-Nachricht {total,points,pfand,legends,rate,pps,looF,powF,loo,pow,kater,counts,flow,mach}
+// store.orders    {offers:[O], active:A|null, next, ends}   (ends = performance.now()-Zeit des Auftragsendes)
+// store.harpReady performance.now()-Zeit, ab der die Harpune wieder wirft
 // store.you       {carry:[{k,n}], combo}
 // store.stats     computeStats + eigener Perk;  store.teamStats ohne Perk;  store.unlock = Set
 // store.items     letzte tick.it-Liste [[itemId,kindIdx,tier,x,z]]
@@ -24,7 +26,7 @@ export function createStore(tree = []) {
     buildings: [], pickups: [], players: [], npcs: [], records: [],
     event: null, won: false, speed: 1, playtime: 0,
     me: null, myCrew: null, conn: 'connecting', settings: {},
-    eco: { total: 0, points: 0, pfand: 0, legends: 0, rate: 0, pps: 0, looF: 1, powF: 1, loo: [0, 0], pow: [0, 0], kater: 0, counts: {} },
+    eco: { total: 0, points: 0, pfand: 0, legends: 0, rate: 0, pps: 0, looF: 1, powF: 1, loo: [0, 0], pow: [0, 0], kater: 0, counts: {}, flow: {}, mach: {} }, orders: { offers: [], active: null, next: 0, ends: 0 }, harpReady: 0,
     you: { carry: [], combo: 1, buffs: {} }, admin: false,
     buffLeft: (k, now = performance.now()) => Math.max(0, ((s.you.buffs?.[k] || 0) - now) / 1000),
     stats: { ...STATS }, teamStats: { ...STATS }, unlock: new Set(), items: [], machines: {}, tickAt: 0, tree,
@@ -62,6 +64,8 @@ const upsert = (list, o) => { const i = list.findIndex((v) => v.id === o.id); if
 function setPose(list, id, pose) { const p = list.find((v) => v.id === id); if (p) Object.assign(p, pose); }
 function setEvent(s, ev, now) { s.event = ev ? { ...ev, ends: now + (ev.left || 0) * 1000 } : null; }
 
+function setOrders(s, m, now) { s.orders = { offers: m?.offers || [], active: m?.active || null, next: m?.next || 0, ends: now + (m?.active?.left || 0) * 1000 }; }
+
 export function applyMessage(s, m, now, recompute) {
   switch (m.t) {
     case 'welcome': {
@@ -71,7 +75,7 @@ export function applyMessage(s, m, now, recompute) {
       s.levels = f.levels || {}; s.machines = {}; s.items = [];
       s.me = m.you;
       s.myCrew = CREW.find((c) => c.id === s.players.find((p) => p.id === m.you)?.crew) || null;
-      setEvent(s, f.event, now);
+      setEvent(s, f.event, now); setOrders(s, f.orders, now);
       Object.assign(s.eco, { total: s.total, points: s.points, pfand: s.pfand, legends: s.legends });
       recompute(); break;
     }
@@ -84,7 +88,7 @@ export function applyMessage(s, m, now, recompute) {
       break;
     }
     case 'eco':
-      s.eco = m;
+      s.eco = m; m.flow ||= {}; m.mach ||= {};
       for (const k of ['total', 'points', 'pfand', 'legends', 'speed', 'playtime']) if (m[k] !== undefined) s[k] = m[k];
       break;
     case 'you': s.you = { carry: m.carry || [], combo: m.combo ?? 1, buffs: Object.fromEntries(Object.entries(m.buffs || {}).map(([k, v]) => [k, now + v * 1000])) }; break;
@@ -101,6 +105,7 @@ export function applyMessage(s, m, now, recompute) {
     case 'levels': s.levels = m.levels || {}; recompute(); break;
     case 'act': s.act = m.act; break;      // m.legends = Zuwachs, Kontostand kommt mit eco
     case 'event': setEvent(s, m.ev, now); break;
+    case 'orders': setOrders(s, m, now); break;
     case 'records': s.records = m.records || []; break;
     case 'won': s.won = true; if (m.playtime) s.playtime = m.playtime; break;
   }

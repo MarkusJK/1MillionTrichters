@@ -1,6 +1,7 @@
 // Eingabe + First-Person-Kamera. Physik in gameplay/physics.js.
 import { buildWorld, newBody, stepBody, findFree, climb, EYE } from './gameplay/physics.js';
 import { BUFFS, WATER_Y } from '../../shared/defs.js';
+const RUN_MAX = 12;   // m/s mit Anlauf
 const FWD = ['KeyW', 'ArrowUp'], BACK = ['KeyS', 'ArrowDown'], LEFT = ['KeyA', 'ArrowLeft'], RIGHT = ['KeyD', 'ArrowRight'];
 
 export function createPlayer({ store, camera, dom, wave = () => WATER_Y, onSplash = () => {}, onStep = () => {}, onLand = () => {}, onBomb = () => {}, onStand = () => {} }) {
@@ -40,10 +41,14 @@ export function createPlayer({ store, camera, dom, wave = () => WATER_Y, onSplas
       };
       const before = body.stride, wasSwim = body.mode === 'swim';
       if (p.seat) { if (inp.f || inp.s || inp.jump) p.stand(); else { placeCamera(dt, inp); return; } }
+      // Lange Decks: wer geradeaus durchrennt, wird ab Akt 2 nach und nach schneller.
+      const free = store.act >= 2 && inp.sprint && inp.f > 0 && !inp.s && body.ground && body.mode === 'walk' && Math.hypot(body.vx, body.vz) > store.stats.moveSpeed;
+      run = free ? Math.min(1, run + dt / 1.6) : body.ground || body.mode === 'swim' ? Math.max(0, run - dt * 3) : run;
+      const boost = Math.max(0, Math.min(0.45, RUN_MAX / (store.stats.moveSpeed * 1.45) - 1));   // wer durch Upgrades schon schnell ist, braucht keinen Anlauf
       const fast = store.buffLeft?.('ruhe') > 0 ? { ...store.stats, moveSpeed: store.stats.moveSpeed * BUFFS.ruhe.value } : store.stats;
       // Arschbombe: vom Dach in den See. Drehung und C (Anhocken) geben Haltungsnoten.
       if (body.ground || body.mantle) air = body.y > 2 && !body.mantle ? { spin: 0, tuck: 0, t: 0 } : null; else if (air) { air.t += dt; if (inp.dive) air.tuck += dt; }
-      stepBody(body, inp, dt, { world, stats: fast, wave, slow: p.drinking ? 0.45 : p.sucking ? 0.8 : 1, gravity: world.act >= 5 ? 7 : 15 });
+      stepBody(body, inp, dt, { world, stats: fast, wave, slow: p.drinking ? 0.45 : p.sucking ? 0.8 : 1 + run * boost, gravity: world.act >= 5 ? 7 : 15 });
       if (body.splash && air) { onBomb(Math.max(1, Math.min(10, 3 + air.spin / (Math.PI * 2) * 2.5 + Math.min(2, air.tuck * 4) + Math.random() * 1.5))); air = null; }
       if (body.splash) onSplash(body.splash); else if (wasSwim && body.mode !== 'swim') onSplash(0.4);
       if (body.landed > 2) { dip = Math.min(0.16, body.landed * 0.022); onLand(body.landed); }
@@ -51,7 +56,7 @@ export function createPlayer({ store, camera, dom, wave = () => WATER_Y, onSplas
       placeCamera(dt, inp);
     },
   };
-  let world = buildWorld(1, []), physAct = 1, growT = 0, dip = 0, bob = 0, roll = 0, eyeY = EYE, snapCam = true, air = null;
+  let world = buildWorld(1, []), physAct = 1, growT = 0, dip = 0, bob = 0, roll = 0, eyeY = EYE, snapCam = true, air = null, run = 0;
   function placeCamera(dt, inp) {
     const sp = Math.hypot(body.vx, body.vz), walk = body.ground && body.mode === 'walk', k = 1 - Math.exp(-dt * 10);
     bob += ((walk ? Math.min(1, sp / 6) : 0) - bob) * k; dip *= Math.exp(-dt * 9);
@@ -62,7 +67,7 @@ export function createPlayer({ store, camera, dom, wave = () => WATER_Y, onSplas
     p.eye[0] = body.x; p.eye[1] = eyeY; p.eye[2] = body.z;
     camera.position.set(body.x + Math.cos(body.yaw) * side, eyeY + up, body.z - Math.sin(body.yaw) * side);
     camera.rotation.set(body.pitch, body.yaw, roll);
-    p.kick += (((inp.sprint && inp.f > 0 && sp > store.stats.moveSpeed * 1.1 ? 5 : 0) - (p.drinking ? 4 : 0)) - p.kick) * k;
+    p.kick += (((inp.sprint && inp.f > 0 && sp > store.stats.moveSpeed * 1.1 ? 5 + run * 5 : 0) - (p.drinking ? 4 : 0)) - p.kick) * k;
     const fov = (store.settings.fov ?? 75) + p.kick * (store.settings.bob ?? 1);
     if (Math.abs(fov - camera.fov) > 0.02) { camera.fov = fov; camera.updateProjectionMatrix(); }
   }

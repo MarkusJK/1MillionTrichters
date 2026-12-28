@@ -1,9 +1,12 @@
 // Fabriksimulation: Bänder, Maschinen, Faktoren. Kennt weder Spieler noch Netzwerk.
-import { BUILDINGS, ITEM_KINDS, DIRS, BASE_LOO, BASE_POWER, outCell } from '../../shared/defs.js';
+import { ACTS, BUILDINGS, ITEM_KINDS, DIRS, BASE_LOO, BASE_POWER, MK, ORDERS, outCell } from '../../shared/defs.js';
 
-const GX = 20, W = 40, H = 36, EPS = 0.001, GAP = 0.5;
+const D = ACTS[ACTS.length - 1].deck, GX = -D.x0, W = D.x1 - D.x0, H = D.z1; // größtes Deck
+const EPS = 0.001, GAP = 0.5;
 export const TUNNEL_MAX = 6; // Positionsdifferenz, also bis 5 Zellen dazwischen
 export const OUT_MAX = 3, IN_OPS = 4;
+const PEAK_TAU = 600; // so langsam vergisst der Leitstand, was eine Linie konnte (Steg zu = Linie steht)
+const FLOW_TAU = 20; // Glättung der Warenströme in s
 const BEER = ['premium', 'cold', 'warm'];
 const TAKES = {};
 for (const [b, d] of Object.entries(BUILDINGS)) {
@@ -18,20 +21,20 @@ const SPEED = { kettle: 'brewSpeed', pipeline: 'brewSpeed', cooler: 'coolSpeed',
 export function makeBuilding(o) {
   const d = BUILDINGS[o.b], c = isConv(o.b);
   const m = {
-    id: o.id, b: o.b, x: o.x, z: o.z, r: o.r,
+    id: o.id, b: o.b, x: o.x, z: o.z, r: o.r, lv: o.lv || 1, paid: o.paid || 0,
     items: (o.items || []).map((i) => ({ ...i })), rr: o.rr || 0, lastF: o.lastF ?? -1, want: o.want ? [...o.want] : [-9, -9, -9, -9, -9],
     stuck: !!o.stuck, inb: {}, out: (o.out || []).map((i) => ({ ...i })), cur: o.cur ? { ...o.cur } : null, prog: o.prog || 0, wasp: !!o.wasp,
     // abgeleitet
-    def: d, conv: c, split: o.b === 'splitter', machine: !!d.time, store: o.b === 'storage', takes: TAKES[o.b],
-    len: 1, nx: null, nxf: 0, outs: null, outD: null, feeds: 0, exitOf: null, entry: false, speed: 0, need: 1, caps: {}, dj: 0, fxAt: -9, fxN: 0,
+    def: d, conv: c, split: o.b === 'splitter', machine: !!d.time, store: o.b === 'storage', takes: TAKES[o.b], pier: o.b === 'versand',
+    len: 1, nx: null, nxf: 0, outs: null, outD: null, feeds: 0, exitOf: null, entry: false, speed: 0, need: 1, caps: {}, dj: 0, fxAt: -9, fxN: 0, util: 0,
   };
-  if (m.machine) for (const k of ITEM_KINDS) if (m.takes[k]) m.inb[k] = [...(o.inb?.[k] || [])];
-  m.kinds = d.anyOf ? BEER.filter((k) => d.anyOf.includes(k)) : null;
+  if (m.machine) for (const k of ITEM_KINDS) if (m.takes[k] || (m.pier && ORDERS.kinds.includes(k))) m.inb[k] = [...(o.inb?.[k] || [])];
+  m.kinds = m.pier ? ORDERS.kinds : d.anyOf ? BEER.filter((k) => d.anyOf.includes(k)) : null;
   m.ins = d.in ? Object.entries(d.in) : null;
   return m;
 }
 export function dumpBuilding(m) {
-  const o = { id: m.id, b: m.b, x: m.x, z: m.z, r: m.r };
+  const o = { id: m.id, b: m.b, x: m.x, z: m.z, r: m.r, lv: m.lv, paid: m.paid };
   if (m.conv) Object.assign(o, { items: m.items.map((i) => ({ ...i })), rr: m.rr, lastF: m.lastF, want: [...m.want], stuck: m.stuck });
   else if (m.machine || m.store) Object.assign(o, { inb: structuredClone(m.inb), out: m.out.map((i) => ({ ...i })), cur: m.cur && { ...m.cur }, prog: m.prog, wasp: m.wasp });
   return o;
@@ -39,10 +42,13 @@ export function dumpBuilding(m) {
 
 /**
  * @param state gemeinsamer Spielzustand (buildings, act, nextId, tick)
- * @param hooks {funnel(m,k,n), pfand(n)}
+ * @param hooks {funnel(m,k,n), pfand(n), ship(n), room() Auftrag nimmt noch an, booked(n) Ware am Steg angenommen}
  */
 export function createFactory(state, hooks) {
   const grid = new Array(W * H).fill(null);
+  const solid = new Uint8Array(W * H); // nicht begehbar (alles außer Bändern)
+  const made = {}, used = {}; for (const k of ITEM_KINDS) made[k] = used[k] = 0;
+  let pierTakes = TAKES.versand;
   let order = [], machines = [], stats = null, storeCap = 40;
   const info = { looF: 1, powF: 1, loo: [0, BASE_LOO], pow: [0, BASE_POWER], counts: {} };
   const at = (x, z) => (x < -GX || x >= W - GX || z < 0 || z >= H ? null : grid[(z * W) + x + GX]);
@@ -55,15 +61,15 @@ export function createFactory(state, hooks) {
 
   /** Nur nach Bauen/Abreißen/Drehen: Nachbarschaften und Reihenfolge (flussabwärts zuerst). */
   function rebuild() {
-    grid.fill(null);
+    grid.fill(null); solid.fill(0);
     const bs = state.buildings, conv = [];
     machines = []; info.counts = {};
     for (const m of bs) {
       const s = m.def.size;
-      for (let i = 0; i < s; i++) for (let j = 0; j < s; j++) grid[(m.z + j) * W + m.x + i + GX] = m;
+      for (let i = 0; i < s; i++) for (let j = 0; j < s; j++) { const c = (m.z + j) * W + m.x + i + GX; grid[c] = m; if (!m.conv) solid[c] = 1; }
       info.counts[m.b] = (info.counts[m.b] || 0) + 1;
       m.nx = null; m.outs = null; m.feeds = 0; m.exitOf = null; m.entry = false; m.len = 1;
-      if (m.conv) conv.push(m); else if (m.machine || m.store) machines.push(m);
+      if (m.conv) conv.push(m); else if (m.machine || m.store) { machines.push(m); if (m.pier) m.takes = pierTakes; }
     }
     // Tunnel in Fahrtrichtung gierig paaren, unabhängig von der Baureihenfolge
     const tun = conv.filter((m) => m.b === 'tunnel').sort((a, b) => (a.x * DIRS[a.r][0] + a.z * DIRS[a.r][1]) - (b.x * DIRS[b.r][0] + b.z * DIRS[b.r][1]) || a.id - b.id);
@@ -111,7 +117,7 @@ export function createFactory(state, hooks) {
     stats = s;
     let lb = 0, ls = BASE_LOO, pb = 0, ps = BASE_POWER;
     for (const m of state.buildings) {
-      const l = m.def.loo || 0, p = m.def.power || 0;
+      const need = MK.need[m.lv - 1], l = (m.def.loo || 0) * (m.def.loo > 0 ? need : 1), p = (m.def.power || 0) * (m.def.power > 0 ? need : 1);
       if (l > 0) lb += l; else ls -= l;
       if (p > 0) pb += p; else ps -= p;
     }
@@ -125,18 +131,20 @@ export function createFactory(state, hooks) {
       if (m.store) continue;
       m.need = m.b === 'packer' ? Math.max(1, Math.round(s.packSize)) : 1;
       for (const k in m.inb) m.caps[k] = IN_OPS * (m.def.in ? m.def.in[k] : m.need);
-      m.speed = s.machineSpeed * (SPEED[m.b] ? s[SPEED[m.b]] : 1) * (1 + s.djBonus * m.dj * info.powF)
+      m.speed = MK.speed[m.lv - 1] * s.machineSpeed * (SPEED[m.b] ? s[SPEED[m.b]] : 1) * (1 + s.djBonus * m.dj * info.powF)
         * (m.def.power > 0 ? info.powF : 1) * (m.def.funnel ? info.looF : 1) / m.def.time;
     }
   }
 
   function hasRoom(t, k) {
     if (!t.takes[k]) return false;
+    if (t.pier && !hooks.room()) return false;
     return t.store ? t.out.length < storeCap : t.inb[k].length < t.caps[k];
   }
   function accept(t, k, n) {
     if (!hasRoom(t, k)) return false;
     if (t.store) t.out.push({ k, n }); else t.inb[k].push(n);
+    if (t.pier) hooks.booked(n);
     return true;
   }
   // Reißverschluss: wer zuletzt durfte, wartet, solange ein anderer Zulauf ansteht
@@ -216,6 +224,7 @@ export function createFactory(state, hooks) {
     if (m.kinds) {
       for (const k of m.kinds) if (q[k].length >= m.need) {
         let n = 0; for (let i = 0; i < m.need; i++) n += q[k].shift();
+        if (m.b !== 'packer') used[k] += n; // Umpacken ist kein Verbrauch
         m.cur = { k, n }; return true;
       }
       return false;
@@ -223,19 +232,21 @@ export function createFactory(state, hooks) {
     if (!m.ins) { m.cur = { k: m.def.out, n: m.b === 'malt' ? stats.maltBatch : 1 }; return true; }
     for (const [k, c] of m.ins) if (q[k].length < c) return false;
     let n = 0;
-    for (const [k, c] of m.ins) for (let i = 0; i < c; i++) { const v = q[k].shift(); if (k !== 'hops') n += v; }
+    for (const [k, c] of m.ins) for (let i = 0; i < c; i++) { const v = q[k].shift(); used[k] += v; if (k !== 'hops') n += v; }
     if (m.b === 'kettle' || m.b === 'pipeline') n *= stats.brewBatch * (m.def.batch || 1);
     m.cur = { k: m.def.out || 'empty', n }; return true;
   }
   function finish(m) {
     const { k, n } = m.cur; m.cur = null;
-    if (m.def.funnel) { hooks.funnel(m, k, n); if (m.def.out) m.out.push({ k: 'empty', n }); }
+    if (m.def.funnel) { hooks.funnel(m, k, n); if (m.def.out) { m.out.push({ k: 'empty', n }); made.empty += n; } }
     else if (m.b === 'pfand') hooks.pfand(n);
-    else m.out.push({ k, n });
+    else if (m.pier) hooks.ship(n);
+    else { m.out.push({ k, n }); if (m.b !== 'packer') made[k] += n; }
   }
   function stepMachine(m, dt) {
     if (m.out.length) emit(m);
     if (m.store || m.wasp) return;
+    m.util += ((m.cur ? 1 : 0) - m.util) * Math.min(1, dt / 5);
     if (!m.cur && !start(m)) { m.prog = 0; return; }
     m.prog += dt * m.speed;
     while (m.prog >= 1 - 1e-9) {
@@ -248,6 +259,12 @@ export function createFactory(state, hooks) {
     let adv = stats.beltSpeed * dt; const sub = Math.ceil(adv / 0.5 - 1e-9); adv /= sub;
     for (let s = 0; s < sub; s++) for (let i = 0; i < order.length; i++) stepConv(order[i], adv);
     for (let i = 0; i < machines.length; i++) stepMachine(machines[i], dt);
+    const a = Math.min(1, dt / FLOW_TAU), pm = 60 / dt;
+    for (let i = 0; i < ITEM_KINDS.length; i++) {
+      const k = ITEM_KINDS[i], f = state.flow[k];
+      f[0] += (made[k] * pm - f[0]) * a; f[1] += (used[k] * pm - f[1]) * a; made[k] = used[k] = 0;
+      state.peak[k] = Math.max(f[0], state.peak[k] * (1 - dt / PEAK_TAU));
+    }
   }
 
   const tier = (n) => (n < 6 ? 0 : n < 24 ? 1 : n < 100 ? 2 : n < 1000 ? 3 : 4);
@@ -263,5 +280,17 @@ export function createFactory(state, hooks) {
   }
   const machineRow = (m) => [m.id, Math.round(m.prog * 100) / 100, m.wasp ? 3 : m.store || m.cur ? 0 : m.out.length >= OUT_MAX ? 2 : 1, m.out.length];
 
-  return { at, rebuild, refresh, step, accept, itemRows, machineRow, info, machines: () => machines };
+  /** Welche Sorte die Stege annehmen (null = zu). Beim Wechsel fliegt der Rest vom Steg ins Wasser. */
+  function setPier(kind, clear) {
+    pierTakes = { ...TAKES.versand }; if (kind) pierTakes[kind] = true;
+    for (const m of machines) if (m.pier) { m.takes = pierTakes; if (clear) { for (const k in m.inb) m.inb[k].length = 0; m.cur = null; m.prog = 0; } }
+  }
+  /** Je Maschinentyp [läuft, wartet, blockiert, Wespen]. Kurze Lücken zwischen zwei Vorgängen zählen als laufend. */
+  function mach() {
+    const o = {};
+    for (const m of machines) if (m.machine) (o[m.b] ||= [0, 0, 0, 0])[!m.wasp && m.util > 0.5 ? 0 : machineRow(m)[2]]++;
+    return o;
+  }
+
+  return { solid, GX, W, setPier, mach, at, rebuild, refresh, step, accept, itemRows, machineRow, info, machines: () => machines };
 }

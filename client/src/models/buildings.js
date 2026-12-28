@@ -237,7 +237,7 @@ export const MODELS = {
     a.tube([[0, 1.55, 0], [0.05, 1.35, 0.1], [0.2, 1.25, 0.25], [0.1, 1.15, 0.2], [0, 1.0, 0]], 0.16, '#f7c44a', { n: 14, seg: 10, glow: 0.2 });
     // Bauch mit Gesicht
     belly.lathe([[0, 0], [0.55, 0], [0.82, 0.22], [0.86, 0.5], [0.68, 0.8], [0.3, 0.94], [0, 0.95]], 0, 0, 0, C.amber, { seg: 22 }); belly.tor(0.86, 0.04, 0, 0.45, 0, C.red, { seg: 24 }); for (const x of [-1, 1]) { belly.ball(0.14, x * 0.24, 0.68, 0.66, '#fff'); belly.ball(0.065, x * 0.22, 0.7, 0.78, C.dark); belly.box(0.24, 0.05, 0.05, x * 0.25, 0.82, 0.7, C.dark, { r: [0, 0, -x * 0.35] }); } belly.tor(0.17, 0.045, 0, 0.5, 0.79, C.red, { r: [0, 0, PI], arc: PI });
-    swirl.cyl(1.06, 0.95, 0.12, 0, -0.12, 0, C.beer, { seg: 28, glow: 0.1 }); for (let j = 0; j < 3; j++) for (let i = 0; i < 9; i++) { const q = j * PI * 2 / 3 + i * 0.36, r = 0.14 + i * 0.105; swirl.ico(0.06 + i * 0.012, cos(q) * r, 0.0, sin(q) * r, C.foam, { m: 'soft', d: 0, s: [1.3, 0.5, 1.3] }); } for (let i = 0; i < 18; i++) swirl.ico(0.13 + (i % 3) * 0.025, cos(i / 9 * PI) * 1.02, 0.01, sin(i / 9 * PI) * 1.02, C.foam, { m: 'soft', s: [1, 0.8, 1] });
+    swirl.cyl(1.06, 0.95, 0.12, 0, -0.12, 0, C.beer, { seg: 28, glow: 0.1 }); for (let j = 0; j < 3; j++) for (let i = 0; i < 9; i++) { const q = j * PI * 2 / 3 + i * 0.36, r = 0.14 + i * 0.105; swirl.ico(0.06 + i * 0.012, cos(q) * r, 0.0, sin(q) * r, C.foam, { m: 'soft', d: 0, s: [1.3, 0.5, 1.3] }); } for (let i = 0; i < 18; i++) swirl.ico(0.13 + (i % 3) * 0.025, cos(i / 9 * PI) * 0.93, 0.01, sin(i / 9 * PI) * 0.93, C.foam, { m: 'soft', s: [1, 0.8, 1] });
     blob.ico(0.2, 0, 0, 0, '#ffc23a', { glow: 0.25 });
     return { h: 3.45, light: [-0.98, 2.69, 0.98], parts: [{ g: a }, { g: swirl, cast: false, anim: (o, c) => { o.position.y = 3.12 + 0.025 * sin(c.ph * 5); o.rotation.y = -c.ph * 2.2; } }, { g: belly, anim: (o, c) => { const k = 1 + c.run * 0.05 * sin(c.ph * 9); o.position.set(0, 0.22, 0); o.scale.set(k, 2 - k, k); } }, { g: blob, n: 2, cast: false, anim: (o, c, i) => { const q = (c.ph * 1.6 + i * 0.5) % 1; o.position.set(0.1 * sin(q * PI), 1.55 - q * 0.45, 0.17 * sin(q * PI)); o.scale.setScalar(0.001 + c.run * sin(q * PI)); } }] };
   },
@@ -278,6 +278,31 @@ export const MODELS = {
 };
 import * as THREE from 'three';
 const new_cone = () => new THREE.ConeGeometry(0.16, 0.13, 3);
+/** Versandsteg: Rutsche mit Lieferboot, Kran, Schranke. c.ord = 1 Auftrag läuft */
+MODELS.versand = () => {
+  const a = new Geo(), jib = new Geo(), load = new Geo(), bar = new Geo(), boat = new Geo();
+  a.box(2.9, 0.1, 2.9, 0, 0, 0, C.woodD, { m: 'matte' }); for (let i = 0; i < 9; i++) a.box(0.29, 0.06, 2.86, -1.26 + i * 0.315, 0.1, 0, i % 2 ? C.wood : '#b67c48', { m: 'matte', b: 0.015 });
+  for (const x of [-1, 1]) for (const z of [-1, 1]) { a.cyl(0.1, 0.11, 0.62, x * 1.33, 0, z * 1.33, C.woodD, { m: 'matte', seg: 9 }); a.cyl(0.115, 0.115, 0.09, x * 1.33, 0.56, z * 1.33, C.foam, { seg: 9 }); }
+  // Kranturm hinten links
+  a.box(0.62, 0.3, 0.62, -0.92, 0.16, -0.95, C.dark); a.cyl(0.15, 0.2, 1.9, -0.92, 0.4, -0.95, C.amber, { seg: 10 }); a.cyl(0.24, 0.24, 0.1, -0.92, 2.28, -0.95, C.dark, { seg: 12 });
+  // Slipwagen für das Boot
+  for (const z of [-0.35, 0.75]) { a.box(1.5, 0.1, 0.12, 0.42, 0.2, z, C.steelD); for (const x of [-0.2, 1.04]) a.cyl(0.1, 0.1, 0.08, x, 0.14, z, C.rubber, { r: [0, 0, PI / 2] }); }
+  // Schild
+  a.rod([-1.28, 0.1, 0.38], [-1.28, 2.0, 0.38], 0.05, C.wood, { square: 1, m: 'matte' }); a.rod([-0.36, 0.1, 0.38], [-0.36, 2.0, 0.38], 0.05, C.wood, { square: 1, m: 'matte' }); a.box(1.24, 0.86, 0.07, -0.82, 1.3, 0.45, C.wood, { m: 'matte' }); a.label('versand', 0.8, 0.26, -0.82, 2.32, 0.46); a.box(0.88, 0.32, 0.05, -0.82, 2.16, 0.42, C.wood, { m: 'matte' }); a.label('versand', 0.7, 0.28, -0.82, 1.73, 0.405, { r: [0, PI, 0] });
+  // Schrankenbock
+  a.box(0.24, 0.72, 0.24, 1.26, 0.16, 1.18, C.red); a.box(0.16, 0.5, 0.16, -1.2, 0.16, 1.18, C.steelD); a.label('hazard', 0.2, 0.08, 1.26, 0.6, 1.302);
+  // Boot: Ursprung Mitte Kiel
+  const H = [[-0.98, 0.0], [-0.9, 0.36], [-0.3, 0.44], [0.4, 0.42], [0.85, 0.24], [1.08, 0.03]]; for (let i = 0; i < H.length - 1; i++) { const [z0, w0] = H[i], [z1, w1] = H[i + 1], L = Math.hypot(z1 - z0, w1 - w0) + 0.05; for (const s of [-1, 1]) { boat.add(boxG(0.07, 0.36, L), s * (w0 + w1) / 2, 0.24, (z0 + z1) / 2, C.see, { r: [0, s * Math.atan2(w1 - w0, z1 - z0), s * -0.16] }); boat.add(boxG(0.1, 0.06, L), s * ((w0 + w1) / 2 + 0.03), 0.43, (z0 + z1) / 2, C.foam, { r: [0, s * Math.atan2(w1 - w0, z1 - z0), 0] }); } }
+  boat.box(0.66, 0.08, 1.5, 0, 0.06, -0.12, C.woodD, { m: 'matte' }); boat.box(0.24, 0.42, 0.18, 0, 0.12, -1.04, C.dark); boat.box(0.28, 0.14, 0.22, 0, 0.48, -1.04, C.red); boat.cyl(0.02, 0.02, 0.5, 0, 0.4, 0.86, C.steel); boat.box(0.02, 0.16, 0.26, 0, 0.72, 0.98, C.red, { b: 0.004 });
+  for (const [x, z, y, c] of [[-0.17, -0.55, 0.14, '#1f7fa6'], [0.17, -0.55, 0.14, C.wood], [-0.17, -0.18, 0.14, C.wood], [0.17, -0.18, 0.14, '#1f7fa6'], [0, -0.4, 0.42, C.wood]]) { boat.box(0.32, 0.27, 0.33, x, y, z, c, { m: 'matte' }); boat.label('crate', 0.24, 0.13, x, y + 0.14, z + 0.17); } kegGeo(boat, 0.02, 0.12, 0.28, 0.9, '#c9d2d6', C.amber);
+  jib.box(0.36, 0.34, 0.4, 0, 0, 0, C.amber); jib.box(0.3, 0.2, 0.02, 0, 0.09, 0.2, '#8fdcf5', { glow: 0.2 }); jib.rod([0, 0.3, 0.1], [0, 0.55, 1.62], 0.05, C.amber, { square: 1 }); jib.rod([0, 0.34, -0.16], [0, 0.72, 0.1], 0.03, C.steelD); jib.rod([0, 0.72, 0.1], [0, 0.6, 1.58], 0.015, C.dark); jib.box(0.3, 0.22, 0.26, 0, 0.02, -0.32, C.dark); jib.cyl(0.08, 0.08, 0.1, 0, 0.48, 1.6, C.red, { r: [0, 0, PI / 2] });
+  load.box(0.42, 0.34, 0.42, 0, -0.34, 0, C.wood, { m: 'matte' }); for (const y of [-0.3, -0.1]) load.box(0.45, 0.05, 0.45, 0, y, 0, C.woodD, { m: 'matte', b: 0.01 }); load.label('crate', 0.3, 0.16, 0, -0.17, 0.228); for (const x of [-1, 1]) for (const z of [-1, 1]) load.rod([x * 0.18, 0, z * 0.18], [0, 0.22, 0], 0.012, C.dark, { seg: 4 }); load.rod([0, 0.2, 0], [0, 1.2, 0], 0.012, C.dark, { seg: 4 });
+  for (let i = 0; i < 10; i++) bar.box(0.246, 0.11, 0.07, -0.12 - i * 0.24, -0.055, 0, i % 2 ? C.foam : C.red, { b: 0.012 }); bar.box(0.2, 0.18, 0.12, 0.12, -0.09, 0, C.dark); bar.cyl(0.13, 0.13, 0.02, -1.2, -0.01, 0.04, C.red, { r: [PI / 2, 0, 0], seg: 14 }); bar.box(0.17, 0.045, 0.02, -1.2, -0.022, 0.058, C.foam, { b: 0.004 });
+  const sw = (c) => c.ord * (0.5 + 0.5 * sin(c.ph * 1.6)), Y = (c) => 0.72 + 0.62 * sw(c);
+  return { h: 2.7, light: [-1.28, 2.28, 0.45], sign: [-0.82, 1.73, 0.493], parts: [{ g: a }, { g: boat, anim: (o, c) => { o.position.set(0.42, 0.24 + 0.012 * sin(c.t * 1.7 + c.seed), 0.2); o.rotation.z = 0.012 * sin(c.t * 1.1 + c.seed); } },
+    { g: jib, anim: (o, c) => { o.position.set(-0.92, 2.38, -0.95); o.rotation.y = Y(c); } }, { g: load, cast: false, anim: (o, c) => { const y = Y(c), d = 1.6, k = 0.5 + 0.5 * sin(c.ph * 3.2 + 1.2); o.position.set(-0.92 + sin(y) * d, 1.72 - 0.34 * k * c.ord, -0.95 + cos(y) * d); o.rotation.y = y; o.rotation.z = 0.05 * sin(c.t * 1.8); } },
+    { g: bar, anim: (o, c) => { o.position.set(1.26, 0.8, 1.18); o.rotation.z = -1.32 * smooth(0, 1, c.ord); } }] };
+};
 /** Hopfendolde, Unterkante y */
 export function hopCone(g, x, y, z, s = 1) { for (let i = 0; i < 4; i++) g.cyl(0.018 * s + i * 0.004 * s, [0.03, 0.055, 0.065, 0.05][i] * s, 0.05 * s, x, y + i * 0.034 * s, z, i % 2 ? '#a5d64f' : '#8cc63f', { seg: 6, r: [0, i * 0.5, 0], m: 'matte' }); }
 export function kegGeo(g, x, y, z, s, col, band) { g.push(x, y, z, 0, 0, 0, s); g.lathe([[0.13, 0], [0.165, 0.02], [0.165, 0.07], [0.15, 0.08], [0.185, 0.13], [0.185, 0.32], [0.15, 0.37], [0.165, 0.38], [0.165, 0.44], [0.13, 0.44], [0.13, 0.4], [0, 0.4]], 0, 0, 0, col, { seg: 16, m: 'metal' }); g.lathe([[0.19, 0.17], [0.19, 0.28]], 0, 0, 0, band, { seg: 16 }); g.cyl(0.035, 0.035, 0.05, 0, 0.39, 0, C.brass); g.pop(); return g; }

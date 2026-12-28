@@ -11,7 +11,7 @@ export const BOARD = { x: 0, y: 1.55, z: 0.1, w: 1.7, h: 1.2 };
 
 function bulbs(b, a, c, sag, step, r = 0.055) { // Lichterkette mit Kabel
   const L = Math.hypot(c[0] - a[0], c[2] - a[2]), n = Math.max(2, Math.round(L / step)); let pr = a; b.anchor = 'self';
-  for (let i = 1; i <= n; i++) { const k = i / n, p = [a[0] + (c[0] - a[0]) * k, a[1] + (c[1] - a[1]) * k - sag * 4 * k * (1 - k), a[2] + (c[2] - a[2]) * k]; b.rod(pr, p, 0.009, '#2b2420', { seg: 3 }); pr = p; if (i < n) { b.anchor = [p[0], p[2]]; b.cyl(0.02, 0.05, p[0], p[1] - 0.025, p[2], '#2b2420', { seg: 5 }); b.ball(r, p[0], p[1] - 0.09, p[2], BULB[i % 6], { glow: 2.6, det: 0 }); b.anchor = 'self'; } }
+  for (let i = 1; i <= n; i++) { const k = i / n, p = [a[0] + (c[0] - a[0]) * k, a[1] + (c[1] - a[1]) * k - sag * 4 * k * (1 - k), a[2] + (c[2] - a[2]) * k]; b.rod(pr, p, 0.009, '#2b2420', { seg: 3 }); pr = p; if (i < n) { b.anchor = [p[0], p[2]]; if (step < 0.7) b.cyl(0.02, 0.05, p[0], p[1] - 0.025, p[2], '#2b2420', { seg: 5 }); b.ball(r, p[0], p[1] - (step < 0.7 ? 0.09 : 0.05), p[2], BULB[i % 6], { glow: 2.6, det: 0 }); b.anchor = 'self'; } }
   b.anchor = null;
 }
 function pennants(b, a, c, sag, step) {
@@ -97,29 +97,45 @@ function deckGeo(act) {
   b.anchor = 'self';
   // Oberfläche unterteilt, damit Vertexfarben/Fog sauber bleiben
   b.box(hx * 2, 0.14, z1, 0, -0.07, z1 / 2, '#8a5a32');
-  const steps = Math.round(z1 / 3); for (let i = 0; i <= steps; i++) b.box(hx * 2 - 0.1, 0.18, 0.16, 0, -0.23, 0.15 + i * (z1 - 0.3) / steps, DARK);
-  for (const s of [-1, 1]) { b.box(0.14, 0.24, z1 + 0.14, s * (hx + 0.07), -0.05, z1 / 2 + 0.07, '#8d5b34'); b.box(0.04, 0.05, z1 + 0.14, s * (hx + 0.145), 0.0, z1 / 2 + 0.07, AMBER); if (hx > 5) b.box(hx - 5, 0.24, 0.14, s * (hx + 5) / 2, -0.05, -0.07, '#8d5b34'); }
-  b.box(hx * 2 + 0.28, 0.24, 0.14, 0, -0.05, z1 + 0.07, '#8d5b34'); b.box(hx * 2 + 0.28, 0.05, 0.04, 0, 0, z1 + 0.145, AMBER);
+  const steps = Math.round(z1 / (act > 3 ? 4 : 3)); for (let i = 0; i <= steps; i++) b.box(hx * 2 - 0.1, 0.18, 0.16, 0, -0.23, 0.15 + i * (z1 - 0.3) / steps, DARK);
+  for (const s of [-1, 1]) { b.box(0.14, 0.24, z1 + 0.14, s * (hx + 0.07), -0.05, z1 / 2 + 0.07, '#8d5b34'); b.box(0.04, 0.05, z1 + 0.14, s * (hx + 0.145), 0.0, z1 / 2 + 0.07, AMBER, { glow: act > 3 ? 0.4 : 0 }); if (hx > 5) b.box(hx - 5, 0.24, 0.14, s * (hx + 5) / 2, -0.05, -0.07, '#8d5b34'); }
+  b.box(hx * 2 + 0.28, 0.24, 0.14, 0, -0.05, z1 + 0.07, '#8d5b34'); b.box(hx * 2 + 0.28, 0.05, 0.04, 0, 0, z1 + 0.145, AMBER, { glow: act > 3 ? 0.4 : 0 });
   // Fässer als Schwimmer
   const BC = ['#23708f', '#c0502c', '#23708f', '#d99a1c', '#2c5f72', '#8c3d26'];
-  const barrel = (x, z, ry) => { const c = C(BC[(R() * 6) | 0]).multiplyScalar(0.8 + R() * 0.3); b.anchor = [x, z]; b.push(x, -0.56, z, ry).cyl(0.36, 1.12, 0, 0, 0, c, { rx: Math.PI / 2, seg: 11 }); for (const k of [-0.5, 0.17, 0.5]) b.cyl(0.378, 0.05, 0, 0, k, C(c).multiplyScalar(0.75), { rx: Math.PI / 2, seg: 11 }); b.pop(); };
-  const nz = Math.floor((z1 - 0.6) / 1.35), nx = Math.floor((hx * 2 - 0.8) / 1.35);
+  const barrel = (x, z, ry) => { const c = C(BC[(R() * 6) | 0]).multiplyScalar(0.8 + R() * 0.3); b.anchor = [x, z]; b.push(x, -0.56, z, ry).cyl(0.36, 1.12, 0, 0, 0, c, { rx: Math.PI / 2, seg: 11 }); for (const k of act > 2 ? [-0.3, 0.3] : [-0.5, 0.17, 0.5]) b.cyl(0.378, 0.05, 0, 0, k, C(c).multiplyScalar(0.75), { rx: Math.PI / 2, seg: 11 }); b.pop(); };
+  // Ab Akt 3 wechseln sich lange Stahlschwimmer mit Fassgruppen ab
+  const tube = (x, z, ry) => { b.anchor = [x, z]; b.push(x, -0.52, z, ry).cyl(0.4, 3.7, 0, 0, 0, '#8fa0a6', { rx: Math.PI / 2, seg: 12 }).cyl(0.412, 0.5, 0, 0, 0, R() < 0.5 ? BLUE : RED, { rx: Math.PI / 2, seg: 12 }); for (const k of [-1.7, 1.7]) b.cyl(0.42, 0.08, 0, 0, k, '#4d5a60', { rx: Math.PI / 2, seg: 12 }); b.pop(); };
+  const row = (len, put) => { let u = 0.9, i = 0; while (u < len - 0.9) { if (i++ % 2 && u + 4 < len) { put(u + 1.85, tube); u += 4.05; } else for (let j = 0; j < 3 && u < len - 0.9; j++, u += 1.3) put(u + 0.35, barrel); } };
+  if (act > 2) { for (const s of [-1, 1]) row(z1, (u, f) => f(s * (hx - 0.42), u, 0)); row(hx * 2 - 1, (u, f) => f(-hx + 0.5 + u, z1 - 0.42, Math.PI / 2)); for (const s of [-1, 1]) row(hx - 6, (u, f) => f(s * (5.8 + u), 0.4, Math.PI / 2)); }
+  const nz = act > 2 ? 0 : Math.floor((z1 - 0.6) / 1.35), nx = act > 2 ? 0 : Math.floor((hx * 2 - 0.8) / 1.35);
   for (let i = 0; i < nz; i++) for (const s of [-1, 1]) barrel(s * (hx - 0.36), 0.9 + i * (z1 - 1.8) / Math.max(1, nz - 1), 0);
   for (let i = 0; i < nx; i++) { const x = -hx + 1.5 + i * (hx * 2 - 3) / Math.max(1, nx - 1); barrel(x, z1 - 0.38, Math.PI / 2); if (Math.abs(x) > 5.6) barrel(x, 0.38, Math.PI / 2); }
   // Leitern (außen, reichen ins Wasser)
   const ladder = (x, z, ry) => { b.anchor = [x, z]; b.push(x, 0, z, ry); for (const s of [-0.24, 0.24]) { b.rod([s, -1.55, 0.2], [s, 0.72, 0.2], 0.028, FOAM, { seg: 6 }); b.rod([s, 0.72, 0.2], [s, 0.72, -0.12], 0.028, FOAM, { seg: 6 }); b.rod([s, 0.72, -0.12], [s, 0.02, -0.12], 0.028, FOAM, { seg: 6 }); } for (let i = 0; i < 6; i++) b.rod([-0.24, -1.4 + i * 0.27, 0.2], [0.24, -1.4 + i * 0.27, 0.2], 0.024, RED, { seg: 6 }); b.pop(); };
-  const lz = [z1 * 0.5]; if (z1 > 18) lz.push(z1 * 0.2, z1 * 0.82); for (const z of lz) { ladder(hx + 0.15, z + 0.5, Math.PI / 2); ladder(-hx - 0.15, z + 0.5, -Math.PI / 2); } ladder(-hx * 0.45, z1 + 0.15, 0); ladder(hx * 0.45, z1 + 0.15, 0);
+  // immer mittig zwischen zwei Masten, in jedem zweiten Feld
+  const kz = Math.max(1, Math.round(z1 / 8)), kx = [1, 3, 3, 5, 7][act - 1], lz = [], lx = kx === 1 ? [-hx * 0.45, hx * 0.45] : [];
+  for (let i = 0; i < kz; i += 2) lz.push((i + 0.5) * z1 / kz); for (let i = 0; i < kx && kx > 1; i += 2) lx.push(-hx + (i + 0.5) * 2 * hx / kx);
+  for (const z of lz) { ladder(hx + 0.15, z, Math.PI / 2); ladder(-hx - 0.15, z, -Math.PI / 2); } for (const x of lx) ladder(x, z1 + 0.15, 0);
   // Laternenmasten außerhalb des Rasters, Lichterketten dazwischen
-  const H = 2.75, ox = hx + 0.12, oz = z1 + 0.12, kz = Math.max(1, Math.round(z1 / 8)), kx = [1, 3, 3, 5, 5][act - 1], L = [], F = [];
+  const H = 2.75, ox = hx + 0.12, oz = z1 + 0.12, bs = [0.62, 0.66, 0.75, 0.9, 1][act - 1], L = [], F = [];
   for (let i = 0; i <= kz; i++) L.push(i === 0 ? (hx > 5 ? 0.1 : null) : i === kz ? oz : i * z1 / kz);
   for (let i = 0; i <= kx; i++) F.push(-ox + i * 2 * ox / kx);
   const pole = (x, z, corner) => { b.anchor = [x, z]; b.cyl(0.055, H + 0.25, x, H / 2 - 0.05, z, DARK, { seg: 7, top: WOOD }); b.ball(0.075, x, H + 0.12, z, AMBER, { det: 1 }); if (corner) { b.cyl(0.085, 0.5, x, -0.1, z, FOAM, { seg: 8 }); b.box(0.2, 0.26, 0.2, x, 1.9, z, '#2a2f33').box(0.15, 0.18, 0.21, x, 1.9, z, '#ffd58a', { glow: 1.8 }).box(0.21, 0.18, 0.15, x, 1.9, z, '#ffd58a', { glow: 1.8 }).cone(0.18, 0.12, x, 2.09, z, '#2a2f33', { seg: 4, ry: Math.PI / 4 }); } };
-  for (const s of [-1, 1]) { let p = null; for (const z of L) { if (z === null) { p = [s * 5.2, 4.1, 0.3]; continue; } pole(s * ox, z, z === oz); if (p) bulbs(b, p, [s * ox, H, z], 0.38, 0.62); else bulbs(b, [s * 5.2, 4.1, 0.3], [s * ox, H, z], 0.3, 0.62); p = [s * ox, H, z]; } }
-  for (let i = 0; i <= kx; i++) { if (i > 0 && i < kx) pole(F[i], oz, false); if (i > 0) bulbs(b, [F[i - 1], H, oz], [F[i], H, oz], 0.38, 0.62); }
+  for (const s of [-1, 1]) { let p = null; for (const z of L) { if (z === null) { p = [s * 5.2, 4.1, 0.3]; continue; } pole(s * ox, z, z === oz); if (p) bulbs(b, p, [s * ox, H, z], 0.38, bs); else bulbs(b, [s * 5.2, 4.1, 0.3], [s * ox, H, z], 0.3, bs); p = [s * ox, H, z]; } }
+  for (let i = 0; i <= kx; i++) { if (i > 0 && i < kx) pole(F[i], oz, false); if (i > 0) { bulbs(b, [F[i - 1], H, oz], [F[i], H, oz], 0.38, bs); if (act > 1 && i % 2 === 0) { b.anchor = 'self'; pennants(b, [F[i - 1], H - 0.3, oz], [F[i], H - 0.3, oz], 0.42, 0.55); b.anchor = null; } } }
+  // Rettungsringe an jedem zweiten Mast, außen
+  if (act > 1) for (const s of [-1, 1]) for (let i = 1; i < kz; i += 2) { b.anchor = [s * ox, i * z1 / kz]; ring(b, s * (ox + 0.1), 1.35, i * z1 / kz, s * Math.PI / 2, 0.3); }
   // Fender, Klampen, Taurollen
-  for (let i = 0; i < z1 / 2.6; i++) for (const s of [-1, 1]) { const z = 1.3 + i * 2.6; if (z > z1 - 0.4 || lz.some((l) => Math.abs(l + 0.5 - z) < 0.7)) continue; b.anchor = [s * hx, z]; if (act >= 3 && i % 2) b.torus(0.27, 0.1, s * (hx + 0.25), -0.38, z, '#2a2c2e', { ry: Math.PI / 2, seg: 14 }); else b.add(new THREE.CapsuleGeometry(0.1, 0.36, 3, 8), 1, 1, 1, s * (hx + 0.25), -0.36, z, i % 2 ? FOAM : RED).rod([s * (hx + 0.2), -0.1, z], [s * (hx + 0.1), 0.06, z], 0.012, FOAM); }
+  const fs = act > 3 ? 3.7 : 2.6; for (let i = 0; i < z1 / fs; i++) for (const s of [-1, 1]) { const z = 1.3 + i * fs; if (z > z1 - 0.4 || lz.some((l) => Math.abs(l - z) < 0.7)) continue; b.anchor = [s * hx, z]; if (act >= 3 && i % 2) b.torus(0.27, 0.1, s * (hx + 0.25), -0.38, z, '#2a2c2e', { ry: Math.PI / 2, seg: 14 }); else b.add(new THREE.CapsuleGeometry(0.1, 0.36, 3, 8), 1, 1, 1, s * (hx + 0.25), -0.36, z, i % 2 ? FOAM : RED).rod([s * (hx + 0.2), -0.1, z], [s * (hx + 0.1), 0.06, z], 0.012, FOAM); }
   for (const s of [-1, 1]) for (const z of [0.9, z1 - 0.9]) { b.anchor = [s * hx, z]; b.box(0.07, 0.08, 0.3, s * (hx + 0.07), 0.13, z, STEEL).box(0.06, 0.07, 0.08, s * (hx + 0.07), 0.08, z, STEEL); }
   return b.build();
+}
+
+// Schablonenschrift für die Decksbereiche: 2 Spalten x 4 Zeilen
+function stencils() {
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 512; const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, 1024, 512); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  ['SUDHAUS', 'KÜHLUNG', 'TRICHTEREI', 'LEERGUT', 'VERSAND', 'MALZLAGER', 'HOPFEN', 'FEIERABEND'].forEach((t, i) => { g.font = '900 84px Impact, "DejaVu Sans Condensed", sans-serif'; g.fillText(t, (i % 2) * 512 + 256, ((i / 2) | 0) * 128 + 68, 470); });
+  const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return t;
 }
 
 export function createBoat(U, atlas) {
@@ -128,6 +144,7 @@ export function createBoat(U, atlas) {
   atlas.region('name', 700, 128, (g, w, h) => { g.fillStyle = '#14213d'; g.fillRect(0, 0, w, h); g.strokeStyle = '#f5b700'; g.lineWidth = 6; g.strokeRect(9, 9, w - 18, h - 18); g.fillStyle = '#fff6dc'; g.font = 'italic 900 66px Georgia, "DejaVu Serif", serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('MS Dosenperle', w / 2, h / 2 + 3); });
   const boatGroup = new THREE.Group(), deckGroup = new THREE.Group(); boatGroup.name = 'boat'; deckGroup.name = 'deck'; boatGroup.add(deckGroup);
   const { mesh, signs } = cabin(U, atlas); boatGroup.add(mesh);
+  U.uStencil.value = stencils();
   const deckMat = matte(U, { mode: 'deck', rough: 0.72 }); const deck = new THREE.Mesh(new THREE.BufferGeometry(), deckMat); deck.castShadow = deck.receiveShadow = true; deck.frustumCulled = false; deckGroup.add(deck);
   let from = null, to = ACTS[0].deck, k = 1;
   function setDeck(act, animate) {

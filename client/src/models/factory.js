@@ -1,14 +1,15 @@
 // Gebäude-Instanzierung: je Teiltyp ein InstancedMesh. Bänder mit Kurven aus Nachbarschaft, Einlässe, Statuslampen, Umriss, Vorschau, Icons.
 import * as THREE from 'three';
-import { BUILDINGS, DIRS, outCell } from '../../../shared/defs.js';
-import { Geo, PAL as C, Inst, solidMat, glassMat, hull, clamp, each } from './kit.js';
+import { BUILDINGS, DIRS, outCell, fmt } from '../../../shared/defs.js';
+import { Geo, PAL as C, Inst, solidMat, glassMat, hull, lodGeo, clamp, each } from './kit.js';
+import { MKDEF, mkGeo, turboGeo } from './mk.js';
 import { MODELS, chuteGeo, inletGeo, beltFrame, cornerFrame, beltSurface, splitterParts, tunnelGeo } from './buildings.js';
 
 const key = (x, z) => (x + 512) * 1024 + (z + 512);
 const CONV = { belt: 1, splitter: 1, tunnel: 1 };
 const B = new THREE.Matrix4(), L = new THREE.Matrix4(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), SC = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), O = new THREE.Object3D();
 const PIV = new THREE.Vector3(1, 1, 1);
-export const hasChute = (b) => !CONV[b] && !['pfand', 'loo', 'solar', 'dj', 'moonfunnel'].includes(b);
+export const hasChute = (b) => !CONV[b] && !['pfand', 'loo', 'solar', 'dj', 'moonfunnel', 'versand'].includes(b);
 export const chuteX = (b, r) => BUILDINGS[b].size % 2 ? 0 : (r === 1 || r === 2 ? 0.5 : -0.5);
 
 export function beltTexture() {
@@ -25,28 +26,31 @@ export function modelDefs() {
   defs.splitter = { h: 1, light: null, parts: [{ geo: sa.build(), n: 1 }, { geo: sb.build({ ao: 0 }), n: 1, anim: (o, c) => { o.position.y = 0.84; o.rotation.y = Math.sin(c.t * 2.4) * 0.35; } }] };
   defs.tunnel = { h: 0.8, variants: [tunnelGeo(false).build(), tunnelGeo(true).build()] };
   defs.belt = { h: 0.36, frames: [beltFrame().build(), cornerFrame(1).build(), cornerFrame(-1).build()], surf: [beltSurface(THREE, 0), beltSurface(THREE, 1), beltSurface(THREE, -1)] };
-  defs.chute = chuteGeo().build(); defs.inlet = inletGeo().build();
+  defs.chute = chuteGeo().build(); defs.inlet = inletGeo().build(); defs.turbo = turboGeo();
   return defs;
 }
-const ctx = () => ({ t: 0, p: 0, run: 0, ph: 0, buf: 0, fill: 0, st: 1, seed: 0 });
+const ctx = () => ({ t: 0, p: 0, run: 0, ph: 0, buf: 0, fill: 0, st: 1, seed: 0, ord: 0 });
 function local(part, c, i) { O.position.set(0, 0, 0); O.rotation.order = 'XYZ'; O.rotation.set(0, 0, 0); O.scale.set(1, 1, 1); if (part.anim) part.anim(O, c, i); O.updateMatrix(); return O.matrix; }
 
+const FR = new THREE.Frustum(), SP = new THREE.Sphere(), PM = new THREE.Matrix4(), FAR = 36 * 36, LOD = 23 * 23, NEAR = 15 * 15, MKSPEED = [1, 1.7, 2.7];
 export class Factory {
-  constructor(parent, fx) {
+  constructor(parent, fx, cam) {
+    this.cam = cam; this.mk = {}; this.order = null; this.orderOn = 0; this.loc = null; this.turbos = [];
     this.parent = parent; this.fx = fx; this.recs = new Map(); this.grid = new Map(); this.types = {}; this.first = true; this.gen = 0; this.t = 0; this.capFill = 40; this.tunnels = 0; this.dirty = false; this.belts = []; this.tuns = []; this.splits = []; this.lamps = []; this.chs = []; this.ins = [];
     this.tex = beltTexture(); this.beltMat = new THREE.MeshStandardMaterial({ map: this.tex, roughness: 0.8 });
     const lg = new THREE.IcosahedronGeometry(0.075, 1); this.lamp = new Inst(parent, lg, new THREE.MeshBasicMaterial({ toneMapped: false }), { cap: 64, color: true, cast: false, recv: false });
     const mg = new Geo(); mg.cyl(0.03, 0.04, 0.12, 0, -0.17, 0, C.dark, { seg: 6 }); mg.cyl(0.1, 0.1, 0.05, 0, -0.09, 0, C.dark, { seg: 10 }); this.mast = new Inst(parent, mg.build({ ao: 0 }), solidMat(), { cap: 64, cast: false });
     const D = modelDefs(); this.chutes = new Inst(parent, D.chute, solidMat(), { cap: 64 }); this.inlets = new Inst(parent, D.inlet, solidMat(), { cap: 64 });
-    this.bf = D.belt.frames.map((g) => new Inst(parent, g, solidMat(), { cap: 128 })); this.bs = D.belt.surf.map((g) => new Inst(parent, g, this.beltMat, { cap: 128, cast: false })); this.tn = D.tunnel.variants.map((g) => new Inst(parent, g, solidMat(), { cap: 16 }));
+    this.bf = D.belt.frames.map((g) => new Inst(parent, g, solidMat(), { cap: 128 })); this.bfl = D.belt.frames.map((g) => new Inst(parent, lodGeo(g, 0.12), solidMat(), { cap: 128, cast: false })); this.bs = D.belt.surf.map((g) => new Inst(parent, g, this.beltMat, { cap: 128, cast: false })); this.turbo = new Inst(parent, D.turbo, solidMat(), { cap: 32, cast: false }); this.tn = D.tunnel.variants.map((g) => new Inst(parent, g, solidMat(), { cap: 16 }));
   }
-  type(b) { let y = this.types[b]; if (!y) { const d = modelDefs()[b]; y = this.types[b] = { b, d, recs: [], dirty: true, meshes: d.parts.map((p) => new Inst(this.parent, p.geo, p.glass ? glassMat() : solidMat(), { cap: 8 * p.n, cast: p.cast !== false && !p.glass, recv: !p.glass, order: p.glass ? 3 : 0 })) }; } return y; }
+  type(b) { let y = this.types[b]; if (!y) { const d = modelDefs()[b]; y = this.types[b] = { b, d, recs: [], dirty: true, meshes: d.parts.map((p) => new Inst(this.parent, p.geo, p.glass ? glassMat() : solidMat(), { cap: 8 * p.n, cast: p.cast !== false && !p.glass, recv: !p.glass, order: p.glass ? 3 : 0 })) }; y.low = d.parts.map((p) => p.glass || p.geo.index.count < 900 ? null : new Inst(this.parent, lodGeo(p.geo, 0.12), solidMat(), { cap: 8 * p.n, cast: p.cast !== false })); } return y; }
   sync(list, machines) {
     const g = ++this.gen; let changed = false;
     this._f ||= (p) => {
       let r = this.recs.get(p.id);
-      if (!r) { const s = BUILDINGS[p.b].size; r = { id: p.id, b: p.b, x: p.x, z: p.z, r: p.r, s, cx: p.x + s / 2, cz: p.z + s / 2, h: modelDefs()[p.b].h, born: this.first ? -9 : this.t, c: ctx(), tp: 0, m: new THREE.Matrix4(), corner: 0, exit: 0, pop: true, next: 0 }; r.c.seed = (p.x * 7.13 + p.z * 3.77) % 6.28; r.c.buf = 0; this.recs.set(p.id, r); this._ch = true; if (!this.first) this.fx && this.fx('dust', { x: r.cx, y: 0, z: r.cz, s }); }
-      else if (r.r !== p.r || r.x !== p.x || r.z !== p.z) { r.r = p.r; r.x = p.x; r.z = p.z; r.cx = p.x + r.s / 2; r.cz = p.z + r.s / 2; r.born = this.t - 0.15; r.pop = true; this._ch = true; }
+      if (!r) { const s = BUILDINGS[p.b].size; r = { id: p.id, b: p.b, x: p.x, z: p.z, r: p.r, lv: p.lv || 1, vis: true, far: false, lod: false, s, cx: p.x + s / 2, cz: p.z + s / 2, h: modelDefs()[p.b].h, born: this.first ? -9 : this.t, c: ctx(), tp: 0, m: new THREE.Matrix4(), corner: 0, exit: 0, pop: true, next: 0 }; r.c.seed = (p.x * 7.13 + p.z * 3.77) % 6.28; r.c.buf = 0; this.recs.set(p.id, r); this._ch = true; if (!this.first) this.fx && this.fx('dust', { x: r.cx, y: 0, z: r.cz, s }); }
+      else if (r.lv !== (p.lv || 1)) { const up = (p.lv || 1) > r.lv; r.lv = p.lv || 1; r.born = this.t - 0.1; r.pop = true; this._ch = true; if (up && this.fx) this.fx('upgrade', { x: r.cx, y: r.h * 0.75, z: r.cz, s: r.s, lv: r.lv }); }
+      if (r.gen && (r.r !== p.r || r.x !== p.x || r.z !== p.z)) { r.r = p.r; r.x = p.x; r.z = p.z; r.cx = p.x + r.s / 2; r.cz = p.z + r.s / 2; r.born = this.t - 0.15; r.pop = true; this._ch = true; }
       r.gen = this.gen;
     };
     this._ch = false; each(list, this._f); changed = this._ch;
@@ -60,10 +64,10 @@ export class Factory {
   }
   rebuild() {
     this.grid.clear(); this.tunnels = 0; for (const k in this.types) { this.types[k].recs.length = 0; this.types[k].dirty = true; }
-    this.belts = []; this.tuns = []; this.splits = []; this.lamps = []; this.chs = []; this.ins = [];
+    this.belts = []; this.tuns = []; this.splits = []; this.lamps = []; this.chs = []; this.ins = []; for (const k in this.mk) this.mk[k].recs.length = 0; this.turbos = [];
     for (const r of this.recs.values()) {
       for (let i = 0; i < r.s; i++) for (let j = 0; j < r.s; j++) this.grid.set(key(r.x + i, r.z + j), r);
-      if (r.b === 'belt') this.belts.push(r); else if (r.b === 'tunnel') this.tuns.push(r); else { this.type(r.b).recs.push(r); if (r.b === 'splitter') this.splits.push(r); else { this.lamps.push(r); if (hasChute(r.b)) this.chs.push(r); } }
+      if (r.b === 'belt') this.belts.push(r); else if (r.b === 'tunnel') this.tuns.push(r); else { this.type(r.b).recs.push(r); if (r.b === 'splitter') this.splits.push(r); else { this.lamps.push(r); if (r.lv > 1 && MKDEF[r.b]) { const k = r.b + r.lv; (this.mk[k] ||= { recs: [], inst: new Inst(this.parent, mkGeo(r.b, r.lv), solidMat(), { cap: 8, cast: r.s > 2 }), low: new Inst(this.parent, lodGeo(mkGeo(r.b, r.lv), 0.13), solidMat(), { cap: 8, cast: false }) }).recs.push(r); this.turbos.push(r); } if (hasChute(r.b)) this.chs.push(r); } }
     }
     this.tunnels = this.tuns.length;
     const at = (x, z) => this.grid.get(key(x, z));
@@ -78,22 +82,46 @@ export class Factory {
     this.dirty = true;
   }
   /** Zelle zeigt Items? (unter Deck nicht) */
-  shows(x, z, o) { if (!this.tunnels) { o.tun = null; return true; } const g = this.grid.get(key(x, z)); if (o.tun && this.recs.get(o.tun.id) !== o.tun) o.tun = null; if (g && g.mate) { o.tun = g; return true; } if (o.tun) { if (g !== o.tun.mate) return false; o.tun = null; } return !!g; }
+  shows(x, z, o) { const g = this.grid.get(key(x, z)); if (!this.tunnels) { o.tun = null; return !g || g.vis; } if (o.tun && this.recs.get(o.tun.id) !== o.tun) o.tun = null; if (g && g.mate) { o.tun = g; return g.vis; } if (o.tun) { if (g !== o.tun.mate) return false; o.tun = null; } return !!g && g.vis; }
   base(r, t) { const a = t - r.born; let sx = 1, sy = 1; if (a < 0.6) { const e = Math.exp(-a * 7); sy = 1 - e * Math.cos(a * 22) * 0.95; sx = 1 + e * Math.cos(a * 22) * 0.28; if (sy < 0.05) sy = 0.05; } else r.pop = false; V.set(r.cx, 0, r.cz); Q.setFromAxisAngle(UP, r.r * Math.PI / 2); SC.set(sx, sy, sx); r.m.compose(V, Q, SC); }
   update(dt, t, beltSpeed) {
-    this.t = t; this.tex.offset.y = (this.tex.offset.y - dt * beltSpeed * 0.999) % 1; let pop = this.dirty; for (const r of this.recs.values()) if (r.pop) { this.base(r, t); pop = true; }
+    this.t = t; this.tex.offset.y = (this.tex.offset.y - dt * beltSpeed * 0.999) % 1; let pop = this.dirty; const cp = this.cam.position; this.cam.updateMatrixWorld(); FR.setFromProjectionMatrix(PM.multiplyMatrices(this.cam.projectionMatrix, this.cam.matrixWorldInverse));
+    for (const r of this.recs.values()) { if (r.pop) { this.base(r, t); pop = true; } const dx = r.cx - cp.x, dz = r.cz - cp.z, d = dx * dx + dz * dz, far = d > FAR && r.s < 3, lod = d > LOD * (r.s > 2 ? 1.7 : 1); let v = d < NEAR; if (!v) { SP.center.set(r.cx, r.h * 0.5, r.cz); SP.radius = r.s * 0.75 + r.h * 0.6 + 1; v = FR.intersectsSphere(SP); } if (v !== r.vis || far !== r.far || lod !== r.lod) { r.vis = v; r.far = far; r.lod = lod; pop = true; } }
     if (pop) { // statische Dinge nur bei Änderung
-      const n = [0, 0, 0]; for (let k = 0; k < 3; k++) { this.bf[k].need(this.belts.length); this.bs[k].need(this.belts.length); } for (const r of this.belts) { this.bf[r.corner].set(n[r.corner], r.m); this.bs[r.corner].set(n[r.corner]++, r.m); } for (let k = 0; k < 3; k++) { this.bf[k].setCount(n[k]); this.bs[k].setCount(n[k]); this.bf[k].flush(); this.bs[k].flush(); }
-      let e = 0, x = 0; for (const s of this.tn) s.need(this.tuns.length); for (const r of this.tuns) r.exit ? this.tn[1].set(x++, r.m) : this.tn[0].set(e++, r.m); this.tn[0].setCount(e); this.tn[1].setCount(x); this.tn[0].flush(); this.tn[1].flush();
-      this.chutes.setCount(this.chs.length); for (let i = 0; i < this.chs.length; i++) { const r = this.chs[i]; L.makeTranslation(chuteX(r.b, r.r), 0, r.s / 2); this.chutes.set(i, M.multiplyMatrices(r.m, L)); } this.chutes.flush();
-      this.inlets.setCount(this.ins.length); for (let i = 0; i < this.ins.length; i++) { const r = this.ins[i]; V.set(r.x, 0, r.z); Q.setFromAxisAngle(UP, r.r); this.inlets.set(i, M.compose(V, Q, PIV)); } this.inlets.flush();
-      this.mast.setCount(this.lamps.length); for (let i = 0; i < this.lamps.length; i++) { const r = this.lamps[i], l = modelDefs()[r.b].light; L.makeTranslation(l[0], l[1], l[2]); this.mast.set(i, M.multiplyMatrices(r.m, L)); } this.mast.flush();
+      const n = [0, 0, 0], a = [0, 0, 0], b = [0, 0, 0]; for (let k = 0; k < 3; k++) { this.bf[k].need(this.belts.length); this.bfl[k].need(this.belts.length); this.bs[k].need(this.belts.length); } for (const r of this.belts) { if (!r.vis) continue; r.lod ? this.bfl[r.corner].set(b[r.corner]++, r.m) : this.bf[r.corner].set(a[r.corner]++, r.m); this.bs[r.corner].set(n[r.corner]++, r.m); } for (let k = 0; k < 3; k++) { this.bf[k].setCount(a[k]); this.bfl[k].setCount(b[k]); this.bfl[k].flush(); this.bs[k].setCount(n[k]); this.bf[k].flush(); this.bs[k].flush(); }
+      let e = 0, x = 0; for (const s of this.tn) s.need(this.tuns.length); for (const r of this.tuns) if (r.vis) r.exit ? this.tn[1].set(x++, r.m) : this.tn[0].set(e++, r.m); this.tn[0].setCount(e); this.tn[1].setCount(x); this.tn[0].flush(); this.tn[1].flush();
+      let q = 0; this.chutes.need(this.chs.length); for (const r of this.chs) { if (!r.vis) continue; L.makeTranslation(chuteX(r.b, r.r), 0, r.s / 2); this.chutes.set(q++, M.multiplyMatrices(r.m, L)); } this.chutes.setCount(q); this.chutes.flush();
+      q = 0; this.inlets.need(this.ins.length); for (const r of this.ins) { if (!r.rec.vis || r.rec.far) continue; V.set(r.x, 0, r.z); Q.setFromAxisAngle(UP, r.r); this.inlets.set(q++, M.compose(V, Q, PIV)); } this.inlets.setCount(q); this.inlets.flush();
+      q = 0; this.mast.need(this.lamps.length); for (const r of this.lamps) { if (!r.vis) continue; const l = modelDefs()[r.b].light; L.makeTranslation(l[0], l[1], l[2]); this.mast.set(q++, M.multiplyMatrices(r.m, L)); } this.mast.setCount(q); this.mast.flush();
+      for (const k in this.mk) { const e = this.mk[k]; q = 0; let w = 0; e.inst.need(e.recs.length); e.low.need(e.recs.length); for (const r of e.recs) if (r.vis) r.lod ? e.low.set(w++, r.m) : e.inst.set(q++, r.m); e.inst.setCount(q); e.inst.flush(); e.low.setCount(w); e.low.flush(); }
     }
-    for (const r of this.recs.values()) { if (CONV[r.b]) { r.c.t = t; continue; } const c = r.c; c.t = t; const passive = r.b === 'loo' || r.b === 'solar' || r.b === 'dj', on = passive ? 1 : r.known && c.st === 0 ? 1 : 0; c.run += (on - c.run) * Math.min(1, dt * 6); if (c.run < 0.01) c.run = on ? 0.01 : 0; c.ph += dt * c.run; let d = (r.tp - c.p) % 1; if (d < -0.5) d += 1; if (d > 0) c.p = (c.p + d * Math.min(1, dt * 14)) % 1; else if (d < -0.02) c.p = Math.max(0, c.p + d * Math.min(1, dt * 4)); c.fill += (clamp(c.buf / this.capFill) - c.fill) * Math.min(1, dt * 5);
-      const D = modelDefs()[r.b]; if (this.fx && t > r.next) this.emit(r, D, t); }
-    for (const k in this.types) { const y = this.types[k], P = y.d.parts; for (let j = 0; j < P.length; j++) { const p = P[j], s = y.meshes[j]; if (!p.anim && !pop) continue; s.setCount(y.recs.length * p.n); let q = 0; for (let i = 0; i < y.recs.length; i++) { const r = y.recs[i]; for (let a = 0; a < p.n; a++) s.set(q++, p.anim ? M.multiplyMatrices(r.m, local(p, r.c, a)) : r.m); } if (q) s.flush(); } }
-    const s = this.lamp; s.setCount(this.lamps.length); for (let i = 0; i < this.lamps.length; i++) { const r = this.lamps[i], l = modelDefs()[r.b].light, st = r.known ? r.c.st : r.b === 'loo' || r.b === 'solar' || r.b === 'dj' ? 0 : 1, bl = st >= 2 ? 0.55 + 0.45 * Math.sign(Math.sin(t * 9)) : 1; SC.setScalar(st >= 2 ? 1.25 + 0.15 * bl : 1); V.set(l[0], l[1], l[2]); L.compose(V, Q.identity(), SC); s.set(i, M.multiplyMatrices(r.m, L)); st === 0 ? s.rgb(i, 0.1, 0.95, 0.25) : st === 1 ? s.rgb(i, 1, 0.68, 0.02) : s.rgb(i, 0.12 + 0.88 * bl, 0.03, 0.02); } if (this.lamps.length) s.flush();
+    for (const r of this.recs.values()) { if (CONV[r.b]) { r.c.t = t; continue; } const c = r.c; c.t = t; const passive = r.b === 'loo' || r.b === 'solar' || r.b === 'dj', on = passive ? 1 : r.known && c.st === 0 ? 1 : 0; c.run += (on - c.run) * Math.min(1, dt * 6); if (c.run < 0.01) c.run = on ? 0.01 : 0; c.ph += dt * c.run * MKSPEED[r.lv - 1]; if (r.b === 'versand') c.ord += (this.orderOn - c.ord) * Math.min(1, dt * 3); let d = (r.tp - c.p) % 1; if (d < -0.5) d += 1; if (d > 0) c.p = (c.p + d * Math.min(1, dt * 14)) % 1; else if (d < -0.02) c.p = Math.max(0, c.p + d * Math.min(1, dt * 4)); c.fill += (clamp(c.buf / this.capFill) - c.fill) * Math.min(1, dt * 5);
+      const D = modelDefs()[r.b]; if (this.fx && t > r.next && r.vis && !r.far) this.emit(r, D, t); }
+    for (const k in this.types) { const y = this.types[k], P = y.d.parts; for (let j = 0; j < P.length; j++) { const p = P[j], s = y.meshes[j]; if (!p.anim && !pop) continue; const lo = y.low[j]; s.need(y.recs.length * p.n); if (lo) lo.need(y.recs.length * p.n); let q = 0, w = 0; for (let i = 0; i < y.recs.length; i++) { const r = y.recs[i]; if (!r.vis || (r.far && p.anim && p.cast === false)) continue; for (let a = 0; a < p.n; a++) { const m = p.anim ? M.multiplyMatrices(r.m, local(p, r.c, a)) : r.m; if (lo && r.lod) lo.set(w++, m); else s.set(q++, m); } } s.setCount(q); if (q) s.flush(); if (lo) { lo.setCount(w); if (w) lo.flush(); } } }
+    { let q = 0; this.turbo.need(this.turbos.length * 2); for (const r of this.turbos) { if (!r.vis || r.far) continue; const T = MKDEF[r.b].turbo; for (let j = 0; j < r.lv - 1; j++) { const [x, yy, z, ry, sc] = T[j]; if (sc < 0.01) continue; O.position.set(x, yy, z); O.rotation.order = 'YXZ'; O.rotation.set(0, ry, -r.c.ph * 6); O.scale.setScalar(sc); O.updateMatrix(); this.turbo.set(q++, M.multiplyMatrices(r.m, O.matrix)); } } this.turbo.setCount(q); if (q) this.turbo.flush(); }
+    this.updateSign(); this.updateLocate(t);
+    const s = this.lamp; let nl = 0; s.need(this.lamps.length); for (const r of this.lamps) { if (!r.vis) continue; const i = nl++, l = modelDefs()[r.b].light, st = r.known ? r.c.st : r.b === 'loo' || r.b === 'solar' || r.b === 'dj' ? 0 : 1, bl = st >= 2 ? 0.55 + 0.45 * Math.sign(Math.sin(t * 9)) : 1; SC.setScalar(st >= 2 ? 1.25 + 0.15 * bl : 1); V.set(l[0], l[1], l[2]); L.compose(V, Q.identity(), SC); s.set(i, M.multiplyMatrices(r.m, L)); st === 0 ? s.rgb(i, 0.1, 0.95, 0.25) : st === 1 ? s.rgb(i, 1, 0.68, 0.02) : s.rgb(i, 0.12 + 0.88 * bl, 0.03, 0.02); } s.setCount(nl); if (nl) s.flush();
     this.dirty = false;
+  }
+  /** Auftrag für die Versandstege: {kind,n,done} oder null */
+  setOrder(o) { this.order = o || null; this.orderOn = o ? 1 : 0; this.signDirty = true; }
+  updateSign() {
+    const y = this.types.versand; if (!y || !y.recs.length) { if (this.sign) this.sign.setCount(0); return; }
+    if (!this.sign) { const cv = this.signCv = document.createElement('canvas'); cv.width = 384; cv.height = 256; const tx = this.signTex = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4; this.sign = new Inst(this.parent, new THREE.PlaneGeometry(1.12, 0.75), new THREE.MeshStandardMaterial({ map: tx, emissiveMap: tx, emissive: '#ffffff', emissiveIntensity: 0.08, roughness: 0.9 }), { cap: 4, cast: false }); this.signDirty = true; }
+    if (this.signDirty) { this.signDirty = false; drawSign(this.signCv, this.order); this.signTex.needsUpdate = true; }
+    let q = 0; const p = modelDefs().versand.sign; this.sign.need(y.recs.length); for (const r of y.recs) { if (!r.vis) continue; L.makeTranslation(p[0], p[1], p[2]); this.sign.set(q++, M.multiplyMatrices(r.m, L)); } this.sign.setCount(q); if (q) this.sign.flush();
+  }
+  /** Alle Gebäude eines Typs dur Sekunden durch alles hindurch zeigen. Liefert deren Anzahl. */
+  locate(b, dur = 3) {
+    this.unlocate(); const L0 = this.loc = { b, end: this.t + dur, t0: this.t, m: [], recs: [...this.recs.values()].filter((r) => r.b === b) }; if (!L0.recs.length) { this.loc = null; return 0; }
+    this.locMat ||= new THREE.MeshBasicMaterial({ color: '#ffc21a', transparent: true, opacity: 0.45, depthTest: false, depthWrite: false, toneMapped: false, fog: false }); this.locArrow ||= (() => { const g = new Geo(); g.cyl(0.42, 0, 0.7, 0, 0, 0, '#fff', { seg: 4 }); g.box(0.26, 0.5, 0.26, 0, 0.66, 0, '#fff'); return g.build({ ao: 0 }); })(); this.arrowMat ||= new THREE.MeshBasicMaterial({ color: '#ffd23a', depthTest: false, transparent: true, toneMapped: false, fog: false });
+    const Y = b === 'belt' || b === 'tunnel' ? null : this.type(b); const src = b === 'belt' ? [...this.bf, ...this.bfl] : b === 'tunnel' ? this.tn : [...Y.meshes, ...Y.low].filter((s, i) => { const p = Y.d.parts[i % Y.d.parts.length]; return s && !p.glass && p.n === 1 && p.cast !== false; }); for (const s of src) { const i = new Inst(this.parent, s.geo, this.locMat, { cap: Math.max(1, L0.recs.length), cast: false, recv: false, order: 30 }); i.src = s; L0.m.push(i); } L0.ar = new Inst(this.parent, this.locArrow, this.arrowMat, { cap: L0.recs.length, cast: false, recv: false, order: 31 }); return L0.recs.length;
+  }
+  unlocate() { if (!this.loc) return; for (const i of [...this.loc.m, this.loc.ar]) { this.parent.remove(i.mesh); i.mesh.dispose(); } this.loc = null; }
+  updateLocate(t) {
+    const l = this.loc; if (!l) return; if (t > l.end) { this.unlocate(); return; } const k = Math.min(1, (t - l.t0) * 6, (l.end - t) * 3); this.locMat.opacity = k * (0.34 + 0.2 * Math.sin((t - l.t0) * 9)); this.arrowMat.opacity = k;
+    for (const i of l.m) { const n = i.src.mesh.count; i.need(n); i.mesh.instanceMatrix.array.set(i.src.mesh.instanceMatrix.array.subarray(0, n * 16)); i.setCount(n); i.flush(); }
+    let q = 0; const cp = this.cam.position; for (const r of l.recs) { if (this.recs.get(r.id) !== r) continue; const s = clamp(Math.hypot(r.cx - cp.x, r.cz - cp.z) / 14, 0.55, 2.6); V.set(r.cx, r.h + 0.35 + s * 0.3 * Math.abs(Math.sin(t * 5)), r.cz); Q.setFromAxisAngle(UP, t * 2); SC.setScalar(s); l.ar.set(q++, M.compose(V, Q, SC)); } l.ar.setCount(q); l.ar.flush();
   }
   /** Punkt aus lokalen Modellkoordinaten in Welt */
   world(r, p, out) { return out.set(p[0], p[1], p[2]).applyMatrix4(r.m); }
@@ -107,12 +135,21 @@ export class Factory {
     else if (D.notes && Math.random() < 0.35) { this.world(r, D.notes, w); this.fx('note', w); }
     else r.next = t + 0.5;
   }
-  dispose() { for (const k in this.types) for (const m of this.types[k].meshes) { this.parent.remove(m.mesh); m.mesh.dispose(); } for (const m of [this.lamp, this.mast, this.chutes, this.inlets, ...this.bf, ...this.bs, ...this.tn]) { this.parent.remove(m.mesh); m.mesh.dispose(); } this.tex.dispose(); this.beltMat.dispose(); }
+  dispose() { this.unlocate(); for (const k in this.mk) { for (const i of [this.mk[k].inst, this.mk[k].low]) { this.parent.remove(i.mesh); i.mesh.dispose(); } } if (this.sign) { this.sign.dispose(); this.sign.mat.dispose(); this.signTex.dispose(); } this.locMat?.dispose(); this.arrowMat?.dispose(); this.locArrow?.dispose(); for (const k in this.types) for (const m of [...this.types[k].meshes, ...this.types[k].low]) { if (!m) continue; this.parent.remove(m.mesh); m.mesh.dispose(); } for (const m of [this.lamp, this.mast, this.chutes, this.inlets, this.turbo, ...this.bf, ...this.bfl, ...this.bs, ...this.tn]) { this.parent.remove(m.mesh); m.mesh.dispose(); } this.tex.dispose(); this.beltMat.dispose(); }
 }
 
+const KIND = { cold: ['#1f7fa6', 'KALTES BIER'], warm: ['#c4602a', 'WARMES BIER'], premium: ['#c98a00', 'EDELHELL'], hops: ['#3d7a34', 'HOPFEN'], empty: ['#5b6770', 'LEERGUT'], malt: ['#a8703f', 'MALZ'] };
+function drawSign(cv, o) {
+  const c = cv.getContext('2d'), W = cv.width, H = cv.height, f = (s, x, y, px, col, w) => { c.font = `900 ${px}px "Arial Black","DejaVu Sans",sans-serif`; c.fillStyle = col; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(s, x, y, w); };
+  if (!o) { c.fillStyle = '#b3301a'; c.fillRect(0, 0, W, H); c.strokeStyle = '#fff6dc'; c.lineWidth = 10; c.strokeRect(12, 12, W - 24, H - 24); f('GESCHLOSSEN', W / 2, 98, 46, '#fff6dc', W - 50); f('Kein Auftrag', W / 2, 168, 34, '#ffd9a0', W - 60); return; }
+  const [col, name] = KIND[o.kind] || [C.night, String(o.kind || 'AUFTRAG').toUpperCase()]; c.fillStyle = '#fff6dc'; c.fillRect(0, 0, W, H); c.fillStyle = col; c.fillRect(0, 0, W, 62); f('GESUCHT', W / 2, 33, 40, '#fff', W - 40);
+  c.save(); c.translate(82, 142); c.fillStyle = col; if (o.kind === 'hops') { for (let r = 0; r < 4; r++) for (let i = 0; i <= (r % 2); i++) { c.beginPath(); c.ellipse((i - (r % 2) / 2) * 34, -36 + r * 22, 24, 16, 0, 0, 7); c.fill(); } } else { c.beginPath(); c.roundRect(-30, -48, 60, 96, 10); c.fill(); c.fillStyle = '#cfd6da'; c.fillRect(-24, -56, 48, 9); c.fillRect(-24, 47, 48, 8); c.fillStyle = '#fff6dc'; if (o.kind === 'empty') { c.lineWidth = 7; c.strokeStyle = '#fff6dc'; c.beginPath(); c.moveTo(-30, -14); c.lineTo(-6, 2); c.lineTo(-22, 18); c.lineTo(16, 30); c.moveTo(30, -26); c.lineTo(8, -8); c.lineTo(30, 6); c.stroke(); } else { c.beginPath(); c.ellipse(0, 0, 22, 28, 0, 0, 7); c.fill(); f(o.kind === 'premium' ? '★' : o.kind === 'cold' ? '❄' : '●', 0, 2, 32, col, 40); } } c.restore();
+  const n = o.n || 0, d = Math.min(n, o.done || 0), S = (v) => fmt(v); f(name, 252, 104, 38, col, 232); f(S(d), 252, 148, 40, '#14213d', 220); f('von ' + S(n), 252, 186, 26, '#5b6770', 220);
+  c.fillStyle = '#d9cba4'; c.fillRect(20, 214, W - 40, 26); c.fillStyle = '#35a04a'; c.fillRect(20, 214, (W - 40) * (n ? d / n : 0), 26); c.strokeStyle = '#14213d'; c.lineWidth = 4; c.strokeRect(20, 214, W - 40, 26);
+}
 /** Statisches Gesamtmodell in Ruhepose (Vorschau, Icons) */
 export function posed(b, r = 0, mat = null) {
-  const D = modelDefs(), d = D[b], g = new THREE.Group(), c = ctx(); c.run = 0.9; c.p = 0.35; c.ph = 0.4; c.fill = 0.8; c.st = 0; c.t = 0.6;
+  const D = modelDefs(), d = D[b], g = new THREE.Group(), c = ctx(); c.run = 0.9; c.p = 0.35; c.ph = 0.4; c.fill = 0.8; c.st = 0; c.ord = 0.35; c.t = 0.6;
   const put = (geo, m, mt) => { const x = new THREE.Mesh(geo, mat || mt || solidMat()); x.matrixAutoUpdate = false; if (m) x.matrix.copy(m); g.add(x); return x; };
   if (b === 'belt') { put(d.frames[0]); g.userData.surf = put(d.surf[0]); } else if (b === 'tunnel') put(d.variants[0]); else for (const p of d.parts) for (let i = 0; i < p.n; i++) put(p.geo, local(p, c, i), p.glass ? glassMat() : null);
   if (hasChute(b)) put(D.chute, L.makeTranslation(chuteX(b, r), 0, BUILDINGS[b].size / 2)); return g;
@@ -140,7 +177,7 @@ export class Highlight {
   }
   get(k, make) { let g = this.cache.get(k); if (!g) { g = new THREE.Group(); for (const [geo, m] of make()) { const x = new THREE.Mesh(hull(geo), this.mat); x.matrixAutoUpdate = false; if (m) x.matrix.copy(m); g.add(x); } this.cache.set(k, g); } return g; }
   show(k, make, m) { if (this.cur !== k) { this.g.clear(); this.g.add(this.get(k, make)); this.cur = k; } this.g.matrix.copy(m); this.g.matrixWorldNeedsUpdate = true; this.g.visible = true; }
-  building(r) { this.w.value = 0.035; const k = r.b + (r.b === 'belt' ? r.corner : r.b === 'tunnel' ? r.exit : chuteX(r.b, r.r)); this.show(k, () => { const D = modelDefs(), d = D[r.b]; if (r.b === 'belt') return [[d.frames[r.corner]]]; if (r.b === 'tunnel') return [[d.variants[r.exit]]]; const o = d.parts.filter((p) => p.n === 1 && !p.glass && p.cast !== false).map((p) => [p.geo, local(p, r.c, 0).clone()]); if (hasChute(r.b)) o.push([D.chute, new THREE.Matrix4().makeTranslation(chuteX(r.b, r.r), 0, r.s / 2)]); return o; }, r.m); }
+  building(r) { this.w.value = 0.035; const k = r.b + 'L' + r.lv + (r.b === 'belt' ? r.corner : r.b === 'tunnel' ? r.exit : chuteX(r.b, r.r)); this.show(k, () => { const D = modelDefs(), d = D[r.b]; if (r.b === 'belt') return [[d.frames[r.corner]]]; if (r.b === 'tunnel') return [[d.variants[r.exit]]]; const o = d.parts.filter((p) => p.n === 1 && !p.glass && p.cast !== false).map((p) => [p.geo, local(p, r.c, 0).clone()]); if (r.lv > 1 && MKDEF[r.b]) o.push([mkGeo(r.b, r.lv)]); if (hasChute(r.b)) o.push([D.chute, new THREE.Matrix4().makeTranslation(chuteX(r.b, r.r), 0, r.s / 2)]); return o; }, r.m); }
   hide() { this.g.visible = false; }
   dispose() { for (const g of this.cache.values()) g.children.forEach((m) => m.geometry.dispose()); this.mat.dispose(); }
 }

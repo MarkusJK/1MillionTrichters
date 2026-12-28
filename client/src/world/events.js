@@ -28,12 +28,12 @@ export function createEvents(U, mats, atlas, signMat, wave) {
     grp, get k() { return k; }, get type() { return type; },
     set(t) { if (t) { type = t; if (t === 'wapo' && !boat) makeBoat(); if (t === 'richard' && !cans) makeCans(); if (t === 'sync' && !stage) makeStage(); this.on = true; } else this.on = false; },
     on: false,
-    update(dt, t) {
+    update(dt, t, cam) {
       k += ((this.on ? 1 : 0) - k) * Math.min(1, dt * 2.2); if (k < 0.004 && !this.on) { k = 0; type = null; }
-      const D = U.uDeck.value; approach = lerp(approach, this.on && type === 'wapo' ? 1 : 0, Math.min(1, dt * 0.55));
+      const D = U.uDeck.value; light.distance = Math.max(46, D.x * 2.6); approach = lerp(approach, this.on && type === 'wapo' ? 1 : 0, Math.min(1, dt * 0.55));
       if (boat) { boat.visible = approach > 0.01; if (boat.visible) { const u = smooth(0, 1, approach), x = lerp(D.x + 52, D.x + 8.5, u), z = lerp(D.y + 62, D.y * 0.55, u); boat.position.set(x, wave(x, z, t) + 0.25, z); boat.rotation.set(Math.sin(t * 1.1) * 0.03 - (1 - u) * 0.07, Math.atan2(-(x - D.x * 0.2), D.y * 0.4 - z), Math.sin(t * 0.9) * 0.04, 'YXZ'); const f = Math.sin(t * 13) > 0 ? 1 : 0.12, sgn = Math.sin(t * 13) > 0 ? 1 : -1; blue.material.color.setRGB(0.35 * f * 4, 0.8 * f * 4, 4.5 * f); blue.position.x = sgn * 0.35; light.position.set(x, 4.5, z); light.color.set('#3f7dff'); } }
       if (stage) { stage.visible = type === 'sync';  stage.rotation.y = Math.sin(t * 1.4) * 0.12; stage.position.y = 0; }
-      if (cans) { cans.visible = type === 'richard'; if (cans.visible) { for (let i = 0; i < cp.length; i++) { const c = cp[i]; const y = 22 - ((c[2] * 24 + t * c[4]) % 24); M.compose(P.set(c[0] * (D.x + 3), y - 1.2, -6 + c[1] * (D.y + 8)), Q.setFromEuler(E.set(t * 3 + c[3], c[3], t * 2.2)), S.setScalar(Math.min(1, k * 1.2))); cans.setMatrixAt(i, M); } cans.instanceMatrix.needsUpdate = true; } }
+      if (cans) { cans.visible = type === 'richard'; if (cans.visible) { for (let i = 0; i < cp.length; i++) { const c = cp[i]; const y = 22 - ((c[2] * 24 + t * c[4]) % 24); M.compose(P.set(c[0] * Math.min(D.x + 3, 19) + clamp(cam.x, -Math.max(0, D.x - 16), Math.max(0, D.x - 16)), y - 1.2, D.y < 30 ? -6 + c[1] * (D.y + 8) : clamp(cam.z, 11, D.y - 15) + (c[1] - 0.5) * 36), Q.setFromEuler(E.set(t * 3 + c[3], c[3], t * 2.2)), S.setScalar(Math.min(1, k * 1.2))); cans.setMatrixAt(i, M); } cans.instanceMatrix.needsUpdate = true; } }
       if (type === 'wapo') light.intensity = approach * (Math.sin(t * 13) > 0 ? 260 : 30);
       else if (type === 'sync') { light.position.set(Math.sin(t) * D.x * 0.5, 5.5, D.y * 0.45); col.setHSL((t * 0.22) % 1, 0.9, 0.55); light.color.copy(col); light.intensity = k * 150 * (0.7 + 0.3 * Math.sin(t * 9)); }
       else light.intensity = 0;

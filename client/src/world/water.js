@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { WATER_Y } from '../../../shared/defs.js';
+import { DISC } from '../gameplay/physics.js';
 import { GLSL_SKY, GLSL_WAVE } from './common.js';
 
 export function createWater(U) {
   // Polares Gitter: innen fein, außen grob
-  const rings = [0]; let r = 0; while (r < 1300) { r += r < 60 ? 1.6 : Math.max(2, (r - 50) * 0.16); rings.push(r); }
+  const rings = [0]; let r = 0; while (r < 1300) { r += r < 76 ? 1.7 : Math.max(2, (r - 50) * 0.16); rings.push(r); }
   const SEG = 112, pos = [0, 0, 0], idx = [];
   for (let i = 1; i < rings.length; i++) for (let j = 0; j < SEG; j++) { const a = (j + (i % 2) * 0.5) / SEG * Math.PI * 2; pos.push(Math.sin(a) * rings[i], 0, Math.cos(a) * rings[i]); }
   for (let j = 0; j < SEG; j++) idx.push(0, 1 + j, 1 + (j + 1) % SEG);
@@ -20,7 +21,7 @@ export function createWater(U) {
     float sdBox(vec2 p,vec2 c,vec2 b){ vec2 d=abs(p-c)-b; return length(max(d,0.))+min(max(d.x,d.y),0.); }
     void main(){
       vec2 p=vW.xz; vec2 q=p+vec2(0.,uTravel); vec3 toC=cameraPosition-vW; float dist=length(toC); vec3 V=toC/dist;
-      vec2 dc=p-vec2(0.,14.); float dr=length(dc);
+      vec2 dc=p-vec2(0.,${DISC.z.toFixed(1)}); float dr=length(dc);
       float rimN=texture2D(uNoise,vec2(atan(dc.x,dc.y)*.9,.3)).r-.5; float rim=uDisc+rimN*5.-dr; if(rim<0.) discard;
       vec2 n1=texture2D(uNoise,q*.045+uTime*vec2(.008,.005)).gb-.5, n2=texture2D(uNoise,q*.13+uTime*vec2(-.017,.012)).gb-.5, n3=texture2D(uNoise,q*.41+uTime*vec2(.03,-.035)).gb-.5;
       float fd=1./(1.+dist*.018); vec2 nn=(n1*.55+n2*.55*mix(.5,1.,fd)+n3*.42*fd)*(.42+.42*uAmp);

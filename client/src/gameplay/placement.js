@@ -38,10 +38,10 @@ export function planPath(s, path, b = 'belt') {
   const occ = occupancy(s), out = []; let extra = 0, spent = 0;
   for (const c of path) {
     const have = occ.get(c.x + ',' + c.z);
-    if (have && have.b === b) { out.push({ ...c, ok: true, keep: have.r === c.r }); continue; }
+    if (have && have.b === b) { out.push({ ...c, ok: true, keep: have.r === c.r, turn: have.r !== c.r }); continue; }
     const v = validate(s, b, c.x, c.z, occ, extra, spent);
-    if (v.ok) { spent += price(s, b, extra); extra++; }
-    out.push({ ...c, ok: v.ok, reason: v.reason });
+    const cost = v.ok ? price(s, b, extra) : 0; if (v.ok) { spent += cost; extra++; }
+    out.push({ ...c, ok: v.ok, reason: v.reason, cost });
   }
   return { cells: out, cost: spent, count: extra };
 }

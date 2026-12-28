@@ -1,14 +1,16 @@
 // Fadenkreuz-Interaktion: Dosen, Sauger, Bordgeräte, Maschinen, Ping, Emote.
 import { BUILDINGS, GRILL, ITEMS, fmt } from '../../shared/defs.js';
 import { BEER } from './store.js';
+import { upgradeInfo, lvOf } from './gameplay/blueprint.js';
 import { lookDir, hitBuilding, hitPickup, hitFixture, inCone, hitWorld } from './gameplay/targeting.js';
 
-const accepts = (b, k) => { const d = BUILDINGS[b]; return b === 'storage' ? BEER.has(k) : !!(d.in?.[k] || d.anyOf?.includes(k)); };
+const accepts = (b, k, order) => { const d = BUILDINGS[b]; if (b === 'versand') return !!order && order.kind === k && (order.done || 0) < order.n; return b === 'storage' ? BEER.has(k) : !!(d.in?.[k] || d.anyOf?.includes(k)); };
+export const upText = (b, u) => (!u ? '' : u.max ? '' : !u.open ? '' : `[U] Mk ${u.next}: ${fmt(u.cost)} ${BUILDINGS[b].currency === 'pfand' ? 'Pfand' : 'Punkte'}${u.ok ? '' : ' (zu teuer)'}`);
 const ROLLBACK = 1500;
 
 export function createInteract({ store, send, player, models, ui, audio, toast }) {
   const pending = new Map();      // vorhergesagte Dosen: id → Zeitpunkt; bis der Server bestätigt unsichtbar
-  let prompt, promptAt = 0, suckAcc = 0, pickCd = 0, useCd = 0, emoteAt = 0, pingAt = 0, fullAt = 0, flights = [];
+  let prompt, promptAt = 0, suckAcc = 0, pickCd = 0, useCd = 0, emoteAt = 0, pingAt = 0, fullAt = 0, upAt = 0, upHold = 0, flights = [];
   const I = {
     target: null, enabled: true, pending,
     free: () => Math.max(0, Math.floor(store.stats.carryCap) - store.carried() - pending.size),
@@ -17,7 +19,7 @@ export function createInteract({ store, send, player, models, ui, audio, toast }
       if (!pending.size && !flights.length) return store.pickups;
       const e = player.eye, out = store.pickups.filter((p) => !pending.has(p.id));
       flights = flights.filter((f) => now - f.at < f.dur);
-      for (const { at, p, dur } of flights) { const k = (now - at) / dur, u = k * k; out.push({ ...p, w: 0, x: p.x + (e[0] - p.x) * u, y: p.y + (e[1] - 0.5 - p.y) * u + Math.sin(k * 3.14) * 0.25, z: p.z + (e[2] - p.z) * u }); }
+      for (const { at, p, dur, still } of flights) { if (still) { out.push(p); continue; } const k = Math.max(0, (now - at) / dur), u = k * k; out.push({ ...p, w: 0, x: p.x + (e[0] - p.x) * u, y: p.y + (e[1] - 0.5 - p.y) * u + Math.sin(k * 3.14) * 0.25, z: p.z + (e[2] - p.z) * u }); }
       return out;
     },
     setPrompt(t, sticky = 0) {
@@ -28,6 +30,17 @@ export function createInteract({ store, send, player, models, ui, audio, toast }
     ping() { const n = performance.now(); if (n - pingAt < 700) return; pingAt = n; const [x, y, z] = hitWorld(store.buildings, store.act, player.eye, dir()); send({ t: 'ping', x: r2(x), y: r2(y), z: r2(z) }); },
     emote(id = 'dosenbier') { const n = performance.now(); if (n - emoteAt < 2500) return false; emoteAt = n; send({ t: 'emote', id }); return true; },
     fishing: null,
+    /** Harpune: Dosen gehören schon uns, bleiben aber liegen, bis nach delay ms das Netz da ist. */
+    expect(list, delay) { const at = performance.now(); for (const p of list) { pending.set(p.id, at); flights.push({ at, p, dur: delay, still: true }); } },
+    /** Gebäude eine Stufe ausbauen; ohne Argument das anvisierte. */
+    upgrade(b = I.target?.type === 'building' ? I.target.b : null) {
+      if (!b) return false; const u = upgradeInfo(store, b); if (!u) { deny('Da gibt es nichts auszubauen.'); return false; }
+      if (u.max) { deny('Mehr Mk geht nicht.'); return false; }
+      if (!u.open) { deny(`Mk ${u.next} gibt es im Skilltree.`); return false; }
+      if (!u.ok) { deny(BUILDINGS[b.b].currency === 'pfand' ? 'Zu wenig Pfand' : 'Zu wenig Punkte'); return false; }
+      if (performance.now() - upAt < 250) return false; upAt = performance.now();
+      send({ t: 'upgrade', x: b.x, z: b.z }); models.viewmodel.swing(); return true;
+    },
     use() { useCd = 0.28; if (player.seat) return player.stand(); act('use'); },
     grab() { pickCd = 0.16; act('grab'); },
     rollback() { pending.clear(); flights = []; },
@@ -41,7 +54,8 @@ export function createInteract({ store, send, player, models, ui, audio, toast }
       pickCd -= dt; useCd -= dt;
       if (!busy && player.mouse.l && pickCd <= 0) { pickCd = 0.14; if (I.target?.type === 'pickup') act('grab', true); }
       if (!busy && player.keys.has('KeyE') && useCd <= 0) { useCd = 0.2; if (I.target?.type === 'building' && !I.target.wasps || I.target?.type === 'pickup') act('use', true); }
-      if (I.enabled && !player.drinking) I.setPrompt(player.active ? text() : null);
+      if (!busy && player.keys.has('KeyU')) { upHold += dt; if (upHold > 0.7) { upHold = 0.2; const u = I.target?.type === 'building' && upgradeInfo(store, I.target.b); if (u && u.ok) I.upgrade(); } } else upHold = 0;
+      if (I.enabled && !player.drinking && !I.aiming) I.setPrompt(player.active ? text() : null);
     },
   };
   const r2 = (v) => Math.round(v * 100) / 100, dir = () => lookDir(player.body.yaw, player.body.pitch);
@@ -62,7 +76,7 @@ export function createInteract({ store, send, player, models, ui, audio, toast }
   }
   const nameOf = (c) => ITEMS[c.k]?.name || c.k;
   const buf = (b) => store.machines[b.id]?.buf || 0;
-  const putItem = (b) => store.you.carry.find((c) => c.n > 0 && accepts(b.b, c.k)) || null;
+  const putItem = (b) => store.you.carry.find((c) => c.n > 0 && accepts(b.b, c.k, store.orders.active)) || null;
   function helm() {
     const A = store.actDef(), done = store.total >= A.goal;
     if (store.won) return 'Orbit erreicht. Es gibt kein Zurück, nur Nachschub.';
@@ -95,11 +109,13 @@ export function createInteract({ store, send, player, models, ui, audio, toast }
     const b = t.b, d = BUILDINGS[b.b];
     if (t.wasps) return '[E] Wespen verscheuchen';
     if (d.size === 1 && b.b !== 'loo') return null;
+    const u = upText(b.b, upgradeInfo(store, b)), name = d.name + (lvOf(b) > 1 ? ` Mk ${lvOf(b)}` : '');
     const put = putItem(b), n = buf(b), parts = [];
     if (put) parts.push(`[E] ${nameOf(put)} einlegen`);
     if (n > 0 && canTake(b)) parts.push(I.free() || d.out === 'empty' ? `${put ? '[LMB]' : '[E]'} entnehmen (${n})` : 'Hände voll');
-    const st = store.machines[b.id]?.state;
-    return `${d.name}${parts.length ? ': ' + parts.join(' · ') : st === 1 ? ': wartet auf Nachschub' : st === 2 ? ': Ausgang voll' : ''}`;
+    const st = store.machines[b.id]?.state, A = store.orders.active;
+    const say = parts.length ? ': ' + parts.join(' · ') : b.b === 'versand' ? (A ? `: ${fmt(A.done || 0)} / ${fmt(A.n)} ${ITEMS[A.kind]?.name}` : ': kein Auftrag. [L] Leitstand') : st === 1 ? ': wartet auf Nachschub' : st === 2 ? ': Ausgang voll' : '';
+    return name + say + (u ? ' · ' + u : '');
   }
   const canTake = (b) => b.b === 'storage' || !!BUILDINGS[b.b].out;
   function act(how, quiet) {

@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { WATER_Y, ACTS } from '../../../shared/defs.js';
 import { makeUniforms, matte, SignAtlas, waveAt, onReflect, clamp, smooth, lerp, C, LAYER_REFLECT } from './common.js';
+import { DISC } from '../gameplay/physics.js';
 import { createSky } from './sky.js';
 import { createWater, createReflection } from './water.js';
 import { createBoat } from './boat.js';
@@ -18,14 +19,15 @@ const PAL = [
   { sun: dir(-42, 32), zenith: X('#2a78c8', 0.95), mid: X('#93cff2', 0.95), horizon: X('#fbe6c4', 0.95), glowc: X('#ffc27a', 0.9), sunc: X('#ffe0b0'), li: 4.4, sky: X('#a9d4f4'), gnd: X('#8c8358'), hi: 0.72, env: 0.38, cloud: 0.68, cc: X('#fffaf0', 1.05), cs: X('#a9b3c8', 0.85), deep: X('#156f8e', 0.95), shal: X('#6cc4b0', 0.9), mist: X('#f4efe0', 0.95), fog: 0.0011, fall: 2.9, amp: 0.8, glow: 0.8, space: 0, disc: 1e5, exp: 0.96 },
   { sun: dir(52, 19), zenith: X('#3f7db4', 0.9), mid: X('#a9cbe2', 0.95), horizon: X('#ffcf8e', 0.98), glowc: X('#ff9f4d', 0.75), sunc: X('#ffc47e'), li: 3.7, sky: X('#b4c6dc'), gnd: X('#94744c'), hi: 0.72, env: 0.4, cloud: 0.6, cc: X('#ffe9cc', 1.05), cs: X('#a98a94', 0.8), deep: X('#1f6478', 0.95), shal: X('#7a9c7c', 0.8), mist: X('#ffe0b0', 0.95), fog: 0.0012, fall: 2.7, amp: 0.85, glow: 0.8, space: 0, disc: 1e5, exp: 0.98 },
   { sun: dir(-24, 7.5), zenith: X('#38508f', 0.75), mid: X('#c98fae', 0.95), horizon: X('#ff9f62', 0.95), glowc: X('#ff6f3c', 1.35), sunc: X('#ff9f5c'), li: 3.3, sky: X('#9a94c8'), gnd: X('#a0604a'), hi: 1.05, env: 0.55, cloud: 0.62, cc: X('#ffb184', 1.0), cs: X('#765a86', 0.7), deep: X('#1c3f63', 0.7), shal: X('#8a6f86', 0.7), mist: X('#ffbe90', 0.85), fog: 0.0015, fall: 3.3, amp: 1.25, glow: 1.5, space: 0, disc: 1e5, exp: 0.92 },
-  { sun: dir(62, 33), zenith: X('#0b1030', 0.55), mid: X('#101c4a', 0.6), horizon: X('#1d3a66', 0.55), glowc: X('#ffb060', 0.35), sunc: X('#ffe6c0'), li: 3.0, sky: X('#7d93e0'), gnd: X('#2f8f9c'), hi: 1.15, env: 0.9, cloud: 0, cc: X('#ffffff'), cs: X('#8888aa'), deep: X('#0a4a70', 0.75), shal: X('#2fb3b3', 0.8), mist: X('#b8c8f0', 0.6), fog: 0.0008, fall: 2.2, amp: 0.7, glow: 1.6, space: 1, disc: 66, exp: 1.0 },
+  { sun: dir(62, 33), zenith: X('#0b1030', 0.55), mid: X('#101c4a', 0.6), horizon: X('#1d3a66', 0.55), glowc: X('#ffb060', 0.35), sunc: X('#ffe6c0'), li: 3.0, sky: X('#7d93e0'), gnd: X('#2f8f9c'), hi: 1.15, env: 0.9, cloud: 0, cc: X('#ffffff'), cs: X('#8888aa'), deep: X('#0a4a70', 0.75), shal: X('#2fb3b3', 0.8), mist: X('#b8c8f0', 0.6), fog: 0.0008, fall: 2.2, amp: 0.7, glow: 1.6, space: 1, disc: DISC.r, exp: 1.0 },
 ];
 const Q = {
   low: { pr: 0.75, shadow: 1024, half: 22, every: 2, refl: 0, veg: 0.45, post: false },
   mid: { pr: 1, shadow: 1536, half: 27, every: 1, refl: 0.35, veg: 0.75, post: false },
   high: { pr: 1.5, shadow: 2048, half: 31, every: 1, refl: 0.5, veg: 1, post: true },
 };
-const TRAVEL = 8, SLIDE = 42;
+const TRAVEL = 8, SLIDE = 42, SLIDE_OUT = [42, 42, 14, 0, 0]; // Rechlin: Bojen und Kai dürfen nicht durchs Deck ziehen
+const SHADOW = [1, 1.05, 1.2, 1.4, 1.5]; // Schattenbereich wächst mit dem Deck
 
 export function createEnvironment({ scene, renderer, camera }) {
   const U = makeUniforms(), atlas = new SignAtlas(), mats = createMaterials(U), signMat = matte(U, { map: atlas.tex, rough: 0.75 }); signMat.side = THREE.DoubleSide;
@@ -80,16 +82,16 @@ export function createEnvironment({ scene, renderer, camera }) {
 
   function setAct(n, { animate = false } = {}) {
     n = clamp(n | 0, 1, ACTS.length); if (trip) finish(); if (n === act) return;
-    if (!animate || !act) { if (cur) drop(cur); act = n; cur = load(n); show(cur); U.uDisc.value = PAL[n - 1].disc; mixPal(PAL[n - 1], PAL[n - 1], 0); pushPal(); boat.setDeck(n, false); makeEnv(); U.uSceneZ.value = 0; return; }
+    if (!animate || !act) { if (cur) drop(cur); act = n; cur = load(n); show(cur); U.uDisc.value = PAL[n - 1].disc; mixPal(PAL[n - 1], PAL[n - 1], 0); pushPal(); boat.setDeck(n, false); fitShadow(); makeEnv(); U.uSceneZ.value = 0; return; }
     trip = { from: act, to: n, t: 0, swapped: false, lift: n === 5, grown: false }; act = n;
-    if (trip.lift) { lake.visible = true; lake.position.y = WATER_Y - 0.03; U.uDisc.value = 66; }
+    if (trip.lift) { lake.visible = true; lake.position.y = WATER_Y - 0.03; U.uDisc.value = DISC.r; }
   }
   function swap() {
     if (!next) next = load(trip.to); const old = cur; cur = next; next = null; show(cur); drop(old); trip.swapped = true;
     if (trip.lift) lake.visible = false; else U.uDisc.value = PAL[trip.to - 1].disc;
     mixPal(PAL[trip.to - 1], PAL[trip.to - 1], 0); pushPal(); makeEnv();
   }
-  function finish() { if (!trip) return; if (!trip.swapped) swap(); if (!trip.grown) boat.setDeck(trip.to, false); trip = null; cur.group.position.set(0, 0, 0); U.uSceneZ.value = 0; U.uHaze.value = 0; U.uSpeed.value = 0; lake.visible = false; const p = PAL[act - 1]; U.uDisc.value = p.disc; mixPal(p, p, 0); }
+  function finish() { if (!trip) return; if (!trip.swapped) swap(); if (!trip.grown) boat.setDeck(trip.to, false); fitShadow(); trip = null; cur.group.position.set(0, 0, 0); U.uSceneZ.value = 0; U.uHaze.value = 0; U.uSpeed.value = 0; lake.visible = false; const p = PAL[act - 1]; U.uDisc.value = p.disc; mixPal(p, p, 0); }
   function travel(dt) {
     trip.t += dt; const dur = trip.lift ? 10 : TRAVEL, p = trip.t / dur, a = PAL[trip.from - 1], b = PAL[trip.to - 1];
     if (!next && !trip.swapped && p > 0.12) next = load(trip.to); // Aufbau im Nebel verstecken
@@ -98,19 +100,21 @@ export function createEnvironment({ scene, renderer, camera }) {
       U.uHaze.value = smooth(0.24, 0.5, p) * (1 - smooth(0.58, 0.85, p)) * 0.96; if (!trip.swapped && p >= 0.53) swap(); if (trip.swapped) cur.group.position.y = -90 * Math.pow(1 - smooth(0.5, 1, p), 2);
     } else {
       const v = smooth(0, 0.22, p) * (1 - smooth(0.78, 1, p)); U.uSpeed.value = v; U.uTravel.value = (U.uTravel.value + dt * v * 11) % 100000; U.uHaze.value = smooth(0.1, 0.44, p) * (1 - smooth(0.56, 0.95, p));
-      if (!trip.swapped && p >= 0.5) swap(); const z = trip.swapped ? SLIDE * Math.pow(1 - smooth(0.4, 1, p), 1.4) : -SLIDE * Math.pow(smooth(0, 0.6, p), 1.4); cur.group.position.z = z; U.uSceneZ.value = z;
+      if (!trip.swapped && p >= 0.5) swap(); const z = trip.swapped ? SLIDE * Math.pow(1 - smooth(0.4, 1, p), 1.4) : -SLIDE_OUT[trip.from - 1] * Math.pow(smooth(0, 0.6, p), 1.4); cur.group.position.z = z; U.uSceneZ.value = z;
     }
-    if (!trip.grown && p > 0.58) { trip.grown = true; boat.setDeck(trip.to, true); }
+    if (!trip.grown && p > 0.58) { trip.grown = true; boat.setDeck(trip.to, true); fitShadow(); }
     mixPal(a, b, smooth(0.3, 0.72, p)); if (p >= 1) finish();
   }
 
   function update(dt, t, camPos) {
-    dt = Math.min(dt, 0.1); time = t; frame++; U.uTime.value = t; if (trip) travel(dt); boat.update(dt); events.update(dt, t); pushPal(); cur?.update(dt, t); kater += (katerT - kater) * Math.min(1, dt * 1.5); if (kater < 0.003 && !katerT) kater = 0;
-    const c = camPos || camera.position; camUnder = c.y < waveHeight(c.x, c.z) - 0.01 && Math.hypot(c.x, c.z - 14) < U.uDisc.value ? 1 : 0; U.uUnder.value = camUnder;
+    dt = Math.min(dt, 0.1); time = t; frame++; U.uTime.value = t; if (trip) travel(dt); boat.update(dt); events.update(dt, t, camPos || camera.position); pushPal(); cur?.update(dt, t); kater += (katerT - kater) * Math.min(1, dt * 1.5); if (kater < 0.003 && !katerT) kater = 0;
+    const c = camPos || camera.position; camUnder = c.y < waveHeight(c.x, c.z) - 0.01 && Math.hypot(c.x, c.z - DISC.z) < U.uDisc.value ? 1 : 0; U.uUnder.value = camUnder;
     // Schattenkamera folgt dem Spieler, auf Texel gerastet
-    const D = U.uDeck.value, h = q.half, tx = clamp(c.x, -Math.max(0, D.x - h * 0.55), Math.max(0, D.x - h * 0.55)), tz = clamp(c.z, -8 + h * 0.62, Math.max(-8 + h * 0.62, D.y - h * 0.45)), s = 2 * h / q.shadow;
+    const D = U.uDeck.value, h = half; camera.getWorldDirection(fwd); const fl = Math.hypot(fwd.x, fwd.z) || 1, ahead = Math.max(0, h * 0.42 * SHADOW[act - 1] - 8) / fl, tx = clamp(c.x + fwd.x * ahead, -Math.max(0, D.x - h * 0.55), Math.max(0, D.x - h * 0.55)), tz = clamp(c.z + fwd.z * ahead, -8 + h * 0.62, Math.max(-8 + h * 0.62, D.y - h * 0.45)), s = 2 * h / q.shadow;
     right.set(P.sun.z, 0, -P.sun.x).normalize(); up.crossVectors(P.sun, right); tmp2.set(tx, 0, tz); const a = tmp2.dot(right), b = tmp2.dot(up); tmp2.addScaledVector(right, Math.round(a / s) * s - a).addScaledVector(up, Math.round(b / s) * s - b); sun.target.position.copy(tmp2); sun.position.copy(tmp2).addScaledVector(P.sun, 95);
   }
+  let half = 31; const fwd = new THREE.Vector3();
+  function fitShadow() { half = q.half * SHADOW[Math.max(1, act) - 1]; const sc = sun.shadow.camera; sc.left = sc.bottom = -half; sc.right = sc.top = half; sc.updateProjectionMatrix(); }
   const roll = new THREE.Quaternion(), rq = new THREE.Quaternion(), ax = new THREE.Vector3(0, 0, 1); let css = '';
   function render() {
     renderer.info.reset(); const wob = kater > 0; if (wob) { roll.copy(camera.quaternion); rq.setFromAxisAngle(ax, Math.sin(time * 0.8) * 0.035 * kater); camera.quaternion.multiply(rq); }
@@ -124,7 +128,7 @@ export function createEnvironment({ scene, renderer, camera }) {
     W = Math.max(1, w); H = Math.max(1, h); const pr = Math.min(window.devicePixelRatio || 1, q.pr); renderer.setPixelRatio(pr); renderer.setSize(W, H); camera.aspect = W / H; camera.updateProjectionMatrix(); if (q.refl) refl.size(W * pr, H * pr, q.refl); post?.size(W, H);
   }
   function setQuality(l) {
-    q = Q[l] || Q.high; sun.shadow.mapSize.set(q.shadow, q.shadow); sun.shadow.map?.dispose(); sun.shadow.map = null; const sc = sun.shadow.camera; sc.left = sc.bottom = -q.half; sc.right = sc.top = q.half; sc.updateProjectionMatrix(); renderer.shadowMap.autoUpdate = true; if (cur) applyVeg(cur.group);
+    q = Q[l] || Q.high; sun.shadow.mapSize.set(q.shadow, q.shadow); sun.shadow.map?.dispose(); sun.shadow.map = null; fitShadow(); renderer.shadowMap.autoUpdate = true; if (cur) applyVeg(cur.group);
     if (!q.post && post) { post.dispose(); post = null; } resize(W, H); if (q.post && !post) post = createPost(renderer, scene, camera, W, H);
   }
   { const s = renderer.getSize(new THREE.Vector2()); W = s.x || 1280; H = s.y || 720; } setQuality('high');

@@ -114,7 +114,7 @@ test('Zielen', () => {
 test('Bauen: Regeln, Bandweg, Budget', () => {
   const C = BUILDINGS.belt.cost, s = mk({ points: 40 * C, buildings: [{ id: 1, b: 'belt', x: 0, z: 3, r: 1 }] });
   assert.deepEqual(available(s), ['belt', 'kettle']);
-  s.points = 1e4; assert.ok(validate(s, 'kettle', 2, 3).ok); assert.ok(!validate(s, 'kettle', 0, 3).ok); assert.ok(!validate(s, 'kettle', 7, 3).ok); assert.ok(!validate(s, 'belt', 0, 0).ok); assert.ok(!validate(s, 'cooler', 2, 3).ok);
+  s.points = 1e4; assert.ok(validate(s, 'kettle', 2, 3).ok); assert.ok(!validate(s, 'kettle', 0, 3).ok); assert.ok(!validate(s, 'kettle', 9, 3).ok); assert.ok(!validate(s, 'belt', 0, 0).ok); assert.ok(!validate(s, 'cooler', 2, 3).ok);
   assert.deepEqual(snap('kettle', 2.6, 3.4), [2, 2]); assert.equal(price(s, 'kettle'), BUILDINGS.kettle.cost);
   const p = beltPath(0, 3, 2, 5, true); assert.deepEqual(p.map((c) => [c.x, c.z, c.r]), [[0, 3, 1], [1, 3, 1], [2, 3, 0], [2, 4, 0], [2, 5, 0]]);
   assert.deepEqual(beltPath(1, 1, 1, 1, true, 3), [{ x: 1, z: 1, r: 3 }]);
@@ -123,4 +123,36 @@ test('Bauen: Regeln, Bandweg, Budget', () => {
 });
 test('Einstellungen robust, Backoff gedeckelt', () => {
   assert.equal(sanitize('sens', 99), 3); assert.equal(sanitize('quality', 'ultra'), 'mid'); assert.equal(sanitize('quatsch', 1), undefined); assert.equal(loadSettings().fov, 75); assert.equal(backoff(20), 5000); assert.ok(backoff(0) < 500);
+});
+
+// ---------------------------------------------------------------- Nachtrag 2: Harpune, Bauplan, Ausbau
+import { harpAim } from '../client/src/gameplay/targeting.js';
+import { capture, turn, planBlueprint, createOutbox, upgradeInfo } from '../client/src/gameplay/blueprint.js';
+import { gulp } from '../client/src/gameplay/drink.js';
+import { outCell, MK, ROOF } from '../shared/defs.js';
+test('Harpune: Deck, Wasser, Dach, Reichweite', () => {
+  let a = harpAim(3, [0, 1.62, 4], lookDir(Math.PI, -0.3), 20); assert.equal(a.y, 0); assert.ok(Math.abs(a.z - 4 - 1.62 / Math.tan(0.3)) < 0.02);
+  a = harpAim(3, [0, 1.62, 4], lookDir(Math.PI, 0.4), 12); assert.ok(Math.abs(a.dist - 12) < 1e-9 && a.z === 16);
+  a = harpAim(1, [4, 1.62, 4], lookDir(-Math.PI / 2, -0.2), 20); assert.equal(a.y, WATER_Y); assert.ok(a.x > 5 && a.x < 24.1);
+  a = harpAim(3, [0, ROOF.y + 1.62, -1], lookDir(Math.PI, -0.3), 25); assert.ok(a.z > 10 && a.y === 0);
+});
+test('Doppeltrichter vervielfacht den Schluck', () => { assert.equal(gulp({ gulpCans: 2.5, dual: 2 }), 4); assert.equal(gulp({ gulpCans: 1 }), 1); });
+test('Bauplan: Kopie, Drehen erhält Verbindungen, alles oder nichts', () => {
+  const line = [{ id: 1, b: 'malt', x: 0, z: 4, r: 1, lv: 1 }, { id: 2, b: 'belt', x: 2, z: 4, r: 1 }, { id: 3, b: 'kettle', x: 3, z: 4, r: 1, lv: 1 }];
+  const bp = capture(line, 0, 4, 3, 4); assert.equal(bp.items.length, 3); assert.deepEqual([bp.w, bp.h], [5, 2]); assert.equal(capture(line, 8, 8, 9, 9), null);
+  for (let k = 0, q = bp; k < 4; k++, q = turn(q)) { const m = q.items.find((i) => i.b === 'malt'), b = q.items.find((i) => i.b === 'belt'), t = q.items.find((i) => i.b === 'kettle'); assert.deepEqual(outCell('malt', m.dx, m.dz, m.r), [b.dx, b.dz]); const [x, z] = outCell('belt', b.dx, b.dz, b.r); assert.ok(x >= t.dx && x < t.dx + 2 && z >= t.dz && z < t.dz + 2); }
+  let q = capture([{ b: 'belt', x: 0, z: 1, r: 0 }, { b: 'belt', x: 0, z: 2, r: 0 }], 0, 1, 0, 2); q = turn(q); assert.deepEqual(q.items.map((i) => i.r), [1, 1]); assert.equal(q.w, 2);
+  const T = [{ id: 'a', effects: ['belt', 'malt', 'kettle', 'mk2'].map((unlock) => ({ unlock })) }], s = createStore(T); s.apply(full({ points: 1e6, buildings: line.map((o) => ({ ...o })) }), 0);
+  const p = planBlueprint(s, bp, 0, 8), want = BUILDINGS.belt.cost + price(s, 'malt') + price(s, 'kettle'); assert.ok(p.ok); assert.equal(p.cost.points, want); assert.equal(p.count, 3);
+  assert.ok(!planBlueprint(s, bp, 1, 4).ok); assert.equal(planBlueprint(s, bp, 0, 4).count, 0); s.points = want - 1; assert.ok(planBlueprint(s, bp, 0, 8).poor); s.points = 1e6;
+  bp.items.find((i) => i.b === 'kettle').lv = 3; const u = planBlueprint(s, bp, 0, 8); assert.equal(u.ups, 1); assert.equal(u.cost.points, want + Math.ceil(price(s, 'kettle', 1) * MK.up[1]));
+  assert.deepEqual(upgradeInfo(s, line[2]), { next: 2, cost: Math.ceil(price(s, 'kettle') * MK.up[1]), open: true, ok: true, speed: MK.speed[1] }); assert.equal(upgradeInfo(s, line[1]), null);
+});
+test('Bauauftragsschlange: gedrosselt, zählt voraus, lässt sich leeren', () => {
+  const s = mk({ points: 1000 }), sent = [], o = createOutbox((m) => sent.push(m), { perSec: 40 });
+  for (let i = 0; i < 30; i++) o.add({ b: 'belt', x: i % 10, z: 3 + Math.floor(i / 10), r: 0 }, 4);
+  assert.equal(o.view(s).points, 880); assert.equal(o.view(s).buildings.length, 30); assert.equal(s.points, 1000);
+  for (let i = 0; i < 15; i++) o.update(1 / 60, s, i * 16); assert.ok(sent.length >= 8 && sent.length <= 11, `${sent.length}`);
+  s.buildings.push({ id: 1, b: 'belt', x: 0, z: 3, r: 0 }); o.update(1 / 60, s, 300); assert.equal(o.view(s).buildings.filter((b) => b.x === 0 && b.z === 3).length, 1);
+  assert.ok(o.clear() > 10); assert.equal(o.size, 0);
 });

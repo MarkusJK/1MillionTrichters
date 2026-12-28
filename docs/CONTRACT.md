@@ -63,3 +63,25 @@ WASD, Maus, Leertaste springen/hoch schwimmen, Shift sprinten, LMB nehmen, RMB s
 ## Look
 Stylisiertes Low-Poly mit weichem Licht, warm, satt, Spätnachmittag; ACES/AgX, Schatten, Wasser mit Fresnel, Glitzer und Schaumkante. Palette: Seeblau #1c6e8c, Bernstein #f5b700, Schaum #fff6dc, Holz #a8703f, Kiefer #2f5d3a, Signalrot #e4572e, Nacht #14213d. UI: Bierdeckel-/Bootsschild-Ästhetik, keine Glas-Karten, keine Verläufe-Lila-Optik.
 Performance: 60 fps auf normalem Laptop; InstancedMesh für Items/Pickups/Bänder; <400 Draw Calls; geometrien mergen.
+
+# Nachtrag 2: Endgame (verbindlich, geht bei Widerspruch vor)
+
+Ziel des Auftraggebers: Handarbeit wird zum Ende deutlich weniger; neue Werkzeuge machen sie stark schneller; spannend wird das Managen der Fabrik (Ressourcen, Planung, Output). Decks sind ab Akt 2 viel größer (ACTS).
+
+## Werkzeuge
+- **Harpunennetz**: Taste R außerhalb des Baumodus, wenn `harpRange>0`. Client → `{t:'harpoon',x,z}`; Server prüft Distanz ≤ harpRange+Toleranz und harpCd, holt alle Pickups im Umkreis harpRadius (Deck und Wasser) bis Hände voll, antwortet `{t:'fx',k:'harpoon',pid,x,z,n}` an alle. Wasserdosen zählen × floatValue.
+- **Doppeltrichter/Trichterhelm**: stat `dual`. Je Vorgang werden floor(gulpCans)*floor(dual) Dosen getrunken. Viewmodel zeigt zwei Trichter bzw. den Helm (`viewmodel.setDual(n)`).
+
+## Ausbaustufen
+- Gebäude tragen `lv` 1..3 (B = `{id,b,x,z,r,lv}`). `{t:'upgrade',x,z}`: Preis = price(b) × MK.up[lv], Währung des Gebäudes, braucht unlock MK.unlock[lv]. Tempo × MK.speed, Strom- und Klobedarf × MK.need (nur Bedarf; Lieferer loo/solar sind nicht ausbaubar). Abriss erstattet alles Gezahlte dieses Gebäudes. Taste U aufs Gebäude, U gedrückt/erneut = nächste Stufe.
+- Modelle: Mk 2/3 sichtbar anders (Zusatzteile, Streifen, Typenschild), nicht nur Farbe.
+
+## Leitstand (Taste L)
+eco zusätzlich: `flow:{kind:[proMinErzeugt,proMinVerbraucht]}` in Bier/Einheiten (n), geglättet ~20 s; `mach:{b:[läuft,wartet,blockiert,wespen]}`. UI: Tafel mit Erzeugung/Verbrauch/Saldo je Gut, Maschinen mit Auslastung, Klo/Strom, klar benannter Engpass („Braukessel warten auf Malz: 2 Silos oder Mk 2 fehlen“), Aufträge.
+Klick auf Maschinentyp → `ui:locate` {b} → Welt markiert diese Maschinen kurz.
+
+## Aufträge (ab Akt 3)
+`{t:'orders',offers:[O],active:A|null,next}`; O=`{id,name,kind,n,sec,reward:{points,pfand,legends}}`, A=O+`{done,left}`. `{t:'order',id}` annehmen, `{t:'order',cancel:true}` abbrechen (keine Strafe, Angebot weg). Bei Änderung und 1 Hz während active. Versandsteg nimmt nur kind des aktiven Auftrags bis n erreicht; alle Stege zählen zusammen; Spieler dürfen auch per E einlegen. Fertig → Belohnung + `fx {k:'order',ok:true,...}`; Zeit um → ok:false, keine Strafe. Menge und Belohnung skalieren mit dem tatsächlichen Durchsatz, sodass ein Auftrag die Linie 3–6 min spürbar fordert. Angebote erneuern sich alle ORDERS.refresh s. HUD zeigt den laufenden Auftrag. Gelieferte Ware zählt nicht als Trichter: das ist die Entscheidung.
+
+## Balance-Ziele (4 Spieler)
+Aktenden ca. 0:30, 1:20, 2:25, 3:40, 5:00. Handanteil je Akt ca. 90 / 45 / 22 / 12 / ≤6 %. Harpune in Akt 3, Doppeltrichter Akt 3, Trichterhelm Akt 4; mk2 Akt 3, mk3 Akt 4. Akt 5 soll neue Entscheidungen haben, nicht nur größere Zahlen.

@@ -1,8 +1,9 @@
 // Autoritative Spielsimulation. Ohne Timer und Netzwerk, deterministisch (eigener RNG).
 // Zwei Uhren: `rt` = Echtzeit (Trichterzeit, Kater, Events, Spielzeit); Fabrik/Spawns/NPCs laufen mit `speed`.
-import { ACTS, CREW, BUILDINGS, ITEMS, EVENTS, FIXTURES, GIMMICKS, GRILL, BUFFS, TICK_HZ, WATER_Y, CABIN, footprint } from '../../shared/defs.js';
+import { ACTS, CREW, BUILDINGS, ITEMS, EVENTS, FIXTURES, GIMMICKS, GRILL, BUFFS, TICK_HZ, WATER_Y, CABIN, MK, ORDERS, ITEM_KINDS, canUpgrade, footprint } from '../../shared/defs.js';
 import { computeStats, withPerk, nodeCost } from '../../shared/stats.js';
 import { TREE } from './tree.js';
+import { makeOffers } from './orders.js';
 import { createFactory, makeBuilding, dumpBuilding } from './factory.js';
 
 const BEER = new Set(['warm', 'cold', 'premium']);
@@ -20,6 +21,7 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const r2 = (v) => Math.round(v * 100) / 100;
 const pick = (o, ...k) => Object.fromEntries(k.map((i) => [i, o[i]]));
 const SYNC_SECONDS = 180, SYNC_FLOOR = 50; // Synchron-Deckel je Spieler: Sekunden Automatik, mindestens so viele Trichter
+const NEAR = 12;                 // Streuradius der Dosen um Spieler und Helfer auf großen Decks
 const RICHARD = ['Dosenbier saufn!', 'Nu, rein mit dem Zeuch!', 'Das geht noch schneller, mei Gudster!'];
 
 export function createGame({ seed = 1, save = null, nodes = TREE } = {}) {
@@ -27,10 +29,10 @@ export function createGame({ seed = 1, save = null, nodes = TREE } = {}) {
   const nodeById = new Map(nodes.map((n) => [n.id, n]));
   const state = {
     v: 1, rng: seed >>> 0, tick: 0, rt: 0, nextId: 1, act: 1, total: 0, points: 0, pfand: 0, legends: 0, levels: {},
-    buildings: [], paid: {}, pickups: new Map(), players: new Map(), npcs: [], records: {}, miles: {},
-    event: null, nextEvent: FIRST_EVENT, katerEnd: 0, won: false, speed: 1, spawn: 0, rate: 0, pps: 0,
+    buildings: [], flow: Object.fromEntries(ITEM_KINDS.map((k) => [k, [0, 0]])), peak: Object.fromEntries(ITEM_KINDS.map((k) => [k, 0])), orders: { offers: [], active: null, next: 0 }, pickups: new Map(), players: new Map(), npcs: [], records: {}, miles: {},
+    event: null, nextEvent: FIRST_EVENT, katerEnd: 0, won: false, speed: 1, spawn: 0, rate: 0, raw: 0, pps: 0,
   };
-  let base = null, unlock = null, deckN = 0, waterN = 0, accF = 0, accP = 0;
+  let base = null, unlock = null, deckN = 0, waterN = 0, accF = 0, accP = 0, accN = 0, orderAt = -1;
   const gim = { cd: new Map(), buff: new Map(), seat: new Map(), fish: new Map(), grill: null, song: 0, post: -1e9 }; // Bordquatsch, wird nicht gespeichert
   let queue = [], lastM = new Map();
   let ent = { add: new Map(), del: new Map(), upd: new Map() };
@@ -38,12 +40,15 @@ export function createGame({ seed = 1, save = null, nodes = TREE } = {}) {
   const fac = createFactory(state, {
     funnel(m, k, n) {
       const f = n * m.def.funnel * base.funnelMult;
-      state.total += f; accF += f;
+      state.total += f; accF += f; accN += n;
       const p = f * q(k) * base.pointMult; state.points += p; accP += p;
       m.fxN += f;
       if (state.rt - m.fxAt >= 0.5) { const h = m.def.size / 2; fx({ k: 'funnel', bid: m.id, x: m.x + h, y: 1.5, z: m.z + h, n: r2(m.fxN) }); m.fxAt = state.rt; m.fxN = 0; }
     },
     pfand(n) { state.pfand += n * PFAND * base.pfandMult; },
+    room() { const a = state.orders.active; return !!a && a.got < a.n; },
+    booked(n) { state.orders.active.got += n; },
+    ship(n) { const a = state.orders.active; if (a) a.done += n; },
   });
 
   // ---- Helfer
@@ -59,7 +64,7 @@ export function createGame({ seed = 1, save = null, nodes = TREE } = {}) {
   const fx = (o, to = null) => send(to, { t: 'fx', ...o });
   const error = (pid, msg) => fx({ k: 'error', msg }, pid);
   const PUB = {
-    b: (o) => pick(o, 'id', 'b', 'x', 'z', 'r'), p: (o) => pick(o, 'id', 'x', 'y', 'z', 'n', 'w'),
+    b: (o) => pick(o, 'id', 'b', 'x', 'z', 'r', 'lv'), p: (o) => pick(o, 'id', 'x', 'y', 'z', 'n', 'w'),
     pl: (o) => ({ id: o.id, crew: o.crew, name: crewById.get(o.crew).name, on: o.on }), n: (o) => pick(o, 'id', 'crew'),
   };
   const key = (e, id) => e + id;
@@ -83,17 +88,30 @@ export function createGame({ seed = 1, save = null, nodes = TREE } = {}) {
   }
 
   // ---- Fundstücke
+  // Ab Akt 3 ist das Deck zu groß zum Absuchen: Dosen landen im Umkreis von Spielern und Helfern.
+  function anchor() {
+    if (state.act < 3) return null;
+    const on = online(), n = on.length + state.npcs.length; if (!n) return null;
+    const i = Math.floor(rnd() * n); return i < on.length ? on[i] : state.npcs[i - on.length];
+  }
   function addPickup(w) {
-    const d = deck(); let x, z;
+    const d = deck(), c = anchor(); let x, z;
     for (let i = 0; ; i++) {
-      if (i > 12) return false;
+      if (i > 24) return false;
       if (w) {
         // nah am Boot häufiger, höchstens 20 m vom Deckrand
         const m = 1.5 + 18.5 * rnd() ** 1.6, side = Math.floor(rnd() * 3), a = rnd();
         if (side === 0) { x = d.x0 - m; z = d.z0 + a * (d.z1 - d.z0); } else if (side === 1) { x = d.x1 + m; z = d.z0 + a * (d.z1 - d.z0); } else { x = d.x0 - 6 + a * (d.x1 - d.x0 + 12); z = d.z1 + m; }
+        if (c && rnd() < 0.7) { // Bordkante, die dem Anker am nächsten liegt
+          const l = c.x - d.x0, r = d.x1 - c.x, b = d.z1 - c.z, s = (a - 0.5) * 20;
+          if (b <= l && b <= r) { x = clamp(c.x + s, d.x0, d.x1); z = d.z1 + m; } else { x = l < r ? d.x0 - m : d.x1 + m; z = clamp(c.z + s, 1, d.z1); }
+        }
         break;
       }
-      x = d.x0 + 0.4 + rnd() * (d.x1 - d.x0 - 0.8); z = 1 + rnd() * (d.z1 - 1.4);
+      if (c && i < 16) {
+        const a = rnd() * Math.PI * 2, r = 1.5 + NEAR * Math.sqrt(rnd()); x = c.x + Math.cos(a) * r; z = c.z + Math.sin(a) * r;
+        if (x < d.x0 + 0.4 || x > d.x1 - 0.4 || z < 1 || z > d.z1 - 0.4) continue;
+      } else { x = d.x0 + 0.4 + rnd() * (d.x1 - d.x0 - 0.8); z = 1 + rnd() * (d.z1 - 1.4); }
       if (!fac.at(Math.floor(x), Math.floor(z))) break;
     }
     const p = { id: state.nextId++, x: r2(x), y: w ? WATER_Y : 0, z: r2(z), n: base.canSize, w, claim: 0 };
@@ -101,7 +119,13 @@ export function createGame({ seed = 1, save = null, nodes = TREE } = {}) {
     entAdd('p', p); return true;
   }
   function delPickup(p) { state.pickups.delete(p.id); if (p.w) waterN--; else deckN--; entDel('p', p.id); }
+  /** Liegengebliebenes weitab von allen räumt der Wind weg, sonst verstopft es die Obergrenze. */
+  function sweep() {
+    const who = [...online(), ...state.npcs]; if (!who.length) return;
+    for (const p of state.pickups.values()) if (!p.w && !p.claim && who.every((o) => Math.hypot(o.x - p.x, o.z - p.z) > NEAR + 8)) { delPickup(p); return; }
+  }
   function spawnStep(dt) {
+    if (state.act >= 3 && state.tick % 10 === 0) sweep();
     const rain = state.event?.type === 'richard';
     const half = Math.max(1, Math.floor((base.spawnMax * (rain ? 1.5 : 1)) / 2));
     if (deckN >= half && waterN >= half) { state.spawn = 0; return; }
@@ -144,7 +168,7 @@ export function createGame({ seed = 1, save = null, nodes = TREE } = {}) {
     p.stats = withPerk(base, c.perk);
     syncNpcs(); flushEnt(); lastM.clear();
     send(p.id, { t: 'welcome', you: p.id, state: full(p.id) });
-    sendYou(p);
+    sendYou(p); if (state.act >= ORDERS.act) sendOrders(p.id);
     return p.id;
   }
   function leave(pid) {
@@ -170,6 +194,8 @@ export function createGame({ seed = 1, save = null, nodes = TREE } = {}) {
     return null;
   }
   function changed() { fac.rebuild(); }
+  /** Preis der nächsten Ausbaustufe oder null */
+  function upgradePrice(id) { const o = byId(id); return o && canUpgrade(o.b) && o.lv < MK.speed.length ? price(o.b) * MK.up[o.lv] : null; }
   const cell = (m) => Number.isInteger(m.x) && Number.isInteger(m.z);
 
   const HANDLERS = {
@@ -210,7 +236,7 @@ export function createGame({ seed = 1, save = null, nodes = TREE } = {}) {
       const since = state.rt - p.drink.at, startAt = p.drink.at; p.drink = null;
       const S = p.stats, ht = S.handTime * (katerLeft() > 0 ? KATER_MULT : 1), clean = m.clean === true;
       const time = Math.max(m.time, since - 0.3, 0.15 * ht);
-      let n = 0, val = 0, left = Math.max(1, Math.floor(S.gulpCans + 1e-6));
+      let n = 0, val = 0, left = Math.max(1, Math.floor(S.gulpCans + 1e-6)) * Math.max(1, Math.floor(S.dual + 1e-6));
       p.carry = p.carry.filter((c) => { if (left > 0 && BEER.has(c.k)) { left--; n += c.n; val += c.n * q(c.k); return false; } return true; });
       if (!n) return error(p.id, 'Ohne Bier kein Trichter.');
       if (!clean) p.combo = 1;
@@ -234,17 +260,47 @@ export function createGame({ seed = 1, save = null, nodes = TREE } = {}) {
       const no = canPlace(m.b, m.x, m.z); if (no) return error(p.id, no);
       const cur = BUILDINGS[m.b].currency, c = price(m.b);
       if (state[cur] < c) return error(p.id, cur === 'pfand' ? 'Zu wenig Pfand.' : 'Zu wenig Punkte.');
-      state[cur] -= c; (state.paid[m.b] ||= []).push(c);
-      const o = makeBuilding({ id: state.nextId++, b: m.b, x: m.x, z: m.z, r });
+      state[cur] -= c;
+      const o = makeBuilding({ id: state.nextId++, b: m.b, x: m.x, z: m.z, r, paid: c });
       state.buildings.push(o); changed(); entAdd('b', o);
       const s = o.def.size; relocate((c) => !c.w && c.x > o.x - 0.1 && c.x < o.x + s + 0.1 && c.z > o.z - 0.1 && c.z < o.z + s + 0.1);
     },
     remove(p, m) {
       if (!cell(m)) return; const o = fac.at(m.x, m.z); if (!o) return;
       state.buildings.splice(state.buildings.indexOf(o), 1);
-      state[o.def.currency] += state.paid[o.b]?.pop() || 0;
+      state[o.def.currency] += o.paid;
+      if (o.pier && state.orders.active) { let n = o.cur?.n || 0; for (const k in o.inb) for (const v of o.inb[k]) n += v; state.orders.active.got -= n; }
       if (o.wasp) endEvent({ ok: false, text: 'Maschine weg, Wespen weg.' });
       lastM.delete(o.id); changed(); entDel('b', o.id);
+    },
+    upgrade(p, m) {
+      if (!cell(m)) return; const o = fac.at(m.x, m.z); if (!o) return;
+      if (!canUpgrade(o.b)) return error(p.id, 'Da gibt es nichts auszubauen.');
+      if (o.lv >= MK.speed.length) return error(p.id, 'Mehr geht nicht. Ist schon Mk 3.');
+      if (!unlock.has(MK.unlock[o.lv])) return error(p.id, `Mk ${o.lv + 1} ist noch nicht freigeschaltet.`);
+      const cur = o.def.currency, c = upgradePrice(o.id);
+      if (state[cur] < c) return error(p.id, cur === 'pfand' ? 'Zu wenig Pfand.' : 'Zu wenig Punkte.');
+      state[cur] -= c; o.paid += c; o.lv++; fac.refresh(base); entUpd('b', o);
+    },
+    harpoon(p, m) {
+      const S = p.stats; if (!fin(m.x) || !fin(m.z)) return;
+      if (!(S.harpRange > 0)) return error(p.id, 'Noch kein Harpunennetz an Bord.');
+      if (Math.hypot(m.x - p.x, m.z - p.z) > S.harpRange + TOL) return error(p.id, 'Zu weit für das Netz.');
+      if (state.rt - (p.harpAt ?? -1e9) < S.harpCd - 0.3) return;
+      if (slots(p) >= cap(p)) return error(p.id, 'Hände voll. Erst trichtern.');
+      p.harpAt = state.rt; let n = 0;
+      const hit = []; for (const c of state.pickups.values()) { const d = Math.hypot(c.x - m.x, c.z - m.z); if (d <= S.harpRadius) hit.push([d, c]); }
+      for (const [, c] of hit.sort((a, b) => a[0] - b[0])) { if (!give(p, 'cold', c.n * (c.w ? base.floatValue : 1))) break; delPickup(c); n++; }
+      fx({ k: 'harpoon', pid: p.id, x: r2(m.x), z: r2(m.z), n }); if (n) sendYou(p);
+    },
+    order(p, m) {
+      const O = state.orders;
+      if (m.cancel === true) { if (O.active) endOrder(null); return; }
+      const o = O.offers.find((x) => x.id === m.id); if (!o) return error(p.id, 'Das Angebot ist weg.');
+      if (O.active) return error(p.id, 'Es läuft schon ein Auftrag.');
+      if (!fac.info.counts.versand) return error(p.id, 'Erst einen Versandsteg bauen.');
+      O.offers = O.offers.filter((x) => x !== o); O.active = { ...o, done: 0, left: o.sec, got: 0 };
+      fac.setPier(o.kind, true); sendOrders();
     },
     rotate(p, m) {
       if (!cell(m)) return; const o = fac.at(m.x, m.z); if (!o) return;
@@ -261,8 +317,13 @@ export function createGame({ seed = 1, save = null, nodes = TREE } = {}) {
       const o = byId(m.id); if (!o || !(o.store || o.machine)) return;
       if (!nearB(p, o)) return error(p.id, 'Zu weit weg.');
       const fits = p.carry.some((c) => o.takes[c.k]), before = p.carry.length;
-      p.carry = p.carry.filter((c) => !fac.accept(o, c.k, c.n));
-      if (p.carry.length !== before) sendYou(p); else error(p.id, fits ? 'Voll.' : 'Das passt da nicht rein.');
+      let part = false;
+      p.carry = p.carry.filter((c) => {
+        const a = o.pier && state.orders.active, rest = a ? a.n - a.got : Infinity;
+        if (rest > 0 && c.n > rest) { if (fac.accept(o, c.k, rest)) { c.n -= rest; part = true; } return true; } // nur abgeben, was der Auftrag noch braucht
+        return !fac.accept(o, c.k, c.n);
+      });
+      if (part || p.carry.length !== before) sendYou(p); else error(p.id, fits ? 'Voll.' : o.pier && !state.orders.active ? 'Ohne Auftrag bleibt der Steg zu.' : 'Das passt da nicht rein.');
     },
     fix(p, m) {
       const o = byId(m.id); if (!o || !o.wasp) return;
@@ -302,6 +363,28 @@ export function createGame({ seed = 1, save = null, nodes = TREE } = {}) {
     host(p, m) { if (fin(m.speed)) state.speed = clamp(m.speed, 0.5, 5); },
     ping(p, m) { if (fin(m.x) && fin(m.y) && fin(m.z)) fx({ k: 'ping', pid: p.id, x: r2(m.x), y: r2(m.y), z: r2(m.z) }); },
   };
+  // ---- Aufträge. Zeiten laufen wie die Fabrik mit dem Host-Tempo.
+  function ordersMsg() {
+    const O = state.orders, a = O.active, pub = (o) => ({ ...pick(o, 'id', 'name', 'kind', 'n', 'sec'), reward: { ...o.reward } });
+    return { t: 'orders', offers: O.offers.map(pub), active: a && { ...pub(a), done: r2(Math.min(a.n, a.done)), left: Math.max(0, Math.ceil(a.left)) }, next: Math.max(0, Math.ceil(O.next)) };
+  }
+  function sendOrders(to = null) { if (to === null) orderAt = state.rt; send(to, ordersMsg()); }
+  function endOrder(ok) {
+    const O = state.orders, a = O.active; O.active = null; fac.setPier(null, true);
+    if (ok) for (const c of ['points', 'pfand', 'legends']) state[c] += a.reward[c];
+    if (ok !== null) fx({ k: 'order', ok, name: a.name, kind: a.kind, n: a.n, done: r2(Math.min(a.n, a.done)), reward: { ...a.reward } });
+    sendOrders();
+  }
+  function orderStep(dt) {
+    if (state.act < ORDERS.act) return;
+    const O = state.orders, a = O.active;
+    if (a) { a.left -= dt; if (a.done >= a.n - 1e-6) endOrder(true); else if (a.left <= 0) endOrder(false); }
+    if ((O.next -= dt) <= 0) {
+      O.next = ORDERS.refresh;
+      O.offers = makeOffers({ act: state.act, flow: state.flow, peak: state.peak, base, unlock, rnd, id: () => state.nextId++, funnel: state.raw > 0.01 ? state.rate / state.raw : base.funnelMult });
+      sendOrders();
+    }
+  }
   // ---- Bordquatsch
   const say = (id, text, o = {}, to = null) => fx({ k: 'gimmick', id, text, ...o }, to);
   const nameOf = (p) => crewById.get(p.crew).name;
@@ -362,24 +445,26 @@ export function createGame({ seed = 1, save = null, nodes = TREE } = {}) {
 
   // ---- Admin: nur der Server entscheidet, wer hier hin darf (siehe server/index.js)
   function setAct(a) {
-    state.act = a; changed(); const d = deck();
+    state.act = a; state.orders.next = Math.min(state.orders.next, 1); changed(); const d = deck();
     relocate((c) => c.w && c.x > d.x0 - 1 && c.x < d.x1 + 1 && c.z > d.z0 - 1 && c.z < d.z1 + 1);
-    send(null, { t: 'act', act: a, legends: 0 });
+    send(null, { t: 'act', act: a, legends: 0 }); if (a >= ORDERS.act) sendOrders();
   }
   function setLevels(p, levels) { state.levels = levels; restat(); syncNpcs(); send(null, { t: 'levels', levels: { ...levels }, by: p?.id ?? null, node: null }); }
   function setFactory(list) {
     if (state.event?.type === 'wespen') endEvent({ ok: false, text: 'Fabrik weg, Wespen weg.' });
     for (const o of state.buildings) { entDel('b', o.id); lastM.delete(o.id); }
-    state.buildings = []; state.paid = {}; const d = deck(), used = new Set();
-    for (const [b, x, z, r] of list) {
+    if (state.orders.active) endOrder(null);
+    state.orders.next = 30; // Angebote erst, wenn die neue Fabrik läuft
+    state.buildings = []; const d = deck(), used = new Set();
+    for (const [b, x, z, r, lv = 1] of list) {
       if (!Object.hasOwn(BUILDINGS, b)) continue; const s = BUILDINGS[b].size, cells = footprint(b, x, z);
       if (x < d.x0 || x + s > d.x1 || z < 1 || z + s > d.z1 || cells.some((c) => used.has(c.join()))) continue;
       cells.forEach((c) => used.add(c.join()));
-      const o = makeBuilding({ id: state.nextId++, b, x, z, r }); state.buildings.push(o); (state.paid[b] ||= []).push(0); entAdd('b', o);
+      const o = makeBuilding({ id: state.nextId++, b, x, z, r, lv: canUpgrade(b) ? clamp(Math.floor(lv) || 1, 1, MK.speed.length) : 1 }); state.buildings.push(o); entAdd('b', o);
     }
-    changed(); relocate((c) => !c.w && !!fac.at(Math.floor(c.x), Math.floor(c.z)));
+    changed(); relocate((c) => !c.w && !!fac.at(Math.floor(c.x), Math.floor(c.z))); if (state.act >= ORDERS.act) sendOrders();
   }
-  /** Gibt null oder einen deutschen Fehlertext zurück. layouts = {akt: [[b,x,z,r]]} */
+  /** Gibt null oder einen deutschen Fehlertext zurück. layouts = {akt: [[b,x,z,r,lv]]} */
   function admin(pid, m, layouts = {}) {
     const p = state.players.get(pid);
     switch (m.do) {
@@ -446,7 +531,7 @@ export function createGame({ seed = 1, save = null, nodes = TREE } = {}) {
   }
   /** Anteil des Fenster-Trichters, der als Synchron-Belohnung zählt: normale Dosen statt Tank, höchstens 180 s Automatik. */
   function syncFunnels(p, f) {
-    const S = p.stats, cans = Math.max(1, Math.floor(S.gulpCans + 1e-6)) * S.canSize * Math.max(1, S.floatValue);
+    const S = p.stats, cans = Math.max(1, Math.floor(S.gulpCans + 1e-6)) * Math.max(1, Math.floor(S.dual + 1e-6)) * S.canSize * Math.max(1, S.floatValue);
     const r = Math.min(f, cans * S.handSize + S.handSeconds * state.rate) * base.syncMult;
     return state.rate > 0 ? Math.min(r, Math.max(SYNC_FLOOR, SYNC_SECONDS * state.rate)) : r;
   }
@@ -484,19 +569,18 @@ export function createGame({ seed = 1, save = null, nodes = TREE } = {}) {
     }
   }
   function unclaim(n) { const p = state.pickups.get(n.target); if (p && p.claim === n.id) p.claim = 0; n.target = 0; n.path = []; }
-  const solid = (x, z) => { const m = fac.at(x, z); return m && !m.conv; };
+  const bfsFrom = new Int32Array(fac.solid.length), bfsQueue = new Int32Array(fac.solid.length);
   /** Breitensuche übers Deck; Bänder sind begehbar. Ohne Weg geht es Luftlinie. */
   function route(x0, z0, x1, z1) {
-    const d = deck(), w = d.x1 - d.x0, h = d.z1, s = [clamp(Math.floor(x0), d.x0, d.x1 - 1), clamp(Math.floor(z0), 0, h - 1)];
-    const goal = Math.floor(z1) * w + Math.floor(x1) - d.x0, first = s[1] * w + s[0] - d.x0;
-    const from = new Int32Array(w * h).fill(-1), qu = [first]; from[first] = first;
-    for (let i = 0; i < qu.length && from[goal] < 0; i++) {
-      const c = qu[i], cx = c % w, cz = (c / w) | 0;
-      for (const [nx, nz] of [[cx + 1, cz], [cx - 1, cz], [cx, cz + 1], [cx, cz - 1]]) {
-        if (nx < 0 || nz < 0 || nx >= w || nz >= h) continue;
-        const o = nz * w + nx; if (from[o] >= 0 || solid(nx + d.x0, nz)) continue;
-        from[o] = c; qu.push(o);
-      }
+    const d = deck(), w = d.x1 - d.x0, h = d.z1, { solid, GX, W } = fac;
+    const goal = Math.floor(z1) * w + Math.floor(x1) - d.x0, first = clamp(Math.floor(z0), 0, h - 1) * w + clamp(Math.floor(x0), d.x0, d.x1 - 1) - d.x0;
+    const from = bfsFrom.fill(-1, 0, w * h), qu = bfsQueue; let n = 1; qu[0] = first; from[first] = first;
+    for (let i = 0; i < n && from[goal] < 0; i++) {
+      const c = qu[i], cx = c % w, cz = (c / w) | 0, g = cz * W + cx + d.x0 + GX;
+      if (cx + 1 < w && from[c + 1] < 0 && !solid[g + 1]) { from[c + 1] = c; qu[n++] = c + 1; }
+      if (cx > 0 && from[c - 1] < 0 && !solid[g - 1]) { from[c - 1] = c; qu[n++] = c - 1; }
+      if (cz + 1 < h && from[c + w] < 0 && !solid[g + W]) { from[c + w] = c; qu[n++] = c + w; }
+      if (cz > 0 && from[c - w] < 0 && !solid[g - W]) { from[c - w] = c; qu[n++] = c - w; }
     }
     const path = [[x1, z1]];
     if (from[goal] >= 0) for (let c = from[goal]; c !== first && c !== from[c]; c = from[c]) path.push([(c % w) + d.x0 + 0.5, ((c / w) | 0) + 0.5]);
@@ -538,9 +622,9 @@ export function createGame({ seed = 1, save = null, nodes = TREE } = {}) {
   // ---- Takt
   function sim(dt) {
     state.tick++;
-    accF = 0; accP = 0;
-    fac.step(dt);
-    const a = Math.min(1, dt / RATE_TAU);
+    accF = 0; accP = 0; accN = 0;
+    fac.step(dt); orderStep(dt);
+    const a = Math.min(1, dt / RATE_TAU); state.raw += (accN / dt - state.raw) * a;
     state.rate += (accF / dt - state.rate) * a; state.pps += (accP / dt - state.pps) * a;
     if (state.rate < 1e-6) state.rate = 0; if (state.pps < 1e-6) state.pps = 0;
     spawnStep(dt);
@@ -552,6 +636,7 @@ export function createGame({ seed = 1, save = null, nodes = TREE } = {}) {
     const s = dt * state.speed, k = Math.max(1, Math.ceil(s / 0.1 - 1e-6));
     for (let i = 0; i < k; i++) sim(s / k);
     eventStep(); gimStep();
+    if (state.orders.active && state.rt - orderAt >= 0.95) sendOrders();
     if (!state.won && state.act === ACTS.length && state.total >= ACTS[ACTS.length - 1].goal) { state.won = true; send(null, { t: 'won', playtime: Math.round(state.rt) }); }
   }
   function drain() { flushEnt(); const o = queue; queue = []; return o; }
@@ -571,14 +656,14 @@ export function createGame({ seed = 1, save = null, nodes = TREE } = {}) {
     const i = fac.info;
     return {
       t: 'eco', total: r2(state.total), points: r2(state.points), pfand: r2(state.pfand), legends: state.legends, rate: r2(state.rate), pps: r2(state.pps),
-      looF: i.looF, powF: i.powF, loo: i.loo.map(r2), pow: i.pow.map(r2), kater: r2(katerLeft()), counts: i.counts, grill: gim.grill === null ? -1 : r2(state.rt - gim.grill), speed: state.speed, playtime: Math.round(state.rt),
+      looF: i.looF, powF: i.powF, loo: i.loo.map(r2), pow: i.pow.map(r2), kater: r2(katerLeft()), counts: i.counts, flow: Object.fromEntries(ITEM_KINDS.map((k) => [k, state.flow[k].map((v) => Math.round(v * 10) / 10)])), mach: fac.mach(), grill: gim.grill === null ? -1 : r2(state.rt - gim.grill), speed: state.speed, playtime: Math.round(state.rt),
     };
   }
   function full() {
     return {
       act: state.act, total: state.total, points: state.points, pfand: state.pfand, legends: state.legends, levels: { ...state.levels },
       buildings: state.buildings.map(PUB.b), pickups: [...state.pickups.values()].map(PUB.p), players: [...state.players.values()].map(PUB.pl), npcs: state.npcs.map(PUB.n),
-      records: recordList(), event: evPub(), won: state.won, speed: state.speed, playtime: Math.round(state.rt),
+      records: recordList(), event: evPub(), orders: ordersMsg(), won: state.won, speed: state.speed, playtime: Math.round(state.rt),
     };
   }
   function serialize() {
@@ -597,9 +682,16 @@ export function createGame({ seed = 1, save = null, nodes = TREE } = {}) {
     state.players = new Map(s.players.map((p) => [p.id, { ...p, on: false, drink: null }]));
   }
 
+  /** Alte Spielstände: Preise lagen je Typ auf einem Stapel, und das Deck war kleiner. */
+  function migrate(s) {
+    if (s.paid) for (const b in s.paid) state.buildings.filter((m) => m.b === b).forEach((m, i) => { m.paid ||= s.paid[b]?.[i] || 0; });
+    const d = deck(); relocate((p) => p.w && p.x > d.x0 && p.x < d.x1 && p.z > d.z0 && p.z < d.z1);
+  }
+
   if (save) load(save);
   base = computeStats(state.levels, nodes).stats;
-  fac.rebuild(); restat();
+  fac.rebuild(); restat(); fac.setPier(state.orders.active?.kind || null);
+  if (save) migrate(save);
   if (!save) { for (let i = 0; i < 14; i++) addPickup(i % 3 === 2 ? 1 : 0); }
   ent = { add: new Map(), del: new Map(), upd: new Map() };
   // Nach dem Laden ist niemand online: NPC-Besetzung erst beim nächsten Beitritt neu bestimmen.
@@ -607,7 +699,7 @@ export function createGame({ seed = 1, save = null, nodes = TREE } = {}) {
   const game = {
     join, leave, handle, step, drain, tickMsg, ecoMsg, full, serialize, state, joinError: null,
     // Extras für Bot, Tests und Server
-    admin, price, canPlace, resetTick: () => lastM.clear(), startEvent, refund: (b) => state.paid[b]?.at(-1) || 0,
+    admin, price, upgradePrice, canPlace, resetTick: () => lastM.clear(), startEvent, refund: (id) => byId(id)?.paid || 0,
     get stats() { return base; }, get unlock() { return unlock; }, playerStats: (pid) => state.players.get(pid)?.stats, info: fac.info, at: fac.at,
   };
   return game;

@@ -1,6 +1,6 @@
 // Gemeinsame Uniforms, GLSL-Bausteine, Geometrie-Builder und Materialien der Welt.
 import * as THREE from 'three';
-import { WATER_Y } from '../../../shared/defs.js';
+import { WATER_Y, ACTS } from '../../../shared/defs.js';
 
 export const LAYER_REFLECT = 2;
 export const C = (h) => new THREE.Color(h);
@@ -36,7 +36,7 @@ export function makeUniforms() {
     uZenith: v(C('#2a6fb5')), uMid: v(C('#8cc4e8')), uHorizon: v(C('#ffe2b0')), uGlowCol: v(C('#ffb35c')), uSunCol: v(C('#fff0d0')), uMist: v(C('#f6e3c4')),
     uSunDir: v(new THREE.Vector3(0.4, 0.4, 0.7).normalize()), uHaze: v(0), uFall: v(3), uFogD: v(0.0016), uSpace: v(0), uUnder: v(0),
     uCloud: v(0.5), uCloudCol: v(C('#fff4e2')), uCloudShade: v(C('#b9a9b8')), uDeep: v(C('#0d4a63')), uShallow: v(C('#4fa39a')), uUnderCol: v(C('#0f5f66')),
-    uGlow: v(1), uGrow: v(new THREE.Vector2(1, 1)), uDeck: v(new THREE.Vector4(5, 8, 0, 0)),
+    uGlow: v(1), uStencil: v(null), uGrow: v(new THREE.Vector2(1, 1)), uDeck: v(new THREE.Vector4(5, 8, 0, 0)),
     uNoise: v(noiseTexture()), uShore: v(null), uShoreC: v(10), uIsles: v([0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, -1, 0))), uSceneZ: v(0),
     uDisc: v(1e5), uRefl: v(null), uReflOn: v(0), uReflM: v(new THREE.Matrix4()), uWarm: v(0),
   };
@@ -87,7 +87,7 @@ export function matte(U, { mode = '', side = THREE.FrontSide, rough = 0.85, map 
       #endif
       vWP=(modelMatrix*wp0).xyz;`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      uniform float uTime,uGlow,uFogD; uniform sampler2D uNoise; uniform vec3 uSunCol; varying vec3 vWP; varying float vGlow; varying vec3 vLP; ${GLSL_SKY}`)
+      uniform float uTime,uGlow,uFogD; uniform sampler2D uNoise,uStencil; uniform vec4 uDeck; uniform vec3 uSunCol; varying vec3 vWP; varying float vGlow; varying vec3 vLP; ${GLSL_SKY}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
       ${mode === 'deck' ? DECK_FRAG : ''}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
@@ -101,19 +101,49 @@ export function matte(U, { mode = '', side = THREE.FrontSide, rough = 0.85, map 
   m.customProgramCacheKey = () => 'w' + mode + (map ? 'm' : '');
   return m;
 }
-// Planken 25 cm längs, jede vierte Fuge = Rasterlinie; quer Schraubenreihen je Meter.
+// Deck: jede frühere Ausbaustufe behält eigene Planken (Ton, Richtung). Stahlnaht an den Stufen, Fugen der Floßmodule (8 m),
+// Laufwege, Schablonenschrift und Luken sind nur gemalt, alles bleibt flach und bebaubar. Jede vierte Plankenfuge = Rasterlinie.
+const R4 = ACTS.map((a) => `vec2(${a.deck.x1.toFixed(1)},${a.deck.z1.toFixed(1)})`);
 const DECK_FRAG = `
- { vec2 p=vLP.xz; float px=p.x*4.; float id=floor(px); float fw=max(fwidth(p.x)*4.,.0001); float fz=max(fwidth(p.y),.0001);
-   float rnd=fract(sin(id*12.9898)*43758.5453); float shift=floor(rnd*4.)*.5+1.; float seg=floor((p.y+rnd*7.)/4.); float r2=fract(sin((id+seg*17.3)*78.233)*12543.7);
-   float gr=texture2D(uNoise,vec2(p.x*1.9+rnd*3.,p.y*.11+r2)).a; float gr2=texture2D(uNoise,vec2(p.x*.045,p.y*.045)).r;
-   vec3 w=mix(vec3(.39,.185,.075),vec3(.60,.335,.155),r2*.75+rnd*.25); w=mix(w,vec3(.50,.36,.22),smoothstep(.45,.75,gr2)*.35); w*=.72+gr*.56;
-   float e=abs(fract(px)-.5); float gap=smoothstep(.5-.035-fw,.5-.02,e)*clamp(.16/fw,0.,1.);
-   float g4=abs(fract(p.x+.5)-.5); float line=1.-smoothstep(.012,.012+fwidth(p.x)*1.5,g4);
-   float z4=abs(fract(p.y+.5)-.5); float linez=1.-smoothstep(.009,.009+fz*1.5,z4);
-   float jz=abs(fract((p.y+rnd*7.)/4.+.5)-.5)*4.; float joint=1.-smoothstep(.008,.008+fz*1.5,jz);
-   vec2 sc=vec2((fract(px)-.5)*.25,z4-.05); vec2 s2=vec2(abs(sc.x)-.06,sc.y); float screw=(1.-smoothstep(.009,.013+fz,length(s2)))*clamp(.02/fz,0.,1.);
-   w*=1.-.62*gap; w*=1.-.38*line; w*=1.-.30*linez; w*=1.-.5*joint; w=mix(w,vec3(.13,.09,.06),screw*.8);
-   diffuseColor.rgb=mix(diffuseColor.rgb,w,step(-.02,vLP.y)); }`;
+ { vec2 p=vLP.xz; vec2 fwp=max(fwidth(p),vec2(.0001)); float far=smoothstep(.02,.12,max(fwp.x,fwp.y));
+   vec2 S0=${R4[0]},S1=${R4[1]},S2=${R4[2]},S3=${R4[3]};
+   float d0=max(abs(p.x)-S0.x,p.y-S0.y),d1=max(abs(p.x)-S1.x,p.y-S1.y),d2=max(abs(p.x)-S2.x,p.y-S2.y),d3=max(abs(p.x)-S3.x,p.y-S3.y);
+   float sec=step(0.,d0)+step(0.,d1)+step(0.,d2)+step(0.,d3);
+   bool cross_=sec==1.||sec==3.; vec2 a=cross_?p.yx:p; vec2 fa=cross_?fwp.yx:fwp;
+   float px=a.x*4.; float id=floor(px); float fw=fa.x*4.; float fz=fa.y;
+   float rnd=fract(sin((id+sec*31.)*12.9898)*43758.5453); float seg=floor((a.y+rnd*7.)/4.); float r2=fract(sin((id+seg*17.3+sec*7.)*78.233)*12543.7);
+   float gr=texture2D(uNoise,vec2(a.x*1.9+rnd*3.,a.y*.11+r2)).a; float gr2=texture2D(uNoise,p*.045).r;
+   vec3 lo=vec3(.39,.185,.075),hi=vec3(.60,.335,.155);
+   if(sec==1.){ lo=vec3(.50,.29,.125); hi=vec3(.70,.46,.235); } else if(sec==2.){ lo=vec3(.30,.115,.055); hi=vec3(.47,.215,.105); }
+   else if(sec==3.){ lo=vec3(.335,.255,.18); hi=vec3(.50,.405,.30); } else if(sec==4.){ lo=vec3(.44,.23,.095); hi=vec3(.62,.38,.18); }
+   vec3 w=mix(lo,hi,r2*.75+rnd*.25); w=mix(w,vec3(.50,.38,.25),smoothstep(.45,.75,gr2)*.3); w*=.72+gr*.56;
+   vec2 mp=vec2(p.x,p.y-4.)/8.; vec2 mi=floor(mp),ml=fract(mp)*8.; float mh=fract(sin(dot(mi,vec2(41.3,17.9)))*2843.7); w*=1.+(mh-.5)*.16*step(1.,sec);
+   float e=abs(fract(px)-.5); float gap=smoothstep(.465-fw,.48,e)*clamp(.16/fw,0.,1.);
+   vec2 g=abs(fract(p+.5)-.5); vec2 gl=1.-smoothstep(vec2(.011),vec2(.011)+fwp*1.5,g);
+   float jz=abs(fract((a.y+rnd*7.)/4.+.5)-.5)*4.; float joint=1.-smoothstep(.008,.008+fz*1.5,jz);
+   float sy=abs(fract(a.y+.5)-.5)-.05; vec2 s2=vec2(abs((fract(px)-.5)*.25)-.06,sy); float screw=(1.-smoothstep(.009,.013+fz,length(s2)))*clamp(.02/fz,0.,1.);
+   w*=1.-.62*gap; w*=1.-.36*max(gl.x,gl.y); w*=1.-.5*joint; w=mix(w,vec3(.13,.09,.06),screw*.8);
+   float wear=smoothstep(.30,.62,texture2D(uNoise,p*.23).r*.6+gr*.4); vec3 paint=vec3(.86,.78,.58);
+   // Laufweg in der Mitte und zwei Querwege: rutschhemmend abgesetzt, gestrichelter Rand
+   float lane=step(abs(p.x),1.)*step(9.,p.y); float cl=max(step(abs(p.y-19.),1.),step(abs(p.y-41.),1.))*step(1.,sec)*step(abs(p.x),30.);
+   float lanes=max(lane,cl); w=mix(w,w*.70+vec3(.035,.045,.05),lanes*.75);
+   float ex=lane<.5?0.:1.-smoothstep(.035,.035+fwp.x,abs(abs(p.x)-.93)); ex*=step(.35,fract(p.y*.5))*(1.-cl);
+   float ez=cl<.5?0.:1.-smoothstep(.035,.035+fwp.y,min(abs(abs(p.y-19.)-.93),abs(abs(p.y-41.)-.93))); ez*=step(.35,fract(p.x*.5))*(1.-lane);
+   w=mix(w,paint,max(ex,ez)*(.30+.4*wear));
+   if(sec>=1.){ // Luke in einzelnen Zellen
+     vec2 ce=floor(p),cf=fract(p)-.5; float ch=fract(sin(dot(ce,vec2(12.98,78.23)))*43758.5); if(ch<.009&&lanes<.5){ float bx=max(abs(cf.x),abs(cf.y)); float tr=step(.5,fract((cf.x+cf.y)*7.))*step(.5,fract((cf.x-cf.y)*7.)); vec3 st=vec3(.20,.225,.23)*(1.+.35*tr*(1.-far)); st=mix(st,vec3(.09,.09,.09),smoothstep(.37,.385,bx)); w=mix(w,st,1.-smoothstep(.41,.415+fwp.x,bx)); } }
+   if(sec>=2.){ // Modulfugen, Eckwinkel, Schrift
+     vec2 md=min(ml,8.-ml); float seam=1.-smoothstep(.022,.022+max(fwp.x,fwp.y)*1.2,min(md.x,md.y)); w*=1.-.55*seam;
+     float cor=step(max(md.x,md.y),.95)*step(.16,min(md.x,md.y))*(1.-smoothstep(.24,.24+fwp.x,min(md.x,md.y))); w=mix(w,paint,cor*(.22+.35*wear)*(1.-lanes));
+     if(mod(mi.x+mi.y,2.)>.5&&lanes<.5){ vec2 tu=vec2((5.6-ml.x)/3.2,(ml.y-.45)/.8); if(tu.x>0.&&tu.x<1.&&tu.y>0.&&tu.y<1.){ float n=mod(mi.x*3.+mi.y*5.+80.,8.); vec2 tc=vec2((mod(n,2.)+tu.x)*.5,1.-(floor(n*.5)+1.-tu.y)*.25); w=mix(w,paint,texture2D(uStencil,tc).r*(.28+.42*wear)); } } }
+   float ed=min(uDeck.x-abs(p.x),uDeck.y-p.y);
+   // Stahlnaht mit Bolzen zwischen den Ausbaustufen
+   float sd=min(min(abs(d0),abs(d1)),min(abs(d2),abs(d3))); float al=min(abs(d0),min(abs(d1),min(abs(d2),abs(d3))));
+   float strip=(1.-smoothstep(.075,.075+max(fwp.x,fwp.y),sd))*step(.2,ed); vec2 bo=abs(fract(p*2.)-.5)*.5; float bolt=1.-smoothstep(.016,.022+max(fwp.x,fwp.y),length(vec2(al,min(bo.x,bo.y))+0.));
+   w=mix(w,vec3(.25,.275,.285)*(.85+gr*.3),strip*.9); w=mix(w,vec3(.09),bolt*strip*(1.-far));
+   // Gummikante außen
+   w=mix(w,vec3(.085,.085,.09)*(.8+gr*.5),(1.-smoothstep(.13,.13+fwp.x,ed))*.85*step(5.5,uDeck.x));
+   diffuseColor.rgb=mix(diffuseColor.rgb,w,step(-.02,vLP.y)*step(vLP.y,.004)*step(-.001,ed)*step(-.001,p.y)); }`;
 
 // ---- Builder: sammelt transformierte Primitive in eine Geometrie ----
 const cache = new Map();
