@@ -507,5 +507,5 @@ test('Regie: hilft bei Rückstand, bremst bei Vorsprung, bleibt in Grenzen, absc
   const { REGIE, planMinute } = await import('../shared/defs.js'); for (let a = 1; a <= 5; a++) assert.ok(Math.abs(planMinute(a, ACTS[a - 1].goal) - REGIE.ends[a - 1]) < 1e-6);
   const g = createGame({ seed: 4 }), p = g.join('max', 'a'), run = (n) => { for (let i = 0; i < n * 10; i++) g.step(0.1); }; run(120); assert.equal(g.state.boost, 1);
   g.state.rt = 3 * 3600; run(900); assert.equal(g.state.boost, REGIE.max); const h = createGame({ save: g.serialize() }); assert.equal(h.stats.pointMult, g.stats.pointMult);
-  g.state.rt = 60; g.state.total = ACTS[0].goal; run(900); assert.ok(g.state.boost < 1 && g.state.boost >= REGIE.min); g.admin(p, { do: 'regie', on: false }); run(200); assert.equal(g.state.boost, 1);
+  g.state.rt = 60; g.state.regieAt = 0; g.state.total = ACTS[0].goal; run(900); assert.ok(g.state.boost < 1 && g.state.boost >= REGIE.min); g.admin(p, { do: 'regie', on: false }); run(200); assert.equal(g.state.boost, 1);
 });
