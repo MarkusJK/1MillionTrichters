@@ -1,9 +1,10 @@
 // Bau-Regeln, gespiegelt vom Server. Rein und testbar.
-import { ACTS, BUILDINGS, BUILDING_IDS, footprint } from '../../../shared/defs.js';
+import { ACTS, BUILDINGS, BUILDING_IDS, buildPrice, fmt, footprint } from '../../../shared/defs.js';
 const list = (s) => s.buildings;
 export const countOf = (s, b) => list(s).reduce((a, v) => a + (v.b === b), 0);
-export const price = (s, b, extra = 0) => Math.ceil(BUILDINGS[b].cost * BUILDINGS[b].growth ** (countOf(s, b) + extra) * s.stats.buildCost);
-export const refund = (s, b) => Math.ceil(BUILDINGS[b].cost * BUILDINGS[b].growth ** Math.max(0, countOf(s, b) - 1) * s.stats.buildCost);
+export const price = (s, b, extra = 0) => buildPrice(b, countOf(s, b) + extra, s.stats.buildCost);
+/** Pfand mit Nachkommastelle, solange es um Kleingeld geht. */
+export const euro = (v) => (v < 10 && v % 1 ? (Math.ceil(v * 10 - 1e-6) / 10).toLocaleString('de-DE', { minimumFractionDigits: 1 }) : fmt(Math.ceil(v - 1e-6))) + ' € Pfand';
 export const unlocked = (s, b) => s.unlock.has(b) && s.act >= BUILDINGS[b].act;
 export const available = (s) => BUILDING_IDS.filter((b) => unlocked(s, b));
 export function occupancy(s) {
@@ -20,7 +21,7 @@ export function validate(s, b, x, z, occ = occupancy(s), extra = 0, spent = 0) {
   if (z < 1 && x >= d.x0 && x + n <= d.x1 && z >= d.z0) return { ok: false, reason: 'Reihe vor der Kajüte bleibt frei' };
   if (x < d.x0 || x + n > d.x1 || z < 1 || z + n > d.z1) return { ok: false, reason: 'Passt nicht aufs Deck' };
   for (const [cx, cz] of footprint(b, x, z)) if (occ.has(cx + ',' + cz)) return { ok: false, reason: 'Da steht schon was' };
-  if (wallet(s, b) - spent < price(s, b, extra)) return { ok: false, reason: BUILDINGS[b].currency === 'pfand' ? 'Zu wenig Pfand' : 'Zu wenig Punkte', poor: true };
+  if (wallet(s, b) - spent < price(s, b, extra)) return { ok: false, reason: 'Zu wenig Pfand', poor: true };
   return { ok: true, reason: null };
 }
 /** Trefferpunkt → Zelle mit kleinstem x/z, Gebäude mittig unter dem Fadenkreuz. */

@@ -7,7 +7,7 @@ import { createNet } from './net.js';
 import { createPlayer } from './player.js';
 import { createInteract } from './interact.js';
 import { createBuild } from './build.js';
-import { createHarpoon } from './gameplay/harpoon.js';
+import { createToolbelt } from './gameplay/toolbelt.js';
 import { createDrink, createCard } from './gameplay/drink.js';
 import { loadSettings, saveSettings, sanitize } from './gameplay/settings.js';
 import * as stubs from './dev-stubs/index.js';
@@ -16,6 +16,7 @@ import { createModels } from './models/index.js';
 import { createUI } from './ui/index.js';
 import { createAudio } from './audio/index.js';
 
+const SHOTS = { harpoon: 'harpoon', net: 'net2', gun: 'gun', wrench: 'wrench' };
 const Q = new URLSearchParams(location.search), STUB = Q.get('stub') === '1', AUTO = Q.get('auto'), NOLOOP = Q.get('noloop') === '1';
 const $ = (id) => document.getElementById(id);
 
@@ -68,7 +69,7 @@ function boot() {
   let clock = 0, joined = false, wantLock = false, fakeLock = !!AUTO, quietUnlock = false, rawUi = null;
   const wave = (x, z) => { const y = env.waveHeight(x, z, clock); return Number.isFinite(y) ? y : WATER_Y; };
   const uiCall = (k) => (...a) => { if (rawUi && typeof rawUi[k] === 'function') return safe('ui.' + k, () => rawUi[k](...a)); return undefined; };
-  const ui = Object.fromEntries(['showMenu', 'toast', 'openTree', 'closeAll', 'isOpen', 'setPrompt', 'funnelHud', 'buildBar', 'update', 'openLeitstand'].map((k) => [k, uiCall(k)]));
+  const ui = Object.fromEntries(['showMenu', 'toast', 'openTree', 'closeAll', 'isOpen', 'setPrompt', 'funnelHud', 'buildBar', 'update', 'openLeitstand', 'openKiosk', 'openShop', 'openFilter'].map((k) => [k, uiCall(k)]));
   const toast = (msg, kind = 'info') => ui.toast(msg, kind);
 
   const net = createNet({ store, tokenSuffix: AUTO ? '.' + AUTO : '', onStatus });
@@ -80,9 +81,9 @@ function boot() {
     onStep: () => audio.play('step', { vol: 0.35 }), onLand: (v) => audio.play('step', { vol: Math.min(1, v * 0.12) }),
   });
   const shared = { store, send, player, models: M, ui, audio, toast };
-  const interact = createInteract(shared), drink = createDrink({ ...shared, card: createCard(document.body, () => typeof rawUi?.result !== 'function') });
+  const interact = createInteract({ ...shared, openKiosk: () => openPanel('openKiosk'), openFilter: (b) => openPanel('openFilter', b) }), drink = createDrink({ ...shared, card: createCard(document.body, () => typeof rawUi?.result !== 'function') });
   const build = createBuild({ ...shared, scene, setPrompt: (t) => interact.setPrompt(t), upgrade: (b) => interact.upgrade(b) });
-  const harpoon = createHarpoon({ ...shared, scene, interact });
+  const belt = createToolbelt({ ...shared, scene, camera, interact });
 
   // ---- Aktionen für die UI
   const actions = {
@@ -130,11 +131,10 @@ function boot() {
     if (drink.active) return;
     if (build.mouse(e.button, true)) return;
     if (e.button === 0) interact.grab();
-    if (e.button === 2 && !store.stats.suckRange) toast('Sauger fehlt noch. Gibt es im Skilltree.', 'info');
   });
   document.addEventListener('mouseup', (e) => { if (e.button === 0) player.mouse.l = false; if (e.button === 2) player.mouse.r = false; if (player.active) build.mouse(e.button, false); });
   addEventListener('auxclick', (e) => { if (player.active) e.preventDefault(); });
-  addEventListener('wheel', (e) => { if (player.active && !drink.active && Math.abs(e.deltaY) > 1) build.wheel(e.deltaY > 0 ? 1 : -1); }, { passive: true });
+  addEventListener('wheel', (e) => { if (!player.active || drink.active || Math.abs(e.deltaY) <= 1) return; const d = e.deltaY > 0 ? 1 : -1; if (!build.wheel(d) && performance.now() - wheelAt > 70) { wheelAt = performance.now(); belt.wheel(d); } }, { passive: true });
   addEventListener('keydown', (e) => {
     if (!joined) return;
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '') && e.target.type !== 'range';
@@ -145,13 +145,15 @@ function boot() {
     if (!e.metaKey && !e.altKey && !/^F\d+$/.test(e.code)) e.preventDefault();
     if (e.repeat) return;
     player.keys.add(e.code);
-    if (e.code === 'Escape') { if (drink.cancel()) return; if (harpoon.active) return harpoon.stop(); if (build.escape()) return; if (AUTO) { fakeLock = false; ui.showMenu(); } return; }
+    if (e.code === 'Escape') { if (drink.cancel()) return; if (belt.cancel()) return; if (build.escape()) return; if (AUTO) { fakeLock = false; ui.showMenu(); } return; }
     if (drink.active) { if (e.code === 'KeyF') drink.press(); return; }
     if (build.key(e.code)) return;
+    const n = /^(?:Digit|Numpad)([1-9])$/.exec(e.code); if (n) return belt.slot(+n[1]);
     switch (e.code) {
       case 'KeyB': build.toggle(); break;
-      case 'KeyF': harpoon.stop(); build.close(); drink.press(); break;
-      case 'KeyR': harpoon.start(); break;
+      case 'KeyF': belt.cancel(); build.close(); drink.press(); break;
+      case 'KeyT': interact.drop(); break;
+      case 'KeyK': openPanel('openKiosk'); break;
       case 'KeyU': interact.upgrade(); break;
       case 'KeyL': openPanel('openLeitstand'); break;
       case 'KeyE': interact.use(); break;
@@ -159,8 +161,8 @@ function boot() {
       case 'KeyG': interact.emote(); break;
     }
   });
-  addEventListener('keyup', (e) => { if (player.active) { if (e.code === 'KeyR') harpoon.fire(); build.keyup(e.code); } player.keys.delete(e.code); });
-  function openPanel(name) { if (typeof rawUi?.[name] !== 'function') return; ui[name](); if (!uiOpen()) return; drink.cancel(true); harpoon.stop(); build.close(); wantLock = false; player.clear(); if (AUTO) fakeLock = false; else if (document.pointerLockElement) { quietUnlock = true; document.exitPointerLock(); } }
+  addEventListener('keyup', (e) => { if (player.active) build.keyup(e.code); player.keys.delete(e.code); });
+  function openPanel(name, arg) { if (typeof rawUi?.[name] !== 'function') return; ui[name](arg); if (!uiOpen()) return; drink.cancel(true); belt.cancel(); build.close(); wantLock = false; player.clear(); if (AUTO) fakeLock = false; else if (document.pointerLockElement) { quietUnlock = true; document.exitPointerLock(); } }
 
   // ---- Servernachrichten → Welt, Ton, Text
   let hiccup = false, first = true, evType = null, dual = 1;
@@ -181,7 +183,7 @@ function boot() {
   });
   store.on('act', () => { env.setAct(store.act, { animate: true }); audio.play('horn'); audio.music(store.act); rawModels.setAct?.(store.act); M.fx('act', { x: 0, y: 4, z: 6 }); player.growDeck(store.act >= 5 ? 8.5 : 7); build.close(); });
   store.on('event', (m) => { const was = evType; evType = m.ev?.type || null; env.setEvent(evType); if (evType && evType !== was) audio.play(m.ev.type === 'wapo' ? 'siren' : 'event'); });
-  store.on('stats', (s) => { rawModels.setBeltSpeed?.(s.beltSpeed); rawModels.setStorageCap?.(Math.round(BUILDINGS.storage.cap * s.storageCap)); dual = Math.max(1, Math.floor(s.dual + 1e-6)); rawModels.setDual?.(dual); });
+  store.on('stats', (s) => { rawModels.setBeltSpeed?.(s.beltSpeed); rawModels.setStorageCap?.(Math.round(BUILDINGS.storage.cap * s.storageCap)); dual = Math.max(1, Math.floor(s.dual + 1e-6)); rawModels.setDual?.(dual); rawModels.setBuoyRadius?.(s.buoyRadius); });
   const syncOrder = () => rawModels.setOrder?.(store.orders.active); store.on('orders', syncOrder); store.on('welcome', syncOrder);
   store.on('records', () => M.setRecords(store.records));
   store.on('won', () => { audio.play('win'); M.fx('win', { x: 0, y: 5, z: 8 }); });
@@ -193,13 +195,18 @@ function boot() {
     }
     if (m.k === 'admin') { audio.play('buy'); return; }
     if (m.k === 'gimmick') return gimmick(m);
-    if (m.k === 'harpoon' && m.pid === store.me) return;                 // eigener Wurf läuft schon
+    if (['harpoon', 'net', 'gun', 'wrench', 'mega'].includes(m.k)) {
+      if (m.k === 'mega') store.cooldowns.megafon = { until: performance.now() + (m.cd || 60) * 1000, dur: m.cd || 60 };
+      if (m.pid === store.me) { if (m.k === 'gun') belt.hit(m.n); return; }          // eigene Aktion läuft schon, nur die Beute fehlt
+      if (m.k === 'mega') { const p = store.players.find((v) => v.id === m.pid); audio.shout(p?.crew || 'richard', 'Dosenbier saufn!'); M.bubble(m.pid, 'Dosenbier saufn!'); if (store.buffLeft('mega') > 0) toast('Megafon! Trichtern geht jetzt schneller.', 'success'); }
+      const at = SHOTS[m.k]; if (at) audio.play(at, { vol: 0.6, pos: [m.x ?? player.eye[0], 1, m.z ?? player.eye[2]] });
+    }
     M.fx(m.k, m);
-    if (m.k === 'harpoon') audio.play('harpoon', { vol: 0.7, pos: [m.x, 0.5, m.z] });
+    if (m.k === 'thirst') return;
     if (m.k === 'shout') { audio.shout(m.crew, m.text); const e = store.players.find((p) => p.crew === m.crew) || store.npcs.find((p) => p.crew === m.crew); if (e) M.bubble(e.id, m.text); }
     if (m.k === 'emote') { const p = store.players.find((v) => v.id === m.pid); audio.shout(p?.crew || 'richard', 'Dosenbier saufn!'); M.bubble(m.pid, 'Dosenbier saufn!'); }
     if (m.k === 'ping') { audio.play('ping', { pos: [m.x, m.y, m.z] }); if (m.pid !== store.me) toast(`${nameOf(m.pid)} zeigt auf etwas.`, 'ping'); }
-    if (m.k === 'buy') audio.play('buy');
+    if (m.k === 'buy' && !m.shop) audio.play('buy');
     if (m.k === 'funnel' && m.pid !== store.me && (m.pid !== undefined || m.nid !== undefined)) audio.play('done', { vol: 0.5, pos: [m.x, m.y, m.z] });
   });
 
@@ -216,13 +223,14 @@ function boot() {
   }
 
   // ---- Schleife
+  let wheelAt = 0; const ring = $('hold-ring');
   let last = performance.now(), slow = 0, lastItems = null, gulping = false, sucking = false;
   function frame(dt) {
     const now = performance.now(); clock += dt; slow -= dt;
     player.active = joined && store.me !== null && locked() && !uiOpen();
     player.update(dt);
-    interact.enabled = !build.active; interact.aiming = harpoon.active;
-    safe('interact', () => interact.update(dt)); safe('harpoon', () => harpoon.update()); safe('drink', () => drink.update(dt)); safe('build', () => build.update(dt));
+    interact.enabled = !build.active; { const v = belt.update(dt, player.active && !build.active && !player.drinking && !player.seat); interact.toolText = v?.text || null; interact.toolBusy = belt.aiming; player.sucking = belt.sucking; }
+    safe('interact', () => interact.update(dt)); safe('drink', () => drink.update(dt)); safe('build', () => build.update(dt));
     safe('sync', () => {
       M.syncBuildings(store.buildings, store.machines);
       if (store.items !== lastItems) { lastItems = store.items; M.syncItems(store.items); }
@@ -230,12 +238,14 @@ function boot() {
       M.syncPlayers(store.players.filter((p) => p.on !== false), store.me); M.syncNpcs(store.npcs);
       if (rawModels.viewmodel) rawModels.viewmodel.visible = store.me !== null;
       vm.setCarry(store.you.carry);
-      vm.setTool(build.active ? 'build' : harpoon.inHand ? 'harpoon' : player.sucking ? 'vacuum' : player.body.mode === 'swim' ? 'net' : 'hand');
+      vm.setTool(build.active ? 'build' : store.tool);
+      rawModels.syncTools?.(store.things, clock); rawModels.viewmodel?.setCooldown?.(1 - Math.min(1, store.cdLeft(store.tool) / (store.cooldowns[store.tool]?.dur || 1)));
     });
     M.update(dt, clock);
     const k = store.eco.kater || 0; env.setKater(0.6 * Math.min(1, k / 25) * (store.settings.kater ?? 1));
     env.update(dt, clock, camera.position);
     ui.update(dt);
+    const hr = store.holdRing; if (!!hr === ring.hidden) ring.hidden = !hr; if (hr) ring.style.setProperty('--k', hr.k.toFixed(3));
     const g = !!drink.state && drink.state.inZone, s = player.sucking;
     if (g !== gulping) { gulping = g; if (g) audio.loop(store.stats.dual >= 2 ? 'gulp2' : 'gulp', true, { vol: 0.8 }); else { audio.loop('gulp', false); audio.loop('gulp2', false); } } if (s !== sucking) audio.loop('suck', (sucking = s), { vol: 0.6 });
     if (slow <= 0) { slow = 0.25; audio.listener(player.eye, player.body.yaw); audio.machines(store.buildings, store.machines); }
@@ -252,7 +262,7 @@ function boot() {
   env.setQuality(store.settings.quality); ['master', 'music', 'sfx', 'voice'].forEach(applySetting);
   env.setAct(store.act, { animate: false }); resize(); player.rebuild(); player.update(0);
   window.__game = {
-    store, send, player, actions, interact, build, harpoon, drink, net, failures, three: { scene, camera, renderer },
+    store, send, player, actions, interact, build, belt, drink, net, failures, three: { scene, camera, renderer },
     teleport: (x, y, z) => player.teleport(x, y, z), look: (a, b) => player.look(a, b),
     step: (dt = 1 / 60, n = 1) => { for (let i = 0; i < n; i++) frame(dt); },
     renderOnce: (dt = 1 / 60) => { frame(dt); render(); return renderer.info.render; },

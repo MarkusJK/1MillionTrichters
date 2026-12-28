@@ -1,6 +1,6 @@
 // Zielauswahl fürs Fadenkreuz: Strahl gegen Kisten/Punkte. Rein, ohne Three.
 import { BUILDINGS, FIXTURES, GIMMICKS, ROOF, WATER_Y, ACTS } from '../../../shared/defs.js';
-const TALL = { belt: 0.35, splitter: 0.5, tunnel: 0.6, storage: 1.3, solar: 1.2 };
+const TALL = { belt: 0.35, splitter: 0.5, filter: 0.6, tunnel: 0.6, storage: 1.3, solar: 1.2 };
 export const heightOf = (b) => TALL[b] ?? 1.9;
 export const lookDir = (yaw, pitch) => [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
 export function rayBox(o, d, lo, hi) {
@@ -41,9 +41,10 @@ export function hitPickup(pickups, o, d, reach, skip, wall = Infinity) {
 export function hitFixture(o, d, reach) {
   let best = null;
   for (const f of o[1] > 3.2 ? [] : FIXTURES) {
-    const t = rayBox(o, d, [f.x - 0.75, 0, f.z - 0.75], [f.x + 0.75, 2.1, f.z + 0.6]);
-    if (t !== null && t < reach && (!best || t < best.t)) best = { f, t };
+    const t = rayBox(o, d, [f.x - 0.75, 0, f.z - 0.75], [f.x + 0.75, 2.1, f.z + 0.6]); if (t === null || t > reach) continue;
+    const x = Math.abs(o[0] + d[0] * (t + 0.4) - f.x); if (!best || x < best.x) best = { f, t, x };           // Geräte stehen dicht: das mittigere gewinnt
   }
+  if (best) best.t += best.x > 0.4 ? 0.3 : 0;
   // Bordquatsch: nur auf der eigenen Etage
   const roof = o[1] - 1.62 > 1.5 || o[1] > 3.2;
   for (const f of GIMMICKS) {

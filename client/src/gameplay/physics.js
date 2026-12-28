@@ -3,7 +3,7 @@ import { ACTS, CABIN, BUILDINGS, DIRS, FIXTURES, ROOF, WATER_Y } from '../../../
 export const R = 0.28, EYE = 1.62, SWIM_EYE = 0.32, SWIM_RANGE = 30;
 // Wasserscheibe im Orbit (Akt 5): Mitte (0,z), sichtbarer Rand r, Schwimmgrenze swim. Die Welt zeichnet nach denselben Werten.
 export const DISC = { z: 24, r: 74, swim: 68 };
-const LOW = { belt: 0.3, splitter: 0.3, tunnel: 0.3 };       // begehbar, alles andere ist Wand
+const LOW = { belt: 0.3, splitter: 0.3, filter: 0.3, tunnel: 0.3 };       // begehbar, alles andere ist Wand
 // Steuerrad und Pfandkiste: schmal genug, dass Reihe 0 ein Durchgang bleibt.
 const PROPS = FIXTURES.filter((f) => f.id !== 'board').map((f) => ({ x0: f.x - 0.4, x1: f.x + 0.4, z0: 0, z1: 0.4 }));
 // Dach: Geländer mit Lücke an der Leiter (x 0..1,73) und ein paar Möbel. y0/y1 = Höhenbereich, in dem es im Weg ist.

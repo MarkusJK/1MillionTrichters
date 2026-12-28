@@ -113,23 +113,6 @@ export const MODELS = {
       { g: beer, cast: false, anim: (o, c) => { const lv = c.run > 0.02 ? 1 - smooth(0.12, 0.85, c.p) : c.buf ? 1 : 0.15, k = (0.2 + 0.75 * lv) * 0.93, a = tilt(c), y = 1.07 + 0.4 * lv; o.rotation.x = a; o.position.set(0, 1.4 - (1 - c.run) * 0.12 + y * cos(a) - 0.32 * sin(a), -0.2 + 0.32 * cos(a) + y * sin(a)); o.scale.set(k, 0.6 + 0.4 * lv, k); } },
       { g: beerS, cast: false, n: 2, anim: (o, c, i) => { const q = (c.p * 4 + i * 0.5) % 1, on = c.run * (c.p > 0.1 && c.p < 0.88 ? 1 : 0.001); o.position.set(0.02 * sin(q * 3), 2.1 - q * 0.4, 0.13 + sin(q * PI) * 0.09); o.scale.setScalar(Math.max(0.001, on)); } }] };
   },
-  storage() {
-    const a = new Geo(), fill = new Geo(), bar = new Geo(), gl = new Geo();
-    a.box(1.8, 0.1, 1.5, 0, 0, -0.1, C.dark); a.box(1.8, 0.14, 1.5, 0, 0.1, -0.1, C.white); // Wanne aus Wänden
-    a.box(1.8, 0.8, 0.12, 0, 0.2, 0.59, C.white); a.box(1.8, 0.8, 0.12, 0, 0.2, -0.79, C.white); for (const x of [-1, 1]) a.box(0.12, 0.8, 1.5, x * 0.84, 0.2, -0.1, C.white);
-    a.box(1.86, 0.07, 0.16, 0, 0.98, 0.59, C.see); a.box(1.86, 0.07, 0.16, 0, 0.98, -0.79, C.see); for (const x of [-1, 1]) a.box(0.16, 0.07, 1.5, x * 0.85, 0.98, -0.1, C.see);
-    a.box(1.82, 0.12, 0.03, 0, 0.3, 0.655, C.see); a.box(1.7, 0.7, 0.04, 0, 0.26, -0.1, C.ice);
-    // Deckel aufgeklappt
-    a.push(0, 1.04, -0.84, -0.3, 0, 0); a.box(1.8, 1.0, 0.12, 0, 0, 0, C.white); a.label('kalt', 1.3, 0.5, 0, 0.52, 0.065); a.box(0.5, 0.06, 0.08, 0, 0.94, 0.06, C.steelD); a.pop();
-    for (const x of [-1, 1]) a.rod([x * 0.8, 1.0, -0.4], [x * 0.8, 1.5, -0.92], 0.022, C.steelD);
-    for (let i = 0; i < 9; i++) a.cyl(0.035, 0, 0.1 + (i * 7 % 5) * 0.03, -0.72 + i * 0.18, 0.88 - (i * 7 % 5) * 0.03, 0.66, C.ice, { seg: 5, glow: 0.1 });
-    a.label('hazard', 0.02, 0.02, 0, 0.4, 0.6);
-    for (let i = 0; i < 6; i++) for (let j = 0; j < 4; j++) { const x = -0.64 + i * 0.255 + (j % 2) * 0.04, z = -0.62 + j * 0.32; fill.cyl(0.1, 0.11, 0.26, x, -0.16 + ((i * 5 + j * 3) % 4) * 0.02, z, (i + j) % 3 ? '#2a90bb' : C.amber, { seg: 9, r: [((i * 3 + j) % 3 - 1) * 0.2, 0, ((i + j * 2) % 3 - 1) * 0.2], m: 'metal' }); fill.cyl(0.085, 0.085, 0.015, x, 0.1 + ((i * 5 + j * 3) % 4) * 0.02, z, '#dfe7ea', { seg: 9, r: [((i * 3 + j) % 3 - 1) * 0.2, 0, ((i + j * 2) % 3 - 1) * 0.2] }); }
-    for (let i = 0; i < 26; i++) fill.box(0.12, 0.12, 0.12, -0.7 + (i * 0.377) % 1.4, -0.12 + (i % 4) * 0.02, -0.7 + (i * 0.531) % 1.2, C.ice, { r: [i, i * 2, 0], b: 0.02, glow: 0.12 }); fill.box(1.55, 0.1, 1.26, 0, -0.22, -0.1, '#8cc8dd');
-    bar.box(0.08, 0.5, 0.03, 0, 0, 0, C.amber, { glow: 0.9 }); gl.box(0.0, 0.0, 0.0, 0, 0, 0, C.ice);
-    a.box(0.14, 0.58, 0.02, 0.0, 0.34, 0.655, C.night);
-    return { h: 1.5, light: [0.8, 1.1, 0.55], frost: [0, 1.0, -0.1], parts: [{ g: a }, { g: fill, cast: false, anim: (o, c) => { o.position.y = 0.42 + 0.44 * c.fill; } }, { g: bar, cast: false, anim: (o, c) => { o.position.set(0, 0.38, 0.662); o.scale.y = Math.max(0.02, c.fill); } }] };
-  },
   pfand() {
     const a = skid(new Geo(), 1.8, 1.7, C.steelD), lamp = new Geo(), coin = new Geo(), can = new Geo();
     a.box(1.5, 1.86, 1.14, 0, 0.16, -0.18, '#2f8a57', { b: 0.09 }); a.box(1.56, 0.14, 1.2, 0, 1.96, -0.18, C.foam, { b: 0.05 }); a.box(1.3, 0.62, 0.05, 0, 1.28, 0.39, C.night); a.label('screen', 1.16, 0.52, 0, 1.6, 0.42, { glow: 0.6 });
@@ -240,25 +223,6 @@ export const MODELS = {
     swirl.cyl(1.06, 0.95, 0.12, 0, -0.12, 0, C.beer, { seg: 28, glow: 0.1 }); for (let j = 0; j < 3; j++) for (let i = 0; i < 9; i++) { const q = j * PI * 2 / 3 + i * 0.36, r = 0.14 + i * 0.105; swirl.ico(0.06 + i * 0.012, cos(q) * r, 0.0, sin(q) * r, C.foam, { m: 'soft', d: 0, s: [1.3, 0.5, 1.3] }); } for (let i = 0; i < 18; i++) swirl.ico(0.13 + (i % 3) * 0.025, cos(i / 9 * PI) * 0.93, 0.01, sin(i / 9 * PI) * 0.93, C.foam, { m: 'soft', s: [1, 0.8, 1] });
     blob.ico(0.2, 0, 0, 0, '#ffc23a', { glow: 0.25 });
     return { h: 3.45, light: [-0.98, 2.69, 0.98], parts: [{ g: a }, { g: swirl, cast: false, anim: (o, c) => { o.position.y = 3.12 + 0.025 * sin(c.ph * 5); o.rotation.y = -c.ph * 2.2; } }, { g: belly, anim: (o, c) => { const k = 1 + c.run * 0.05 * sin(c.ph * 9); o.position.set(0, 0.22, 0); o.scale.set(k, 2 - k, k); } }, { g: blob, n: 2, cast: false, anim: (o, c, i) => { const q = (c.ph * 1.6 + i * 0.5) % 1; o.position.set(0.1 * sin(q * PI), 1.55 - q * 0.45, 0.17 * sin(q * PI)); o.scale.setScalar(0.001 + c.run * sin(q * PI)); } }] };
-  },
-  pipeline() {
-    const a = new Geo(), wheel = new Geo(), gl = new Geo(), pulse = new Geo(), pist = new Geo();
-    a.box(2.86, 0.16, 2.86, 0, 0, 0, C.dark, { m: 'matte' }); a.box(2.7, 0.06, 2.7, 0, 0.16, 0, C.steelD);
-    // Malztrichter hinten links, Hopfentank hinten rechts, Kupferblase Mitte
-    a.push(-0.86, 0.2, -0.8); a.cyl(0.46, 0.46, 1.5, 0, 0.5, 0, C.cream, { seg: 16 }); a.cyl(0.44, 0.12, 0.4, 0, 0.12, 0, C.steel, { m: 'metal' }); a.cyl(0.06, 0.52, 0.3, 0, 2.0, 0, C.red, { seg: 16 }); a.label('malz', 0.6, 0.3, 0, 1.4, 0.468); for (const x of [-1, 1]) for (const z of [-1, 1]) a.rod([x * 0.36, 0, z * 0.36], [x * 0.33, 0.7, z * 0.33], 0.04, C.red); a.pop();
-    a.push(0.86, 0.2, -0.8); a.cyl(0.42, 0.42, 1.2, 0, 0, 0, C.leafD, { seg: 16 }); a.ball(0.42, 0, 1.2, 0, C.leaf, { s: [1, 0.6, 1], seg: 16 }); a.label('hops', 0.56, 0.22, 0, 0.8, 0.43); hopCone(a, 0, 1.62, 0, 2.2); a.pop();
-    a.push(0, 0.2, 0.05); a.lathe([[0.3, 0], [0.56, 0.12], [0.62, 0.5], [0.46, 0.86], [0.16, 1.05], [0.12, 1.3]], 0, 0, 0, C.copper, { m: 'copper', seg: 20 }); a.tor(0.62, 0.035, 0, 0.5, 0, C.brass, { m: 'metal', seg: 22 }); a.pop();
-    const pipe = (pts, r, c, m = 'paint') => { a.tube(pts, r, c, { m, n: pts.length * 6, seg: 9 }); };
-    pipe([[-0.86, 0.36, -0.8], [-0.86, 0.36, 0.1], [-0.4, 0.45, 0.1]], 0.09, C.red); pipe([[0.86, 0.5, -0.4], [0.86, 0.5, 0.1], [0.4, 0.55, 0.1]], 0.09, C.leaf);
-    // Glasrohr mit Bier: Looping
-    const L = [[0, 1.45, 0.05], [0, 2.1, 0.05], [0.35, 2.5, 0.1], [0.95, 2.45, 0.25], [1.1, 1.9, 0.6], [0.75, 1.45, 0.85], [0.1, 1.35, 0.95], [-0.6, 1.4, 0.9], [-0.98, 1.0, 0.85], [-0.7, 0.66, 0.9], [-0.2, 0.62, 0.95], [0, 0.55, 1.02]];
-    gl.tube(L, 0.135, '#e8f4f0', { n: 60, seg: 10, m: 'gloss' }); a.tube(L, 0.085, C.beer, { n: 60, seg: 8, glow: 0.12 }); for (const [x, y, z, r] of [[0, 1.45, 0.05, [PI / 2, 0, 0]], [1.12, 1.9, 0.6, [1.2, 0.3, 0]], [-0.3, 1.36, 0.94, [0, PI / 2, 0]], [-0.98, 1.0, 0.85, [PI / 2, 0, 0]]]) a.tor(0.15, 0.04, x, y, z, C.brass, { r, m: 'metal', seg: 12 });
-    a.rod([1.12, 0.2, 0.6], [1.12, 1.8, 0.6], 0.045, C.steelD); a.rod([-1.0, 0.2, 0.85], [-1.0, 0.95, 0.85], 0.045, C.steelD); a.box(1.2, 0.46, 0.06, 0, 1.72, 0.86, C.night); a.label('pipe', 1.1, 0.4, 0, 1.95, 0.895, { glow: 0.3 }); for (const x of [-0.5, 0.5]) a.rod([x, 0.2, 0.84], [x, 1.8, 0.84], 0.035, C.steelD);
-    a.push(0.85, 0.95, 0.95, 0, 0, 0); a.cyl(0.24, 0.24, 0.08, 0, -0.04, 0, C.brass, { r: [PI / 2, 0, 0], seg: 18 }); a.disc('gauge', 0.2, 0, 0, 0.045); a.pop(); a.rod([0.85, 0.2, 0.93], [0.85, 0.8, 0.93], 0.04, C.steelD);
-    wheel.tor(0.46, 0.06, 0, 0, 0, C.red, { r: [0, 0, 0], seg: 24 }); for (let i = 0; i < 6; i++) wheel.box(0.07, 0.86, 0.05, 0, -0.43, 0, C.amber, { r: [0, 0, i * PI / 6 * 2] }); wheel.cyl(0.1, 0.1, 0.16, 0, -0.08, 0, C.brass, { r: [PI / 2, 0, 0] });
-    pulse.ico(0.13, 0, 0, 0, '#fff0b0', { glow: 0.7 }); pist.cyl(0.05, 0.05, 0.5, 0, 0, 0, C.steel, { m: 'metal' }); pist.cyl(0.13, 0.13, 0.1, 0, 0.46, 0, C.red);
-    const at = (o, q) => { const f = q * (L.length - 1), i = Math.min(L.length - 2, f | 0), k = f - i; o.position.set(L[i][0] + (L[i + 1][0] - L[i][0]) * k, L[i][1] + (L[i + 1][1] - L[i][1]) * k, L[i][2] + (L[i + 1][2] - L[i][2]) * k); };
-    return { h: 2.75, light: [-0.86, 2.62, -0.8], steam: [0.86, 2.0, -0.8], parts: [{ g: a }, { g: gl, glass: true, cast: false }, { g: wheel, anim: (o, c) => { o.position.set(1.28, 0.75, -0.02); o.rotation.set(0, PI / 2, c.ph * 4); } }, { g: pulse, n: 6, cast: false, anim: (o, c, i) => { at(o, (c.ph * 0.35 + i / 6) % 1); o.scale.setScalar(0.001 + c.run * (0.8 + 0.25 * sin(c.ph * 13 + i))); } }, { g: pist, n: 3, anim: (o, c, i) => { o.position.set(-0.4 + i * 0.4, 0.75 + 0.18 * sin(c.ph * 9 + i * 2.1), -1.05); } }] };
   },
   moonfunnel() {
     const a = new Geo(), tur = new Geo(), ring = new Geo(), beam = new Geo();

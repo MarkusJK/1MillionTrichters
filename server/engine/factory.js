@@ -1,5 +1,5 @@
 // Fabriksimulation: Bänder, Maschinen, Faktoren. Kennt weder Spieler noch Netzwerk.
-import { ACTS, BUILDINGS, ITEM_KINDS, DIRS, BASE_LOO, BASE_POWER, MK, ORDERS, outCell } from '../../shared/defs.js';
+import { ACTS, BUILDINGS, ITEM_KINDS, DIRS, BASE_LOO, BASE_POWER, DRINKS, MK, ORDERS, WURST, outCell, outCell2 } from '../../shared/defs.js';
 
 const D = ACTS[ACTS.length - 1].deck, GX = -D.x0, W = D.x1 - D.x0, H = D.z1; // größtes Deck
 const EPS = 0.001, GAP = 0.5;
@@ -7,15 +7,16 @@ export const TUNNEL_MAX = 6; // Positionsdifferenz, also bis 5 Zellen dazwischen
 export const OUT_MAX = 3, IN_OPS = 4;
 const PEAK_TAU = 600; // so langsam vergisst der Leitstand, was eine Linie konnte (Steg zu = Linie steht)
 const FLOW_TAU = 20; // Glättung der Warenströme in s
-const BEER = ['premium', 'cold', 'warm'];
+const BEST = [...DRINKS].reverse(); // Maschinen greifen zuerst zum Besten
+const AUX = new Set(['hops', 'dose']);  // Zutaten, die nicht zur Menge zählen (außer bei sum)
 const TAKES = {};
 for (const [b, d] of Object.entries(BUILDINGS)) {
   const t = {};
-  for (const k of ITEM_KINDS) t[k] = b === 'storage' ? BEER.includes(k) : !!(d.in?.[k] || d.anyOf?.includes(k));
+  for (const k of ITEM_KINDS) t[k] = b === 'storage' ? true : !!(d.in?.[k] || d.anyOf?.includes(k));
   TAKES[b] = t;
 }
-const isConv = (b) => b === 'belt' || b === 'splitter' || b === 'tunnel';
-const SPEED = { kettle: 'brewSpeed', pipeline: 'brewSpeed', cooler: 'coolSpeed', hops: 'hopsSpeed', refiner: 'refineSpeed', funnelbot: 'funnelSpeed', megafunnel: 'funnelSpeed', moonfunnel: 'funnelSpeed' };
+const isConv = (b) => b === 'belt' || b === 'splitter' || b === 'filter' || b === 'tunnel';
+const SPEED = { kettle: 'brewSpeed', sudhaus: 'brewSpeed', presse: 'canSpeed', filler: 'canSpeed', limo: 'mixSpeed', mixer: 'mixSpeed', bocktank: 'bockSpeed', dom: 'domSpeed', cooler: 'coolSpeed', hops: 'hopsSpeed', refiner: 'refineSpeed', funnelbot: 'funnelSpeed', megafunnel: 'funnelSpeed', moonfunnel: 'funnelSpeed' };
 
 /** Laufzeitobjekt aus Speicherdaten bzw. frischem {id,b,x,z,r}. */
 export function makeBuilding(o) {
@@ -24,25 +25,27 @@ export function makeBuilding(o) {
     id: o.id, b: o.b, x: o.x, z: o.z, r: o.r, lv: o.lv || 1, paid: o.paid || 0,
     items: (o.items || []).map((i) => ({ ...i })), rr: o.rr || 0, lastF: o.lastF ?? -1, want: o.want ? [...o.want] : [-9, -9, -9, -9, -9],
     stuck: !!o.stuck, inb: {}, out: (o.out || []).map((i) => ({ ...i })), cur: o.cur ? { ...o.cur } : null, prog: o.prog || 0, wasp: !!o.wasp,
+    out2: (o.out2 || []).map((i) => ({ ...i })), boostEnd: o.boostEnd || 0, k: d.filter ? (ITEM_KINDS.includes(o.k) ? o.k : 'cold') : o.b === 'storage' ? o.out?.[0]?.k ?? null : undefined, // Kiste: angezeigter Inhalt
     // abgeleitet
-    def: d, conv: c, split: o.b === 'splitter', machine: !!d.time, store: o.b === 'storage', takes: TAKES[o.b], pier: o.b === 'versand',
+    def: d, conv: c, split: o.b === 'splitter' || !!d.filter, filter: !!d.filter, nx2: null, nxf2: 0, machine: !!d.time, store: o.b === 'storage', takes: TAKES[o.b], pier: o.b === 'versand',
     len: 1, nx: null, nxf: 0, outs: null, outD: null, feeds: 0, exitOf: null, entry: false, speed: 0, need: 1, caps: {}, dj: 0, fxAt: -9, fxN: 0, util: 0,
   };
   if (m.machine) for (const k of ITEM_KINDS) if (m.takes[k] || (m.pier && ORDERS.kinds.includes(k))) m.inb[k] = [...(o.inb?.[k] || [])];
-  m.kinds = m.pier ? ORDERS.kinds : d.anyOf ? BEER.filter((k) => d.anyOf.includes(k)) : null;
+  m.kinds = m.pier ? ORDERS.kinds : d.anyOf ? BEST.filter((k) => d.anyOf.includes(k)) : null;
   m.ins = d.in ? Object.entries(d.in) : null;
   return m;
 }
 export function dumpBuilding(m) {
   const o = { id: m.id, b: m.b, x: m.x, z: m.z, r: m.r, lv: m.lv, paid: m.paid };
+  if (m.filter) o.k = m.k;
   if (m.conv) Object.assign(o, { items: m.items.map((i) => ({ ...i })), rr: m.rr, lastF: m.lastF, want: [...m.want], stuck: m.stuck });
-  else if (m.machine || m.store) Object.assign(o, { inb: structuredClone(m.inb), out: m.out.map((i) => ({ ...i })), cur: m.cur && { ...m.cur }, prog: m.prog, wasp: m.wasp });
+  else if (m.machine || m.store) Object.assign(o, { inb: structuredClone(m.inb), out: m.out.map((i) => ({ ...i })), cur: m.cur && { ...m.cur }, prog: m.prog, wasp: m.wasp, out2: m.out2.map((i) => ({ ...i })), boostEnd: m.boostEnd });
   return o;
 }
 
 /**
  * @param state gemeinsamer Spielzustand (buildings, act, nextId, tick)
- * @param hooks {funnel(m,k,n), pfand(n), ship(n), room() Auftrag nimmt noch an, booked(n) Ware am Steg angenommen}
+ * @param hooks {funnel(m,k,n), pfand(n), ship(n), room() Auftrag nimmt noch an, booked(n) Ware am Steg angenommen, wurst(n) Treber verbraten}
  */
 export function createFactory(state, hooks) {
   const grid = new Array(W * H).fill(null);
@@ -92,6 +95,10 @@ export function createFactory(state, hooks) {
     for (const m of machines) {
       const [x, z] = outCell(m.b, m.x, m.z, m.r), t = at(x, z);
       m.nx = t && entryOk(t, m.r, m) ? t : null; m.nxf = m.r; if (m.nx) m.nx.feeds++;
+      if (m.def.out2) {
+        const [x2, z2] = outCell2(m.b, m.x, m.z, m.r), t2 = at(x2, z2), f = (m.r + 2) % 4;
+        m.nx2 = t2 && entryOk(t2, f, m) ? t2 : null; m.nxf2 = f; if (m.nx2) m.nx2.feeds++;
+      }
     }
     order = []; const seen = new Set();
     for (const s of conv) {
@@ -139,7 +146,7 @@ export function createFactory(state, hooks) {
   function hasRoom(t, k) {
     if (!t.takes[k]) return false;
     if (t.pier && !hooks.room()) return false;
-    return t.store ? t.out.length < storeCap : t.inb[k].length < t.caps[k];
+    return t.store ? t.out.length < storeCap && (!t.out.length || t.out[0].k === k) : t.inb[k].length < t.caps[k];
   }
   function accept(t, k, n) {
     if (!hasRoom(t, k)) return false;
@@ -158,9 +165,9 @@ export function createFactory(state, hooks) {
   function pickOut(b, it, except) {
     for (let i = 0; i < 3; i++) {
       const o = (b.rr + i) % 3, t = b.outs[o];
-      if (!t || o === except) continue;
+      if (!t || o === except || (b.filter && (o === 0) !== (it.k === b.k))) continue; // Sortierer: eigene Ware geradeaus, Rest zur Seite
       const n = t.items.length;
-      if (t.conv ? (!n || t.items[n - 1].p >= GAP || (!t.stuck && except < 0)) : hasRoom(t, it.k)) { it.o = o; b.rr = (o + 1) % 3; return true; }
+      if (t.conv ? (!n || t.items[n - 1].p >= GAP || (!t.stuck && except < 0)) : hasRoom(t, it.k)) { it.o = o; if (!b.filter || o) b.rr = (o + 1) % 3; return true; }
     }
     return false;
   }
@@ -198,20 +205,19 @@ export function createFactory(state, hooks) {
     b.stuck = delta < 1e-6;
   }
 
-  function emit(m) {
-    const out = m.out, t = m.nx;
+  function emit(m, out, t, f) {
     while (out.length) {
       let i = 0;
       if (!t || (!t.conv && !t.takes[out[0].k])) {
         if (m.store && t) { i = out.findIndex((o) => t.takes[o.k]); if (i < 0) return; }
-        else if (out[0].k === 'empty') { out.shift(); continue; } // kein Abnehmer: verfällt
+        else if (out[0].k === 'empty' && !m.store) { out.shift(); continue; } // kein Abnehmer: verfällt
         else return;
       }
       const o = out[i];
       if (t.conv) {
         const ti = t.items;
-        if ((ti.length && ti[ti.length - 1].p < GAP) || mustYield(t, m.nxf)) { t.want[m.nxf] = state.tick; return; }
-        push(t, { id: state.nextId++, k: o.k, n: o.n, p: 0, f: 0, o: -1 }, m.nxf, 0);
+        if ((ti.length && ti[ti.length - 1].p < GAP) || mustYield(t, f)) { t.want[f] = state.tick; return; }
+        push(t, { id: state.nextId++, k: o.k, n: o.n, p: 0, f: 0, o: -1 }, f, 0);
       } else if (!accept(t, o.k, o.n)) return;
       if (i) out.splice(i, 1); else out.shift();
     }
@@ -229,28 +235,33 @@ export function createFactory(state, hooks) {
       }
       return false;
     }
-    if (!m.ins) { m.cur = { k: m.def.out, n: m.b === 'malt' ? stats.maltBatch : 1 }; return true; }
+    if (!m.ins) { m.cur = { k: m.def.out, n: m.b === 'malt' ? stats.maltBatch : m.b === 'limo' ? stats.maltBatch * stats.brewBatch : 1 }; return true; } // Limo hält mit dem Sud mit
     for (const [k, c] of m.ins) if (q[k].length < c) return false;
     let n = 0;
-    for (const [k, c] of m.ins) for (let i = 0; i < c; i++) { const v = q[k].shift(); used[k] += v; if (k !== 'hops') n += v; }
-    if (m.b === 'kettle' || m.b === 'pipeline') n *= stats.brewBatch * (m.def.batch || 1);
-    m.cur = { k: m.def.out || 'empty', n }; return true;
+    for (const [k, c] of m.ins) for (let i = 0; i < c; i++) { const v = q[k].shift(); used[k] += v; if (m.def.sum || !AUX.has(k)) n += v; }
+    m.cur = { k: m.def.out || m.ins[0][0], n };
+    if (m.def.out2) { m.cur.n2 = n; m.cur.n = n * stats.brewBatch * (m.def.batch || 1); }
+    return true;
   }
   function finish(m) {
-    const { k, n } = m.cur; m.cur = null;
+    const { k, n, n2 } = m.cur; m.cur = null;
+    if (n2 && state.act >= WURST.act && m.out2.length < WURST.treberBuffer) { m.out2.push({ k: m.def.out2, n: n2 }); made[m.def.out2] += n2; }
     if (m.def.funnel) { hooks.funnel(m, k, n); if (m.def.out) { m.out.push({ k: 'empty', n }); made.empty += n; } }
     else if (m.b === 'pfand') hooks.pfand(n);
     else if (m.pier) hooks.ship(n);
+    else if (m.def.wurst) hooks.wurst(n);
     else { m.out.push({ k, n }); if (m.b !== 'packer') made[k] += n; }
   }
   function stepMachine(m, dt) {
-    if (m.out.length) emit(m);
+    if (m.out.length) emit(m, m.out, m.nx, m.nxf);
+    if (m.nx2 && m.out2.length) emit(m, m.out2, m.nx2, m.nxf2);
     if (m.store || m.wasp) return;
     m.util += ((m.cur ? 1 : 0) - m.util) * Math.min(1, dt / 5);
     if (!m.cur && !start(m)) { m.prog = 0; return; }
-    m.prog += dt * m.speed;
+    let sp = m.speed; if (m.boostEnd > state.rt) sp *= stats.wrenchBoost; if (m.out2.length >= WURST.treberBuffer) sp *= WURST.slow;
+    m.prog += dt * sp;
     while (m.prog >= 1 - 1e-9) {
-      finish(m); m.prog = Math.max(0, m.prog - 1); if (m.out.length) emit(m);
+      finish(m); m.prog = Math.max(0, m.prog - 1); if (m.out.length) emit(m, m.out, m.nx, m.nxf);
       if (!start(m)) { m.prog = 0; break; }
     }
   }
@@ -278,7 +289,12 @@ export function createFactory(state, hooks) {
     }
     return rows;
   }
-  const machineRow = (m) => [m.id, Math.round(m.prog * 100) / 100, m.wasp ? 3 : m.store || m.cur ? 0 : m.out.length >= OUT_MAX ? 2 : 1, m.out.length];
+  const machineRow = (m) => [m.id, Math.round(m.prog * 100) / 100, m.wasp ? 3 : m.store || m.cur ? 0 : m.out.length >= OUT_MAX ? 2 : 1, m.out.length, Math.max(0, Math.ceil(m.boostEnd - state.rt)), m.out2.length];
+  /** Von Hand aufs Band legen */
+  function lay(m, k, n) {
+    const l = m.items.length; if (!m.conv || m.exitOf || (l && m.items[l - 1].p < GAP)) return false;
+    push(m, { id: state.nextId++, k, n, p: 0, f: 0, o: -1 }, m.r, 0); return true;
+  }
 
   /** Welche Sorte die Stege annehmen (null = zu). Beim Wechsel fliegt der Rest vom Steg ins Wasser. */
   function setPier(kind, clear) {
@@ -292,5 +308,5 @@ export function createFactory(state, hooks) {
     return o;
   }
 
-  return { solid, GX, W, setPier, mach, at, rebuild, refresh, step, accept, itemRows, machineRow, info, machines: () => machines };
+  return { lay, hasRoom, solid, GX, W, setPier, mach, at, rebuild, refresh, step, accept, itemRows, machineRow, info, machines: () => machines };
 }

@@ -5,13 +5,13 @@ import { createMusic } from './music.js';
 const VOICE = { // Tonlage je Person für die Sprachausgabe
   richard: [0.72, 1.05], erik: [1, 1.15], sebastian: [0.85, 1], max: [1.1, 1.2], markus: [0.9, 1.05], plinski: [1.2, 1], franz: [0.8, 0.9], paul: [1.15, 1.1],
 };
-const RATE = { orderDone: 900, orderFail: 900, upgrade: 120, net: 120, step: 90, hover: 40, pick: 35, coins: 60, coin: 60, done: 60, gulp: 50, build: 40, splash: 150, suck: 60 };
+const RATE = { thirst: 900, purchase: 120, kiosk: 400, gun: 40, splat: 40, net2: 120, tool: 40, orderDone: 900, orderFail: 900, upgrade: 120, net: 120, step: 90, hover: 40, pick: 35, coins: 60, coin: 60, done: 60, gulp: 50, build: 40, splash: 150, suck: 60 };
 const MIX = { master: 1, sfx: 0.85, music: 0.34, ambience: 0.5, voice: 1 };
 
 export function createAudio(opts = {}) {
   let ctx = null, kit, buses, music, lake, L = { x: 0, y: 1.6, z: 0, yaw: 0 }, wantAct = 0, nextBird = 0, recs = null, speaking = false, stamp = 0;
   const vol = { master: 0.8, sfx: 1, music: 0.7, ambience: 0.8, voice: 1 }, active = new Map(), last = {}, cache = new Map();
-  let prox = { belt: 0, machine: 0, wasps: 0 }, duckUntil = 0, ambSet = false;
+  let prox = { belt: 0, machine: 0, wasps: 0, drone: 0 }, duckUntil = 0, ambSet = false;
 
   function init() {
     if (ctx) return; const AC = globalThis.AudioContext || globalThis.webkitAudioContext;
@@ -79,8 +79,10 @@ export function createAudio(opts = {}) {
     machines(list = [], states = {}) {
       const s = { belt: 0, machine: 0, wasps: 0 };
       for (const b of list) { const st = states[b.id], state = st ? (st.state ?? 0) : 0, d2 = (b.x + 0.5 - L.x) ** 2 + (b.z + 0.5 - L.z) ** 2; if (d2 > 400) continue; const k = 1 / (1 + d2 / 9); if (state === 3) s.wasps += k; else if (b.b === 'belt' || b.b === 'splitter' || b.b === 'tunnel') s.belt += k * 0.12; else if (state === 0) s.machine += k * 0.5; }
-      prox = { belt: 0.35 * (1 - Math.exp(-s.belt)), machine: 0.42 * (1 - Math.exp(-s.machine)), wasps: 0.8 * (1 - Math.exp(-s.wasps * 2)) };
+      prox = { drone: prox.drone, belt: 0.35 * (1 - Math.exp(-s.belt)), machine: 0.42 * (1 - Math.exp(-s.machine)), wasps: 0.8 * (1 - Math.exp(-s.wasps * 2)) };
     },
+    // Fliegende Drohnen [{x,z}]: Surren nach Entfernung, alle ~250 ms aufrufen
+    drones(list = []) { let s = 0; for (const d of list) s += 1 / (1 + ((d.x - L.x) ** 2 + ((d.y || 3) - L.y) ** 2 + (d.z - L.z) ** 2) / 14); prox.drone = 0.5 * (1 - Math.exp(-s)); },
     async shout(crew = 'richard', text = 'Dosenbier saufn!') {
       init(); if (!ctx || !audible('voice')) return; if (speaking && performance.now() - stamp < 5000) return; speaking = true; stamp = performance.now(); const free = () => { speaking = false; };
       const buf = await recording(crew, text);

@@ -1,10 +1,13 @@
-import { BUFFS, ACTS, CREW, ITEMS, GOAL, EVENTS } from '../../../shared/defs.js';
+import { BUFFS, ACTS, CREW, ITEMS, GOAL, EVENTS, THIRST, WURST } from '../../../shared/defs.js';
 import { nodeCost } from '../../../shared/stats.js';
 import { h, setText, toggle, css, fmt, fmtRate, fmtTime, fmtDur, digits, smooth, CUR, money } from './dom.js';
 import { svgIcon, ITEM_ICON } from './icons.js';
-import { createOrderTag } from './leitstand.js';
+import { createOrderTag, clock } from './leitstand.js';
+import { createHotbar, cooldownOf } from './hotbar.js';
+import { shopAffordable } from './shop.js';
 import { createGoals } from './goals.js';
 
+const BUFF = { ...BUFFS, mega: { name: 'Angebrüllt', text: 'Trichtern geht schneller' } }, de1 = (v) => v.toLocaleString('de-DE', { maximumFractionDigits: 2 });
 const crewOf = (id) => CREW.find((c) => c.id === id);
 const TICKS = 50; // ein Strich = 2 % vom Aktziel
 const NS = 'http://www.w3.org/2000/svg';
@@ -30,20 +33,21 @@ export function createHud(root, ctx) {
   // ---- Kasse
   const cur = {}; const purse = h('div.purse');
   for (const k in CUR) { const d = digits(), r = h('small'); cur[k] = { d, r, s: smooth(), row: h('div.coin.schild.' + k, { title: CUR[k][0] }, svgIcon(CUR[k][1]), d.el, h('span.cur-name', null, CUR[k][0]), r) }; purse.append(cur[k].row); }
-  const treeHint = h('div.treehint'); purse.append(treeHint); const leitHint = h('div.leithint', null, h('kbd', null, 'L'), h('span')); purse.append(leitHint); const goals = createGoals(purse, ctx);
+  const treeHint = h('div.treehint'); purse.append(treeHint); const shopHint = h('div.shophint', null, h('kbd', null, 'K'), h('span'), h('em', null, 'neu')); purse.append(shopHint); const leitHint = h('div.leithint', null, h('kbd', null, 'L'), h('span')); purse.append(leitHint); const goals = createGoals(purse, ctx);
   // ---- Mannschaft
   const team = h('div.team'), feed = h('div.feed', { role: 'log' }), right = h('div.rightcol', null, team), order = createOrderTag(right, ctx.mon);
   // ---- Mitte
-  const harp = harpoonRing(), cross = h('div.cross', null, harp.el), prompt = h('div.prompt'), relock = h('div.relock.schild', null, 'Klick ins Bild, dann geht’s weiter');
-  const slots = h('div.slots'), combo = h('div.combo', null, h('b'), h('span')), carry = h('div.carry', null, combo, slots);
+  const harp = crossRing(), cross = h('div.cross', null, harp.el), prompt = h('div.prompt'), relock = h('div.relock.schild', null, 'Klick ins Bild, dann geht’s weiter');
+  const combo = h('div.combo', null, h('b'), h('span')), carry = h('div.carry'), hotbar = createHotbar(carry, ctx); hotbar.goods.prepend(combo);
+  const thA = h('div.th-now'), thB = h('div.th-next'), thirst = h('div.thirst', { role: 'status' }, thA, thB);
   // ---- Anzeigen
-  const gauges = h('div.gauges'), loo = gauge('Klo', 'toilet', 'Zu wenig Klos. Alles stockt.'), pow = gauge('Strom', 'bolt', 'Zu wenig Strom. Alles kriecht.'); gauges.append(loo.el, pow.el);
-  const buffs = h('div.buffs'), buffEl = {}; for (const k in BUFFS) { buffEl[k] = h('div.buff', null, h('b', null, BUFFS[k].name), h('span')); }
+  const gauges = h('div.gauges'), loo = gauge('Klo', 'toilet', 'Zu wenig!'), pow = gauge('Strom', 'bolt', 'Zu wenig!'); const wurstV = h('b'), wurstB = h('i'), wurstT = h('span'), wurst = h('div.wurst.schild', null, svgIcon('sausage'), h('div.ls-meter', null, wurstB), wurstV, wurstT); gauges.append(wurst, loo.el, pow.el);
+  const buffs = h('div.buffs'), buffEl = {}; for (const k in BUFF) { buffEl[k] = h('div.buff', null, h('b', null, BUFF[k].name), h('span')); }
   const kater = h('div.kater.schild', null, h('b', null, 'Kater'), h('span'));
   // ---- Ereignis
   const evT = h('b'), evX = h('span'), evN = h('div.ev-num'), evBar = h('div.ev-bar', null, h('i')), ev = h('div.event', { role: 'alert' }, evN, h('div.ev-txt', null, evT, evX), evBar);
   const card = h('div.actcard'), result = h('div.result'), toasts = h('div.toasts', { role: 'status' });
-  hud.append(counter, purse, right, h('div.leftlow', null, buffs, kater, feed), ev, cross, result, h('div.bottom', null, prompt, carry), gauges, relock, card);
+  hud.append(counter, thirst, purse, right, h('div.leftlow', null, buffs, kater, feed), ev, cross, result, h('div.bottom', null, prompt, carry), gauges, relock, card);
   root.append(toasts);
 
   const sTotal = smooth(); let slow = 0, resT = 0, cardT = 0, evType = null, affordable = 0, lastCarry = null, evResT = 0, lastKater = 0;
@@ -69,12 +73,11 @@ export function createHud(root, ctx) {
     setPrompt(t) { if (!t) { toggle(prompt, 'on', false); prompt._p = null; return; } if (prompt._p === t) return; prompt._p = t; prompt.textContent = ''; for (const part of String(t).split(/(\[[^\]]{1,12}\])/)) { if (!part) continue; const m = /^\[(.+)\]$/.exec(part), K = { LMB: 'Linksklick', RMB: 'Rechtsklick', MMB: 'Mittelklick' }; prompt.append(m ? h('kbd', null, K[m[1]] || m[1]) : part); } toggle(prompt, 'on', true); },
     actCard(n) { const a = ACTS[n - 1]; if (!a) return; card.textContent = ''; card.append(h('div.ac-board', null, h('div.ac-no', null, `Akt ${n}`), h('div.ac-title', null, a.title), h('div.ac-place', null, a.name), h('div.ac-sub', null, a.sub))); toggle(card, 'on', true); cardT = 5.2; },
     result(r) { result.textContent = ''; const rec = r.record || r.first; result.append(h('div.r-time', null, fmtTime(r.time)), h('div.r-line', null, r.record ? 'Bestzeit' : r.first ? 'Erste Zeit steht' : r.clean ? 'Sauber' : 'Geschäumt, Serie weg'), h('div.r-small', null, r.bonus ? `Zeitbonus ×${r.bonus.toLocaleString('de-DE', { maximumFractionDigits: 2 })}` : '', r.best && !rec ? `, Bestzeit ${fmtTime(r.best)}` : '')); toggle(result, 'rec', !!r.record); toggle(result, 'foul', !r.clean && !r.record); toggle(result, 'on', false); void result.offsetWidth; toggle(result, 'on', true); resT = 1.9; },
-    harpoon: () => harp.shot(store.stats.harpCd || 5),
     eventResult(text, good, gain, head) { toggle(ev, 'on', true); ev.className = 'event on done ' + (good ? 'good' : 'bad'); setText(evT, head || (good ? 'Geschafft' : 'Daneben')); setText(evX, gain ? `${text} ${gain}` : text); setText(evN, good ? '✓' : '×'); css(evBar.firstChild, 'transform', 'scaleX(0)'); evResT = 3.5; evType = null; },
     get affordable() { return affordable; },
     update(dt, open) {
       const s = store, e = s.eco, A = ACTS[Math.min(5, s.act) - 1], prev = s.act > 1 ? ACTS[s.act - 2].goal : 0;
-      toggle(hud, 'dim', open); goals.update(dt); harp.update(dt * (s.speed || 1)); s.diag = ctx.mon.diag;
+      toggle(hud, 'dim', open); goals.update(dt); harp.update(dt, s); hotbar.update(dt); s.diag = ctx.mon.diag;
       const T = Math.min(sTotal(s.total, e.rate || 0, dt), s.total + (e.rate || 0) * 0.6); num.set(Math.floor(T).toLocaleString('de-DE'));
       toggle(plate, 'long', T >= 1e7);
       for (const k in cur) { const v = cur[k].s(s[k], k === 'points' ? e.pps || 0 : 0, dt); cur[k].d.set(money(v, k)); }
@@ -86,11 +89,13 @@ export function createHud(root, ctx) {
       setText(goal, s.won ? 'Ziel erreicht. Und trotzdem noch hier.' : full ? 'Voll! Am Steuerrad E drücken' : s.act >= 5 ? `noch ${fmt(GOAL - T)}` : `noch ${fmt(A.goal - T)} bis ${ACTS[s.act].name}`);
       setText(cur.points.r, e.pps > 0 ? `+${fmtRate(e.pps)}/s` : ''); toggle(cur.pfand.row, 'off', !s.pfand && s.act < 2 && !Object.keys(s.levels).length); toggle(cur.legends.row, 'off', !s.legends && s.act < 2);
       affordable = 0; for (const n of s.tree) { const l = s.levels[n.id] || 0; if (l >= n.max || n.act > s.act || !reqMet(n, s.levels)) continue; if (s[n.cur] >= nodeCost(n, l)) affordable++; }
-      if (treeHint._n !== affordable) { treeHint._n = affordable; treeHint.textContent = ''; if (affordable) treeHint.append(h('kbd', null, 'Tab'), h('span', null, affordable === 1 ? '1 Upgrade bezahlbar' : `${affordable} Upgrades bezahlbar`)); } toggle(treeHint, 'on', affordable > 0);
-      renderTeam(); renderCarry(); order.update(s);
+      if (treeHint._n !== affordable) { treeHint._n = affordable; treeHint.textContent = ''; if (affordable) treeHint.append(h('kbd', null, 'Tab'), h('span', null, affordable === 1 ? '1 Upgrade im Skilltree' : `${affordable} Upgrades im Skilltree`)); } toggle(treeHint, 'on', affordable > 0);
+      renderTeam(); renderCombo(); renderThirst(); order.update(s);
+      const sa = shopAffordable(s), fresh = ctx.shopFresh?.(); toggle(shopHint, 'on', sa > 0 || !!fresh); setText(shopHint.children[1], sa ? `${sa} ${sa === 1 ? 'Ding' : 'Dinge'} am Kiosk bezahlbar` : 'Neue Ware am Kiosk'); toggle(shopHint, 'fresh', !!fresh && sa > 0);
+      toggle(wurst, 'on', s.act >= WURST.act && (s.wurst > 0 || s.buildings.some((b) => b.b === 'grill'))); css(wurstB, 'width', `${Math.round((s.wurst || 0) * 100)}%`); setText(wurstV, `${Math.round((s.wurst || 0) * 100)} % satt`); setText(wurstT, `+${Math.round((s.wurst || 0) * (s.teamStats?.wurstMax ?? WURST.max) * 100)} % Trichter`);
       const D = ctx.mon.diag, bad = D && D.level === 'bad'; toggle(leitHint, 'on', s.act >= 2); toggle(leitHint, 'bad', !!bad); setText(leitHint.lastChild, bad ? D.title : 'Leitstand');
       toggle(gauges, 'on', s.act >= 3); if (s.act >= 3) { loo.set(e.loo?.[0] || 0, e.loo?.[1] || 0, e.looF ?? 1); pow.set(e.pow?.[0] || 0, e.pow?.[1] || 0, e.powF ?? 1); }
-      for (const b in buffEl) { const l = s.buffLeft?.(b) || 0, el = buffEl[b]; if (l > 0) { setText(el.lastChild, `: ${BUFFS[b].text}, ${Math.ceil(l)} s`); if (!el.isConnected) buffs.append(el); } else if (el.isConnected) el.remove(); }
+      for (const b in buffEl) { const l = s.buffLeft?.(b) || 0, el = buffEl[b]; if (l > 0) { setText(el.lastChild, `: ${BUFF[b].text}, ${Math.ceil(l)} s`); if (!el.isConnected) buffs.append(el); } else if (el.isConnected) el.remove(); }
       const k = e.kater || 0; toggle(kater, 'on', k > 0); if (k > 0) { setText(kater.lastChild, k > 1 ? ` noch ${Math.ceil(k)} s. Trichtern dauert länger.` : ' Trichtern dauert länger.'); } lastKater = k;
       toggle(relock, 'on', !open && s.me !== null && !ctx.auto && !document.pointerLockElement);
     },
@@ -109,24 +114,22 @@ export function createHud(root, ctx) {
     for (const p of on) { const c = crewOf(p.crew); team.append(h('div.mate' + (p.id === store.me ? '.me' : ''), { style: { '--c': c?.color || '#999' } }, h('i'), h('b', null, c?.name || p.name || '?'), doing[p.a] ? h('span', null, doing[p.a]) : null)); }
     if (store.npcs.length) team.append(h('div.mate.npcs', null, h('span', null, `helfen mit: ${store.npcs.map((n) => crewOf(n.crew)?.name || '?').join(', ')}`)));
   }
-  let cKey = '';
-  function renderCarry() {
-    const cap = Math.max(1, Math.floor(store.stats.carryCap)), y = store.you, full = y.carry.filter((c) => c.k !== 'empty'), em = y.carry.filter((c) => c.k === 'empty').reduce((a, c) => a + c.n, 0), key = JSON.stringify([cap, full, em]);
-    if (key !== cKey) {
-      cKey = key; slots.textContent = ''; const show = Math.min(cap, 8);
-      if (cap <= 8) for (let i = 0; i < show; i++) { const c = full[i]; slots.append(h('div.slot' + (c ? '.has' : ''), c ? { style: { '--c': ITEMS[c.k]?.color }, title: ITEMS[c.k]?.name } : null, c ? svgIcon(ITEM_ICON[c.k] || 'box') : null, c && c.n > 1 ? h('b', null, '×' + fmt(c.n)) : null)); }
-      else { const by = {}; full.forEach((c) => { (by[c.k] = by[c.k] || [0, 0])[0]++; by[c.k][1] += c.n; }); for (const k in by) slots.append(h('div.slot.has', { style: { '--c': ITEMS[k]?.color } }, svgIcon(ITEM_ICON[k] || 'box'), h('b', null, '×' + fmt(by[k][1])))); slots.append(h('div.capn' + (full.length >= cap ? '.max' : ''), null, `${full.length} / ${cap}`)); }
-      if (em) slots.append(h('div.slot.empty', { title: 'Leergut' }, svgIcon('can'), h('b', null, '×' + fmt(em)), h('small', null, 'leer')));
-    }
-    const c = y.combo || 1; toggle(combo, 'on', c > 1.001); if (c > 1.001) { setText(combo.firstChild, '×' + c.toLocaleString('de-DE', { maximumFractionDigits: 2 })); setText(combo.lastChild, c >= (store.stats.comboMax || 9) - 0.001 ? 'Serie voll' : 'Serie'); }
+  function renderCombo() { const c = store.you.combo || 1; toggle(combo, 'on', c > 1.001); if (c > 1.001) { setText(combo.firstChild, '×' + c.toLocaleString('de-DE', { maximumFractionDigits: 2 })); setText(combo.lastChild, c >= (store.stats.comboMax || 9) - 0.001 ? 'Serie voll' : 'Serie'); } }
+  // Durst: was gerade mehr zählt, und was danach kommt, solange man noch umstellen kann.
+  let thKind = null;
+  function renderThirst() {
+    const t = store.thirst, now = performance.now(), on = store.act >= THIRST.act && !!(t?.kind || t?.next); toggle(thirst, 'on', on); toggle(ev, 'low', on); if (!on) { thKind = null; return; }
+    if (t.kind !== thKind) { if (thKind !== null && t.kind) { thirst.classList.remove('new'); void thirst.offsetWidth; thirst.classList.add('new'); } thKind = t.kind; thA.textContent = ''; if (t.kind) { css(thA, '--c', ITEMS[t.kind].color); thA.append(h('span.disc', null, svgIcon(ITEM_ICON[t.kind], 'var(--c)')), h('b', null, `Durst auf ${ITEMS[t.kind].name}`), h('span', null, `×${de1(THIRST.funnel)} Trichter, ×${de1(THIRST.points * (store.teamStats?.thirstMult || 1))} Punkte`)); } else thA.append(h('b', null, 'Gleich kommt Durst auf')); }
+    const left = Math.max(0, ((t.next ? t.nextAt : t.ends) - now) / 1000), key = t.next || ''; if (thB._k !== key) { thB._k = key; thB.textContent = ''; if (t.next) { css(thB, '--c', ITEMS[t.next].color); thB.append(h('em'), h('span.disc', null, svgIcon(ITEM_ICON[t.next], 'var(--c)')), h('b', null, ITEMS[t.next].name)); } else thB.append(h('em')); }
+    setText(thB.firstChild, t.next ? `in ${clock(left)}` : `noch ${clock(left)}`); toggle(thB, 'soon', !!t.next && left <= THIRST.warn);
   }
   return H;
 }
-// Ring ums Fadenkreuz: füllt sich, solange die Harpune nachlädt, und verschwindet dann.
-function harpoonRing() {
-  const svg = document.createElementNS(NS, 'svg'), el = h('div.harp', null, svg, h('kbd', null, 'R')); svg.setAttribute('viewBox', '-20 -20 40 40'); let cd = 0, max = 1, pop = 0;
+// Ring ums Fadenkreuz: Abklingzeit des Werkzeugs in der Hand. Den Ring für gehaltene Tasten zeichnet das Gameplay.
+function crossRing() {
+  const svg = document.createElementNS(NS, 'svg'), el = h('div.harp', null, svg); svg.setAttribute('viewBox', '-20 -20 40 40'); let pop = 0, was = 0;
   const arc = ['hb', 'hf'].map((c) => { const e = document.createElementNS(NS, 'circle'); e.setAttribute('r', 16); e.setAttribute('class', c); e.setAttribute('transform', 'rotate(-90)'); svg.append(e); return e; })[1], L = 2 * Math.PI * 16; arc.setAttribute('stroke-dasharray', L);
-  return { el, shot(s) { cd = max = Math.max(0.1, s); pop = 0.45; toggle(el, 'on', true); toggle(el, 'ready', false); }, update(dt) { if (cd > 0) { cd = Math.max(0, cd - dt); css(arc, 'stroke-dashoffset', ((cd / max) * L).toFixed(1)); if (!cd) toggle(el, 'ready', true); } else if (pop > 0 && (pop -= dt) <= 0) toggle(el, 'on', false); } };
+  return { el, update(dt, s) { const hold = s.holdRing?.k > 0, f = hold ? 0 : cooldownOf(s, s.tool), left = f ? (s.cooldowns[s.tool].until - performance.now()) / 1000 : 0; const show = f && (left > 0.9 || was); if (f) css(arc, 'stroke-dashoffset', (f * L).toFixed(1)); if (was && !f && !hold) { pop = 0.4; css(arc, 'stroke-dashoffset', '0'); } was = f && show ? 1 : 0; if (pop > 0) pop -= dt; toggle(el, 'on', !hold && (!!show || pop > 0)); toggle(el, 'ready', !show && pop > 0); } };
 }
 export const reqMet = (n, levels) => !n.req.length || (n.any ? n.req.some((r) => levels[r]) : n.req.every((r) => levels[r]));
 

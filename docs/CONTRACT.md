@@ -85,3 +85,45 @@ Klick auf Maschinentyp → `ui:locate` {b} → Welt markiert diese Maschinen kur
 
 ## Balance-Ziele (4 Spieler)
 Aktenden ca. 0:30, 1:20, 2:25, 3:40, 5:00. Handanteil je Akt ca. 90 / 45 / 22 / 12 / ≤6 %. Harpune in Akt 3, Doppeltrichter Akt 3, Trichterhelm Akt 4; mk2 Akt 3, mk3 Akt 4. Akt 5 soll neue Entscheidungen haben, nicht nur größere Zahlen.
+
+# Nachtrag 3: Kiosk, Werkzeugleiste, Sorten (verbindlich, geht bei Widerspruch vor)
+
+Auftrag: Trennung Skilltree (Werte, **Punkte**; Zweig Legende mit Legenden) und Kiosk (Dinge, **Pfand**: Werkzeuge, Ausrüstung, Maschinenpläne; auch das Aufstellen und Mk-Ausbauen kostet Pfand). Echte Incremental-Kurve: jede neue Stufe macht deutlich schneller, Preise ziehen exponentiell nach. Fabrik darf komplex sein. Daten: `shared/shop.js`, `shared/defs.js` (ITEMS, DRINKS, BUILDINGS, TOOLS, THIRST, WURST), `shared/stats.js`.
+
+## Kiosk
+Bordgerät `kiosk` an der Kajüte (E) und Taste K von überall. `{t:'shop',id}` kauft eine Stufe; Regeln wie Knoten (act, req, max, nodeCost, Pfand). Stufen stehen getrennt in state.shop; FULL und `levels`-Nachricht tragen zusätzlich `shop:{id:stufe}`. Stats = computeStats({...levels,...shop},[...TREE,...SHOP]). `{t:'fx',k:'buy',by,shop:id}`.
+Der Skilltree enthält KEINE Freischaltungen von Gebäuden/Werkzeugen/dual mehr, nur Werte (auch der Werkzeuge) und mk2/mk3 als Wissen.
+
+## Werkzeugleiste
+Tasten 1–9 bzw. Mausrad außerhalb des Baumodus; leere Plätze werden übersprungen, Taste zeigt „gibt es im Kiosk“. LMB benutzt das Werkzeug, RMB die Zweitfunktion. E, F, B, Tab, K, L unabhängig vom Werkzeug. R (Harpune) entfällt außerhalb des Baumodus, G bleibt Emote. Auswahl ist lokal, wird mit pos als `tool` gesendet und in pl-Zeilen als 8. Feld (Index in TOOLS) verteilt.
+- hand: LMB nimmt anvisierte Dose. Maschinenware wird NUR noch mit gehaltenem E (0,4 s) entnommen, kurzes E legt ein. `{t:'drop',all?}` Taste T: letzten Eintrag ablegen (halten = alles). Zielt man auf ein Band/eine Maschine, dorthin (`x,z`/`id` optional), sonst als Pickup aufs Deck. Pickups haben jetzt `k` (Vorgabe 'cold') und können jede Ware sein; Abgelegtes verfällt nicht.
+- kescher: `{t:'net',x,z}`; Server: Distanz ≤ netReach+Tol, alle Pickups in netRadius, netCd.
+- sauger: hält eigenen Kanister `you.tank:[{k,n}]` (max suckTank Einträge). `{t:'pick',ids,suck:true}` füllt den Kanister. RMB `{t:'blow',id}` je Tick: schiebt bis zu suckRate Einträge/s in Maschine/Kiste in ≤ suckRange+Tol, die sie annimmt. F trichtert aus Händen, dann Kanister.
+- zange: `{t:'wrench',id}`: Maschine ×wrenchBoost für wrenchDur s (Feld `boost` im m-Eintrag als 5. Wert, Restsekunden), beendet Wespen.
+- megafon: `{t:'mega'}`: alle NPCs ×megaBoost, Mitspieler ≤12 m Trichterdauer ×megaHand (`you.buffs.mega`), Ruf = Aufnahme „dosenbier“. megaCd je Team.
+- pistole: `{t:'gun',e:'b'|'pl'|'n',id}` mit gunRate: verbraucht 1 Bier (Hände/Kanister) → Trichter n×handSize×gunMult, Punkte q×pointMult×gunMult; Ziel in gunRange. Bei `b` nur Trichtermaschinen (zählt sofort + deren funnel-Faktor). `{t:'fx',k:'gun',pid,e,id,n}`.
+- harpune: `{t:'harpoon',x,z}` wie bisher (Kanister zählt als Platz, falls vorhanden).
+- boje: `{t:'buoy',x,z}`; Entity e:'t' `{id,tool:'boje',x,z,left}`; zieht Pickups im Radius über 3 s zur Boje (Server bewegt sie, `ent.upd` für p mit neuen x,z).
+- drohne: `{t:'drone',x,z}` / `{t:'drone',back:true}`; je Spieler droneCount Drohnen, Entity e:'t' tool 'drohne', Positionen im tick `dr:[[id,x,y,z,tragend]]`; sammelt im droneRadius um den Punkt, liefert dem Besitzer in Hände/Kanister, sonst wartet sie.
+Alle Abklingzeiten serverseitig (Echtzeit), Client zeigt sie an der Leiste.
+
+## Fabrik neu
+- out2 (Treber): kleiner zweiter Ausgang an der Rückseite, gespiegelte Zelle zu outCell (helper `outCell2` in defs von der Engine ergänzen). Erst ab WURST.act. Menge n wie Malz. Puffer voll (treberBuffer Einträge) → Kessel ×WURST.slow, kein Stopp. Stößt nur aus, wenn ein Band/eine Maschine anliegt.
+- grill: Sättigung = geglättet min(1, Treber je Minute / Bedarf der Trichtermaschinen); alle Automaten-Trichter × (1+wurstMax×Sättigung). eco: `wurst:0..1`.
+- filter: Gebäude tragen `k` (Ware), `{t:'filter',x,z,k}`; k geradeaus, Rest links/rechts abwechselnd. B hat `k`.
+- storage: jede Ware, sortenrein; gibt vorn aus. sum:true → n = Summe aller Eingänge.
+- presse/filler/limo/mixer/bocktank/dom je Rezept; Tempo-Stats canSpeed (presse, filler), mixSpeed (limo, mixer), bockSpeed, domSpeed.
+- Durst ab THIRST.act: `thirst:{kind,left,next,nextIn}` in eco; kind aus DRINKS, die das Team herstellt; Trichter ×THIRST.funnel, Punkte ×THIRST.points×thirstMult, für Automaten, Hand und Pistole. Wechsel als fx `{k:'thirst',kind}`.
+- Qualität aus ITEMS[k].stat. Trichtermaschinen nehmen gemischte Sorten je Vorgang sortenrein.
+
+## Eigenes Etikett
+Ordner `eigenes/` im Projektwurzelverzeichnis (gitignored, mit eingecheckter `eigenes/LIESMICH.md`). Server liefert `/eigenes/*` (nur Bilder/Audio) und `/eigenes.json`. Liegt dort `etikett.png|jpg|webp`, nutzt das Modell-Modul es als Dosentextur (Seitenverhältnis 2:1, umlaufend) statt „Seenplatte Export“. Wir selbst zeichnen und nennen KEINE echten Marken.
+
+## Balance (4 Spieler, Sieg 4:30–5:30)
+Trichterrate am Aktende grob 1,5 / 8 / 45 / 200 / 700+ pro Sekunde, Verdopplungen deutlich spürbar, die letzten 100.000 in ≤ 4 min. Punkte und Pfand dürfen in Millionen/Milliarden wachsen. Aktgoals entsprechend. Handanteil wie Nachtrag 2. Kescher nach ~3 min kaufbar, danach alle 5–10 min ein neues Ding im Kiosk; nie länger als 5 min ohne sinnvollen Kauf. Beide Kassen müssen knapp bleiben. Kosmisch Export muss sich gegen mehr einfache Linien klar lohnen, jede Sorte in ihrem Akt ebenso.
+
+## Hände
+Neue Cartoon-Hände: klobige Fäustlinge/Vierfinger-Handschuh mit glatten, zusammenhängenden Formen, kurzer dicker Unterarm mit Armband in Crewfarbe, keine Einzelfinger-Würste, korrekt um Griffe gelegt.
+
+## Alte Spielstände
+v1/v2-Stände laden ohne Absturz: vorhandene Gebäude schalten ihren Kioskplan frei, entfernte Gebäude (pipeline) werden mit gezahltem Preis in Pfand erstattet, weggefallene Knoten in Punkten.

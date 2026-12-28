@@ -1,22 +1,29 @@
 // Baukasten: sammelt Teile zu einer Geometrie mit Vertexfarben + Materialattribut (Rauheit, Metall, Leuchten).
 // Alle opaken Modelle teilen sich EIN Material und EINEN Atlas, daher 1 Draw Call je Teiltyp.
 import * as THREE from 'three';
+import { ITEM_KINDS } from '../../../shared/defs.js';
 
 export const PAL = {
   see: '#1c6e8c', amber: '#f5b700', foam: '#fff6dc', wood: '#a8703f', woodD: '#7a4c2a', pine: '#2f5d3a', red: '#e4572e', night: '#14213d',
   steel: '#b9c3c8', steelD: '#5b6770', dark: '#2a2f38', copper: '#d4793f', copperD: '#9c4f26', brass: '#e0a93a', white: '#f4efe2', cream: '#f0dfb8',
   leaf: '#5fa03c', leafD: '#3d7a34', brick: '#a8482f', ice: '#cfeefa', skin: '#eeb48c', rubber: '#22262c', beer: '#ee8f08',
 };
-const MATS = { matte: [0.9, 0, 0], paint: [0.42, 0.03, 0], metal: [0.32, 0.35, 0], copper: [0.28, 0.32, 0], gloss: [0.18, 0.0, 0], glow: [0.6, 0, 1], soft: [0.8, 0, 0.35], black: [1, 0, 0] };
+const MATS = { matte: [0.9, 0, 0], paint: [0.42, 0.03, 0], metal: [0.32, 0.35, 0], copper: [0.28, 0.32, 0], gloss: [0.18, 0.0, 0], glow: [0.6, 0, 1], soft: [0.8, 0, 0.35], black: [1, 0, 0], glove: [0.72, 0, 0.1] };
 
 /* ---------- Atlas ---------- */
-const S = 1024;
+const S = 1024, SW = 2048;
 export const REG = {
   white: [4, 4, 24, 24], canCold: [0, 64, 512, 192], canWarm: [512, 64, 512, 192], canPrem: [0, 256, 512, 192], crate: [512, 256, 256, 192], arrow: [768, 256, 128, 128],
   star: [896, 256, 128, 128], malz: [0, 448, 256, 128], screen: [256, 448, 256, 128], klo: [512, 448, 128, 128], heart: [640, 448, 128, 128], solar: [768, 448, 256, 256],
+  canExp: [1024, 0, 512, 192], canRad: [1536, 0, 512, 192], canBock: [1024, 192, 512, 192], canKos: [1536, 192, 512, 192],
+  presse: [1024, 640, 256, 128], filler: [1280, 640, 256, 128], wurst: [1536, 640, 256, 128], zitrone: [1792, 640, 256, 128], radler: [1024, 768, 256, 128], seebock: [1280, 768, 256, 128], sudhaus: [1536, 768, 256, 128], dom: [1792, 768, 256, 128], kiosk: [1024, 896, 512, 128], radar: [1536, 896, 128, 84], preis: [1664, 896, 256, 128],
   hazard: [0, 576, 256, 64], edel: [256, 576, 256, 128], snow: [512, 576, 128, 128], gauge: [640, 576, 128, 128], fass: [0, 704, 256, 128], dj: [256, 704, 512, 128],
   sud: [768, 704, 256, 128], mega: [0, 832, 512, 96], moon: [512, 832, 256, 96], kalt: [768, 832, 256, 96], hops: [0, 928, 256, 96], pipe: [256, 928, 256, 96], besetzt: [512, 928, 192, 96], vinyl: [896, 928, 96, 96], parasol: [64, 0, 256, 60], mk2: [336, 0, 120, 58], mk3: [464, 0, 120, 58], jackpot: [592, 0, 256, 60], versand: [704, 928, 186, 96],
 };
+ITEM_KINDS.forEach((k, i) => { REG['i_' + k] = [1024 + (i % 8) * 128, 384 + (i >> 3) * 128, 128, 128]; });
+export const ICON_CELL = [128 / SW, 128 / S];
+/** UV-Ursprung (links unten) des Warensymbols */
+export const iconUV = (k) => { const r = REG['i_' + k] || REG.star; return [r[0] / SW, 1 - (r[1] + 128) / S]; };
 const FONT = '"Arial Black","Franklin Gothic Heavy",Impact,"DejaVu Sans",sans-serif';
 function txt(c, s, x, y, px, col, w, stroke) {
   c.font = `900 ${px}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle';
@@ -35,11 +42,49 @@ function drawCan(c, [x, y, w, h], bg, band, ink, l1, l2) {
     txt(c, l1, cx, cy + 5, 29, ink, w * 0.35); txt(c, l2, cx, cy + 30, 18, PAL.red, w * 0.26);
   }
 }
-let _atlas;
+let _atlas, _cv;
+function glyph(c, k, x, y) { // Warensymbol 128er Feld
+  const T = PAL.foam, can = (a, b, m) => { c.fillStyle = a; c.beginPath(); c.roundRect(-27, -42, 54, 86, 9); c.fill(); c.fillStyle = '#d6dde1'; c.fillRect(-21, -50, 42, 9); c.fillRect(-21, 43, 42, 7); c.fillStyle = b; c.beginPath(); c.ellipse(0, 1, 21, 25, 0, 0, 7); c.fill(); if (m) m(); }, star = (r, col, q = 0.45) => { c.fillStyle = col; c.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, R = i % 2 ? r * q : r; c.lineTo(Math.cos(a) * R, 1 + Math.sin(a) * R); } c.fill(); };
+  const BG = { malt: '#8a5a1c', hops: '#2f5d3a', warm: '#6b2c12', cold: '#14405c', export: '#14213d', premium: '#7a4a00', radler: '#b8860b', bock: '#2c1208', kosmos: '#2b1a52', empty: '#3f4c55', dose: '#46616e', treber: '#4a3820', limo: '#5c7a1f' };
+  c.save(); c.beginPath(); c.rect(x, y, 128, 128); c.clip(); c.fillStyle = BG[k]; c.fillRect(x, y, 128, 128); c.strokeStyle = T; c.lineWidth = 6; c.strokeRect(x + 6, y + 6, 116, 116); c.translate(x + 64, y + 64);
+  if (k === 'malt') { c.strokeStyle = c.fillStyle = '#ffd36b'; c.lineWidth = 5; c.beginPath(); c.moveTo(0, 48); c.lineTo(0, -30); c.stroke(); for (let i = 0; i < 4; i++) for (const s of [-1, 1]) { c.beginPath(); c.ellipse(s * 14, -26 + i * 17, 8, 14, s * 0.6, 0, 7); c.fill(); } c.beginPath(); c.ellipse(0, -42, 7, 13, 0, 0, 7); c.fill(); }
+  if (k === 'hops') { for (let r = 0; r < 5; r++) for (let i = 0; i < 2 + (r % 2); i++) { c.fillStyle = (r + i) % 2 ? '#b5e05a' : '#8cc63f'; c.beginPath(); c.ellipse((i - (1 + (r % 2)) / 2) * 24 * (1 - r * 0.1), -26 + r * 15, 16, 13, 0, 0, 7); c.fill(); } c.fillStyle = '#5fa03c'; c.fillRect(-3, -52, 6, 18); }
+  if (k === 'warm') can('#c4602a', '#ffd9a0', () => { c.strokeStyle = PAL.red; c.lineWidth = 5; for (const s of [-9, 0, 9]) { c.beginPath(); c.moveTo(s, 16); c.quadraticCurveTo(s + 6, 6, s, 0); c.quadraticCurveTo(s - 6, -8, s, -15); c.stroke(); } });
+  if (k === 'cold') can('#2a90bb', '#ffffff', () => { c.strokeStyle = '#1f7fa6'; c.lineWidth = 5; for (let i = 0; i < 3; i++) { c.rotate(Math.PI / 3); c.beginPath(); c.moveTo(0, -18); c.lineTo(0, 18); c.stroke(); } });
+  if (k === 'export') can('#3f6fd0', '#ffffff', () => star(20, '#f5b700')); if (k === 'premium') can('#f3c437', '#fffbe8', () => star(19, '#b87400')); if (k === 'radler') can('#ffd23f', '#ffffff', () => { c.fillStyle = '#ffe94a'; c.beginPath(); c.arc(0, 1, 17, 0, 7); c.fill(); c.strokeStyle = '#b8a000'; c.lineWidth = 3; for (let i = 0; i < 4; i++) { const a = i * Math.PI / 4; c.beginPath(); c.moveTo(-Math.cos(a) * 16, 1 - Math.sin(a) * 16); c.lineTo(Math.cos(a) * 16, 1 + Math.sin(a) * 16); c.stroke(); } });
+  if (k === 'bock') can('#7a2e12', '#f0d7a0', () => { c.strokeStyle = '#4a1808'; c.lineWidth = 6; for (const s of [-1, 1]) { c.beginPath(); c.arc(s * 10, -3, 8, s > 0 ? Math.PI : 0, s > 0 ? Math.PI * 2.5 : -Math.PI * 1.5, s < 0); c.stroke(); } c.fillStyle = '#4a1808'; c.beginPath(); c.moveTo(-9, 0); c.lineTo(9, 0); c.lineTo(0, 19); c.fill(); });
+  if (k === 'kosmos') can('#8a5fe0', '#1c1238', () => { star(13, '#ffe08a'); c.strokeStyle = '#ff9be8'; c.lineWidth = 3; c.beginPath(); c.ellipse(0, 1, 20, 7, -0.5, 0, 7); c.stroke(); });
+  if (k === 'empty') { c.rotate(0.3); c.fillStyle = '#b8c4cc'; c.beginPath(); c.moveTo(-26, -42); c.lineTo(26, -42); c.lineTo(14, -10); c.lineTo(28, 8); c.lineTo(22, 42); c.lineTo(-24, 42); c.lineTo(-14, 12); c.lineTo(-28, -8); c.fill(); c.strokeStyle = '#6d7d87'; c.lineWidth = 5; c.beginPath(); c.moveTo(-14, -14); c.lineTo(12, -4); c.lineTo(-10, 12); c.stroke(); }
+  if (k === 'dose') { c.fillStyle = '#e8eef1'; c.beginPath(); c.roundRect(-27, -42, 54, 86, 9); c.fill(); c.fillStyle = '#b4c0c7'; c.fillRect(-21, -50, 42, 9); c.fillRect(-21, 43, 42, 7); c.fillStyle = '#ffffff'; c.fillRect(-17, -34, 9, 68); c.fillStyle = '#c3ced4'; c.fillRect(12, -34, 8, 68); }
+  if (k === 'treber') { c.fillStyle = '#8f5b2e'; c.beginPath(); c.moveTo(-40, -4); c.lineTo(40, -4); c.lineTo(30, 44); c.lineTo(-30, 44); c.fill(); c.fillStyle = '#caa468'; for (let i = 0; i < 9; i++) { c.beginPath(); c.ellipse(-32 + i * 8, -8 - 16 * Math.sin((i + 0.5) / 9 * 3.14), 11, 8, i, 0, 7); c.fill(); } c.fillStyle = '#d8d2c0'; c.fillRect(-37, 10, 74, 6); }
+  if (k === 'limo') { c.rotate(-0.4); c.fillStyle = '#ffe53b'; c.beginPath(); c.ellipse(0, 4, 40, 30, 0, 0, 7); c.fill(); c.beginPath(); c.ellipse(41, 4, 9, 9, 0, 0, 7); c.fill(); c.fillStyle = '#fff6a8'; c.beginPath(); c.ellipse(-12, -7, 13, 7, -0.4, 0, 7); c.fill(); c.fillStyle = '#8cc63f'; c.beginPath(); c.ellipse(-30, -28, 20, 9, 0.5, 0, 7); c.fill(); }
+  c.restore();
+}
+function more(c, sign, fill) {
+  const R = REG; fill([1024, 0, 1024, 1024], '#fff'); drawCan(c, R.canExp, '#2f55b0', '#ffd23a', PAL.night, 'SEENPLATTE', 'EXPORT'); drawCan(c, R.canRad, '#ffd23f', '#ffffff', '#5c7a1f', 'SEENPLATTE', 'RADLER'); drawCan(c, R.canBock, '#5a1f0c', '#e0a93a', '#4a1808', 'SEEBOCK', 'STARK'); drawCan(c, R.canKos, '#5a35b8', '#ff9be8', '#2b1a52', 'KOSMISCH', 'EXPORT');
+  c.save(); c.beginPath(); c.rect(...R.canKos); c.clip(); for (let i = 0; i < 40; i++) { const x = 1536 + (i * 197) % 512, y = 192 + (i * 83) % 192, k = ((x - 1536) % 256 - 128) / 100, q = (y - 280) / 54; if (k * k + q * q < 1) continue; c.fillStyle = i % 3 ? '#fff6dc' : '#ffe08a'; c.beginPath(); c.arc(x, y, 1.5 + i % 3, 0, 7); c.fill(); } c.restore();
+  for (const k of ITEM_KINDS) glyph(c, k, R['i_' + k][0], R['i_' + k][1]);
+  sign(R.presse, PAL.red, PAL.foam, 'PRESSE', 58); sign(R.filler, '#2f55b0', '#fff6dc', 'FÜLLER', 58); sign(R.wurst, PAL.red, '#ffe08a', 'WURST!', 60); sign(R.zitrone, '#ffe53b', '#3d7a34', 'ZITRONE', 50); sign(R.radler, '#5c7a1f', '#ffe94a', 'RADLER', 58); sign(R.seebock, '#2c1208', '#e0a93a', 'SEEBOCK', 50); sign(R.sudhaus, '#7a2e12', PAL.foam, 'SUDHAUS', 48); sign(R.dom, '#2b1a52', '#ffe08a', 'GÄRDOM', 54); sign(R.kiosk, PAL.red, PAL.foam, 'KIOSK', 92, 4);
+  { const [x, y, w, h] = R.radar; fill(R.radar, '#08291a'); c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); c.strokeStyle = '#3fe07a'; c.lineWidth = 2; for (const r of [14, 28, 42]) { c.beginPath(); c.arc(x + 64, y + 42, r, 0, 7); c.stroke(); } c.beginPath(); c.moveTo(x + 64, y + 42); c.lineTo(x + 104, y + 14); c.stroke(); c.fillStyle = '#ffe08a'; for (const [a, b] of [[82, 30], [46, 54], [70, 62], [36, 26]]) { c.beginPath(); c.arc(x + a, y + b, 4, 0, 7); c.fill(); } c.restore(); }
+  { const [x, y, w, h] = R.preis; fill(R.preis, '#23352f'); txt(c, 'ANGEBOT', x + w / 2, y + 22, 28, PAL.amber, w - 20); ['Kescher', 'Sauger', 'Zange', 'Drohne'].forEach((s, i) => { c.font = '700 19px "Trebuchet MS","DejaVu Sans",sans-serif'; c.fillStyle = PAL.foam; c.textAlign = 'left'; c.fillText(s, x + 18, y + 50 + i * 20); c.textAlign = 'right'; c.fillText('Pfand', x + w - 18, y + 50 + i * 20); }); }
+}
+/** Eigenes Etikett (eigenes/etikett.*) auf Bierdosen legen. Fehlt es, bleibt „Seenplatte Export“. */
+export async function loadLabel(base = '') {
+  try {
+    const r = await fetch(base + '/eigenes.json', { cache: 'no-store' }); if (!r.ok) return false; const j = await r.json(); const L = (Array.isArray(j) ? j : j.files || j.dateien || Object.values(j)).flat().filter((v) => typeof v === 'string' || v?.name).map((v) => typeof v === 'string' ? v : v.name); const f = L.map((v) => v.split('/').pop()).find((v) => /^etikett\.(png|jpe?g|webp)$/i.test(v)); if (!f) return false;
+    const im = new Image(); im.decoding = 'async'; im.src = `${base}/eigenes/${encodeURIComponent(f)}`; await im.decode(); applyLabel(im); return true;
+  } catch { return false; }
+}
+export function applyLabel(im) {
+  atlas(); const c = _cv.getContext('2d'), iw = im.naturalWidth || im.width, ih = im.naturalHeight || im.height; if (!iw || !ih) return;
+  for (const r of [REG.canCold, REG.canExp]) { const [x, y, w, h] = r; c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); c.clearRect(x, y, w, h); const dw = Math.min(w, h * iw / ih); // Seitenverhältnis bleibt, Rest füllt der gestreckte Bildrand
+    if (dw < w - 1) { const p = (w - dw) / 2, e = Math.max(1, iw * 0.004); c.drawImage(im, 0, 0, e, ih, x, y, p + 1, h); c.drawImage(im, iw - e, 0, e, ih, x + w - p - 1, y, p + 1, h); c.drawImage(im, x * 0, 0, iw, ih, x + p, y, dw, h); } else c.drawImage(im, 0, 0, iw, ih, x, y, w, h); c.restore(); }
+  _atlas.needsUpdate = true;
+}
 export function atlas() {
   if (_atlas) return _atlas;
-  const cv = document.createElement('canvas'); cv.width = cv.height = S; const c = cv.getContext('2d');
-  c.fillStyle = '#fff'; c.fillRect(0, 0, S, S);
+  const cv = document.createElement('canvas'); cv.width = SW; cv.height = S; const c = cv.getContext('2d');
+  c.fillStyle = '#fff'; c.fillRect(0, 0, SW, S);
   const R = REG, fill = (r, col) => { c.fillStyle = col; c.fillRect(...r); }, sign = (r, bg, fg, s, px, y = 0) => { fill(r, bg); c.strokeStyle = fg; c.lineWidth = 6; c.strokeRect(r[0] + 8, r[1] + 8, r[2] - 16, r[3] - 16); txt(c, s, r[0] + r[2] / 2, r[1] + r[3] / 2 + y, px, fg, r[2] - 34); };
   drawCan(c, R.canCold, '#1f7fa6', PAL.amber, PAL.night, 'SEENPLATTE', 'EXPORT');
   drawCan(c, R.canWarm, '#c4602a', '#ffd9a0', '#5a2410', 'SEENPLATTE', 'LAUWARM');
@@ -64,10 +109,10 @@ export function atlas() {
   for (const [r, bg, fg, s] of [[R.mk2, '#e6eef1', '#1f6f98', 'MK 2'], [R.mk3, '#ffcf4a', '#a3201a', 'MK 3']]) { fill(r, bg); c.fillStyle = fg; c.fillRect(r[0], r[1] + 46, r[2], 12); txt(c, s, r[0] + 60, 24, 40, fg, 108); }
   fill(R.jackpot, '#7a1420'); txt(c, 'JACKPOTT!', 720, 32, 42, '#ffe08a', 240); sign(R.versand, PAL.night, PAL.foam, 'VERSAND', 34);
   for (let i = 0; i < 8; i++) { c.fillStyle = i % 2 ? PAL.foam : PAL.amber; c.fillRect(64 + i * 32, 0, 32, 60); }
-  _atlas = new THREE.CanvasTexture(cv); _atlas.colorSpace = THREE.SRGBColorSpace; _atlas.anisotropy = 8;
+  more(c, sign, fill); _cv = cv; _atlas = new THREE.CanvasTexture(cv); _atlas.colorSpace = THREE.SRGBColorSpace; _atlas.anisotropy = 8;
   return _atlas;
 }
-const uvOf = (r) => { const p = 1.5; return [(r[0] + p) / S, 1 - (r[1] + r[3] - p) / S, (r[2] - 2 * p) / S, (r[3] - 2 * p) / S]; };
+const uvOf = (r) => { const p = 1.5; return [(r[0] + p) / SW, 1 - (r[1] + r[3] - p) / S, (r[2] - 2 * p) / SW, (r[3] - 2 * p) / S]; };
 
 /* ---------- Materialien ---------- */
 export function patch(mat, key = '') {
@@ -108,7 +153,7 @@ export class Geo {
   add(g, x, y, z, color, o = {}) {
     const r = o.r || [0, 0, 0], s = o.s == null ? [1, 1, 1] : typeof o.s === 'number' ? [o.s, o.s, o.s] : o.s;
     _m.compose(_v.set(x, y, z), _q.setFromEuler(_e.set(r[0], r[1], r[2])), _s.set(...s)); _m.premultiply(this.base); _n3.getNormalMatrix(_m);
-    const P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv, off = this.pos.length / 3, mt = MATS[o.m || 'paint'], glow = o.glow ?? mt[2], R = uvOf(REG[o.uv || 'white']);
+    const P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv, VC = o.vc ? g.attributes.color : null, off = this.pos.length / 3, mt = MATS[o.m || 'paint'], glow = o.glow ?? mt[2], R = uvOf(REG[o.uv || 'white']);
     _c.set(color || '#fff'); const a = [_c.r, _c.g, _c.b]; let b = a; if (o.c2) { _c.set(o.c2); b = [_c.r, _c.g, _c.b]; }
     let y0 = 0, y1 = 1; if (o.c2) { g.computeBoundingBox(); y0 = g.boundingBox.min.y; y1 = g.boundingBox.max.y; }
     const flip = _m.determinant() < 0;
@@ -117,7 +162,7 @@ export class Geo {
       _v.fromBufferAttribute(P, i).applyMatrix4(_m); this.pos.push(_v.x, _v.y, _v.z);
       _v.fromBufferAttribute(N, i).applyMatrix3(_n3).normalize(); this.nor.push(_v.x, _v.y, _v.z);
       const u = o.uv ? U.getX(i) : 0.5, v = o.uv ? U.getY(i) : 0.5; this.uv.push(R[0] + u * R[2], R[1] + v * R[3]);
-      this.col.push(b[0] + (a[0] - b[0]) * k, b[1] + (a[1] - b[1]) * k, b[2] + (a[2] - b[2]) * k); this.mat.push(mt[0], mt[1], glow); this.bone.push(this.b);
+      if (VC) this.col.push(a[0] * VC.getX(i), a[1] * VC.getY(i), a[2] * VC.getZ(i)); else this.col.push(b[0] + (a[0] - b[0]) * k, b[1] + (a[1] - b[1]) * k, b[2] + (a[2] - b[2]) * k); this.mat.push(mt[0], mt[1], glow); this.bone.push(this.b);
     }
     const I = g.index, n = I ? I.count : P.count; for (let i = 0; i < n; i += 3) { const p = I ? I.getX(i) : i, q = I ? I.getX(i + 1) : i + 1, t = I ? I.getX(i + 2) : i + 2; flip ? this.idx.push(off + p, off + t, off + q) : this.idx.push(off + p, off + q, off + t); }
     g.dispose(); return this;
@@ -176,7 +221,7 @@ export function decimate(geo, cell = 0.1) {
   const P = geo.attributes.position, N = geo.attributes.normal, U = geo.attributes.uv, C = geo.attributes.color, M = geo.attributes.aMat, I = geo.index, cells = new Map(), verts = new Map(), vi = new Uint32Array(P.count), pc = [], out = { p: [], n: [], u: [], c: [], m: [] }, own = [];
   for (let i = 0; i < P.count; i++) {
     const ck = `${Math.round(P.getX(i) / cell)},${Math.round(P.getY(i) / cell)},${Math.round(P.getZ(i) / cell)}`; let c = cells.get(ck); if (c === undefined) { c = pc.length; cells.set(ck, c); pc.push([0, 0, 0, 0]); } const q = pc[c]; q[0] += P.getX(i); q[1] += P.getY(i); q[2] += P.getZ(i); q[3]++;
-    const x = N.getX(i), y = N.getY(i), z = N.getZ(i), a = Math.abs(x), b = Math.abs(y), d = Math.abs(z), ax = a > b && a > d ? (x > 0 ? 0 : 1) : b > d ? (y > 0 ? 2 : 3) : z > 0 ? 4 : 5, tx = U.getX(i) > 0.03 || U.getY(i) < 0.97, k = `${c}|${ax}|${C.getX(i) * 5 | 0},${C.getY(i) * 5 | 0},${C.getZ(i) * 5 | 0}|${tx ? `${U.getX(i) * 60 | 0},${U.getY(i) * 60 | 0}` : ''}`;
+    const x = N.getX(i), y = N.getY(i), z = N.getZ(i), a = Math.abs(x), b = Math.abs(y), d = Math.abs(z), ax = a > b && a > d ? (x > 0 ? 0 : 1) : b > d ? (y > 0 ? 2 : 3) : z > 0 ? 4 : 5, tx = U.getX(i) > 0.016 || U.getY(i) < 0.97, k = `${c}|${ax}|${C.getX(i) * 5 | 0},${C.getY(i) * 5 | 0},${C.getZ(i) * 5 | 0}|${tx ? `${U.getX(i) * 60 | 0},${U.getY(i) * 60 | 0}` : ''}`;
     let v = verts.get(k); if (v === undefined) { v = own.length; verts.set(k, v); own.push(c); out.n.push(0, 0, 0); out.u.push(U.getX(i), U.getY(i)); out.c.push(C.getX(i), C.getY(i), C.getZ(i)); out.m.push(M.array[i * 3], M.array[i * 3 + 1], M.array[i * 3 + 2]); } vi[i] = v; out.n[v * 3] += x; out.n[v * 3 + 1] += y; out.n[v * 3 + 2] += z;
   }
   const idx = [], seen = new Set(); for (let i = 0; i < I.count; i += 3) { const a = vi[I.getX(i)], b = vi[I.getX(i + 1)], c = vi[I.getX(i + 2)], x = own[a], y = own[b], z = own[c]; if (x === y || y === z || x === z) continue; const m = Math.min(x, y, z), k = x === m ? `${x},${y},${z}` : y === m ? `${y},${z},${x}` : `${z},${x},${y}`; if (seen.has(k)) continue; seen.add(k); idx.push(a, b, c); }

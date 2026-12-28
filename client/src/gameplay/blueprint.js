@@ -11,12 +11,12 @@ export function capture(buildings, ax, az, bx, bz) {
   const hit = buildings.filter((o) => BUILDINGS[o.b] && o.x <= x1 && o.x + size(o.b) > x0 && o.z <= z1 && o.z + size(o.b) > z0).slice(0, BP_MAX);
   if (!hit.length) return null;
   const mx = Math.min(...hit.map((o) => o.x)), mz = Math.min(...hit.map((o) => o.z));
-  const items = hit.map((o) => ({ b: o.b, dx: o.x - mx, dz: o.z - mz, r: o.r, lv: lvOf(o) })).sort((a, b) => a.dz - b.dz || a.dx - b.dx);
+  const items = hit.map((o) => ({ b: o.b, dx: o.x - mx, dz: o.z - mz, r: o.r, lv: lvOf(o), ...(o.k ? { k: o.k } : {}) })).sort((a, b) => a.dz - b.dz || a.dx - b.dx);
   return { items, w: Math.max(...items.map((i) => i.dx + size(i.b))), h: Math.max(...items.map((i) => i.dz + size(i.b))) };
 }
 // Gerade Maschinen haben den Ausgang nicht mittig. Echte Drehung würde ihn neben das Band schieben,
 // Spiegeln an der Diagonale (x↔z) lässt jede Verbindung heil.
-const lopsided = (i) => size(i.b) % 2 === 0 && !!(BUILDINGS[i.b].out || i.b === 'storage');
+const lopsided = (i) => size(i.b) % 2 === 0 && !!(BUILDINGS[i.b].out || BUILDINGS[i.b].out2 || i.b === 'storage');
 export function turn(bp) {
   if (bp.items.length === 1) return { ...bp, items: [{ ...bp.items[0], r: (bp.items[0].r + 1) % 4 }] };
   const mirror = bp.items.some(lopsided), M = [1, 0, 3, 2];
@@ -30,7 +30,7 @@ export function planBlueprint(s, bp, x, z) {
   const p = (b, extra) => (BUILDINGS[b].growth === 1 ? unit(b) : price(s, b, extra));
   const items = []; let reason = null, ups = 0;
   for (const i of bp.items) {
-    const o = { b: i.b, x: x + i.dx, z: z + i.dz, r: i.r, lv: 1, want: i.lv, ok: true, keep: false }, have = occ.get(o.x + ',' + o.z);
+    const o = { b: i.b, x: x + i.dx, z: z + i.dz, r: i.r, lv: 1, want: i.lv, k: i.k, ok: true, keep: false }, have = occ.get(o.x + ',' + o.z);
     items.push(o);
     if (have && have.b === o.b && have.x === o.x && have.z === o.z && have.r === o.r) { o.keep = true; continue; }
     const v = validate(rich, o.b, o.x, o.z, occ); if (!v.ok) { o.ok = false; reason = reason || v.reason; continue; }
@@ -51,7 +51,7 @@ export function createOutbox(send, { perSec = 40, ttl = 1500 } = {}) {
   const O = {
     get size() { return list.length; }, get waiting() { return list.reduce((a, e) => a + !e.at, 0); },
     add(o, cost = 0) {
-      list.push({ o, cost, msg: { t: 'build', b: o.b, x: o.x, z: o.z, r: o.r } });
+      list.push({ o, cost, msg: { t: 'build', b: o.b, x: o.x, z: o.z, r: o.r, ...(o.k ? { k: o.k } : {}) } });
       for (let l = 1; l < (o.lv || 1); l++) list.push({ o: null, cost: 0, msg: { t: 'upgrade', x: o.x, z: o.z } });
     },
     clear() { const n = O.waiting; list = []; return n; },

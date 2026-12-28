@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TREE, BRANCHES, ICONS } from '../shared/tree.js';
-import { BUILDINGS, BUILDING_IDS, MK } from '../shared/defs.js';
+import { MK } from '../shared/defs.js';
 import { STATS, computeStats, nodeCost } from '../shared/stats.js';
 
 const by = new Map(TREE.map((n) => [n.id, n]));
@@ -16,24 +16,24 @@ const reach = (a) => {
 };
 
 test('Anzahl, eindeutige ids, Pflichtfelder', () => {
-  assert.ok(TREE.length >= 160, `nur ${TREE.length} Knoten`);
+  assert.ok(TREE.length >= 150, `nur ${TREE.length} Knoten`);
   assert.equal(by.size, TREE.length);
   assert.equal(new Set(TREE.map((n) => n.name)).size, TREE.length, 'doppelte Namen');
   assert.ok(ICONS.length <= 40);
   for (const n of TREE) {
     assert.ok(BRANCHES.some((b) => b.id === n.branch), n.id);
     assert.ok(ICONS.includes(n.icon), `${n.id}: ${n.icon}`);
-    assert.ok(n.max >= 1 && n.cost >= 1 && n.growth >= 1 && ['points', 'pfand', 'legends'].includes(n.cur), n.id);
+    assert.ok(n.max >= 1 && n.cost >= 1 && n.growth >= 1 && ['points', 'legends'].includes(n.cur), n.id);
     assert.ok(n.desc && !/undefined|NaN/.test(n.desc), n.desc);
     assert.ok(Number.isFinite(nodeCost(n, n.max - 1)));
   }
 });
 
-test('Wirkungen verweisen auf echte Stats und Gebäude', () => {
+test('Wirkungen verweisen auf echte Stats', () => {
   for (const n of TREE) {
     assert.ok(n.effects.length, n.id);
     for (const e of n.effects) {
-      if (e.unlock) assert.ok(BUILDINGS[e.unlock] || MK.unlock.includes(e.unlock), n.id);
+      if (e.unlock) assert.ok(MK.unlock.includes(e.unlock), n.id);
       else assert.ok(e.stat in STATS && ['add', 'mult'].includes(e.op) && Number.isFinite(e.value), `${n.id} ${e.stat}`);
     }
   }
@@ -53,18 +53,9 @@ test('erreichbar, keine Zyklen, kein Knoten hängt an einem späteren Akt', () =
   }
 });
 
-test('Gebäude rechtzeitig freischaltbar', () => {
-  for (const b of BUILDING_IDS) {
-    const s = reach(BUILDINGS[b].act);
-    assert.ok(TREE.some((n) => s.has(n.id) && n.effects.some((e) => e.unlock === b)), b);
-  }
-});
-
-test('Werkzeuge und Ausbaustufen kommen im richtigen Akt', () => {
-  const at = (a) => computeStats(Object.fromEntries([...reach(a)].map((id) => [id, by.get(id).max])), TREE);
-  assert.equal(at(2).stats.harpRange, 0); assert.ok(at(3).stats.harpRange > 0);
-  assert.deepEqual([2, 3, 4, 5].map((a) => at(a).stats.dual), [1, 2, 4, 4]);
-  assert.deepEqual([2, 3, 4].map((a) => [at(a).unlock.has('mk2'), at(a).unlock.has('mk3')]), [[false, false], [true, false], [true, true]]);
+test('Mk 2 ab Akt 3, Mk 3 ab Akt 4', () => {
+  const at = (a) => computeStats(Object.fromEntries([...reach(a)].map((id) => [id, by.get(id).max])), TREE).unlock;
+  assert.deepEqual([2, 3, 4].map((a) => [at(a).has('mk2'), at(a).has('mk3')]), [[false, false], [true, false], [true, true]]);
 });
 
 test('Layout: Abstand mindestens 1, kaum Kreuzungen, Kanten laufen nicht durch fremde Knoten', () => {

@@ -14,7 +14,7 @@ export const fmtRate = (v) => (v < 10 ? de(v, 1) : v < 1e6 ? fmt(v) : fmt(v));
 export const fmtTime = (s) => `${de(s, 2)} s`;
 export const fmtDur = (s) => { s = Math.floor(s || 0); const H = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return H ? `${H} h ${m} min` : `${m} min ${s % 60} s`; };
 export const CUR = { points: ['Punkte', 'star'], pfand: ['Pfand', 'coin'], legends: ['Legenden', 'trophy'] };
-export const money = (v, cur) => (cur === 'pfand' ? `${fmt(v)} €` : fmt(v));
+export const money = (v, cur) => (cur === 'pfand' ? `${v < 10 && v % 1 > 0.04 ? de(v, 1) : fmt(v)} €` : fmt(v));
 // Zahl mit festen Ziffernzellen, damit beim Hochzählen nichts wackelt.
 export function digits(cls = '') {
   const e = h('span.digits' + (cls && '.' + cls)); let last = '';

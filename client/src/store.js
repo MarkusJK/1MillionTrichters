@@ -4,7 +4,13 @@
 // store.myCrew    CREW-Eintrag des eigenen Spielers | null
 // store.eco       letzte eco-Nachricht {total,points,pfand,legends,rate,pps,looF,powF,loo,pow,kater,counts,flow,mach}
 // store.orders    {offers:[O], active:A|null, next, ends}   (ends = performance.now()-Zeit des Auftragsendes)
-// store.harpReady performance.now()-Zeit, ab der die Harpune wieder wirft
+// store.shop      {shopId: Stufe};  store.unlock enthält auch Kioskdinge ('kettle', 'tool:kescher');  store.hasTool(id)
+// store.tool      gewähltes Werkzeug (id aus TOOLS), lokal. Wechsel: Evt 'tool' {id, by:'key'|'buy'|'auto'}
+// store.cooldowns {toolId: {until, dur}}   until = performance.now()-Zeit in ms, dur in s;  store.cdLeft(id) → s
+// store.tank      Kanister [{k,n}];  Kapazität floor(stats.suckTank)
+// store.things    Bojen und Drohnen [{id,tool:'boje'|'drohne',x,y,z,left?,pid?,load?}]
+// store.thirst    {kind,ends,next,nextAt} | null   (Zeiten = performance.now()-Zeiten);  store.wurst 0..1
+// store.holdRing  {k:0..1, what:'take'|'drop'} | null   Fortschritt beim Halten von E/T
 // store.you       {carry:[{k,n}], combo}
 // store.stats     computeStats + eigener Perk;  store.teamStats ohne Perk;  store.unlock = Set
 // store.items     letzte tick.it-Liste [[itemId,kindIdx,tier,x,z]]
@@ -17,17 +23,20 @@
 // Evts: jedes Protokoll-t nach dem Einpflegen (data = Nachricht), dazu
 //   'players' (Mannschaft geändert), 'stats' (stats/unlock neu), 'conn' (Status), 'settings', 'result' (Trichterergebnis, s. main.js), 'ui:*'
 import { STATS, computeStats, withPerk } from '../../shared/stats.js';
-import { CREW, ACTS } from '../../shared/defs.js';
+import { CREW, ACTS, DRINKS } from '../../shared/defs.js';
+import { SHOP } from '../../shared/shop.js';
 
 export function createStore(tree = []) {
   const handlers = new Map();
   const s = {
     act: 1, total: 0, points: 0, pfand: 0, legends: 0, levels: {},
-    buildings: [], pickups: [], players: [], npcs: [], records: [],
+    buildings: [], pickups: [], players: [], npcs: [], records: [], shop: {}, things: [],
     event: null, won: false, speed: 1, playtime: 0,
     me: null, myCrew: null, conn: 'connecting', settings: {},
-    eco: { total: 0, points: 0, pfand: 0, legends: 0, rate: 0, pps: 0, looF: 1, powF: 1, loo: [0, 0], pow: [0, 0], kater: 0, counts: {}, flow: {}, mach: {} }, orders: { offers: [], active: null, next: 0, ends: 0 }, harpReady: 0,
-    you: { carry: [], combo: 1, buffs: {} }, admin: false,
+    eco: { total: 0, points: 0, pfand: 0, legends: 0, rate: 0, pps: 0, looF: 1, powF: 1, loo: [0, 0], pow: [0, 0], kater: 0, counts: {}, flow: {}, mach: {} }, orders: { offers: [], active: null, next: 0, ends: 0 }, tool: 'hand', cooldowns: {}, tank: [], thirst: null, wurst: 0, holdRing: null,
+    hasTool: (id) => id === 'hand' || s.unlock.has('tool:' + id),
+    cdLeft: (id, now = performance.now()) => Math.max(0, ((s.cooldowns[id]?.until || 0) - now) / 1000),
+    you: { carry: [], combo: 1, buffs: {}, tank: [] }, admin: false,
     buffLeft: (k, now = performance.now()) => Math.max(0, ((s.you.buffs?.[k] || 0) - now) / 1000),
     stats: { ...STATS }, teamStats: { ...STATS }, unlock: new Set(), items: [], machines: {}, tickAt: 0, tree,
     on(evt, fn) {
@@ -43,12 +52,12 @@ export function createStore(tree = []) {
     apply(msg, now = performance.now()) { applyMessage(s, msg, now, recompute); },
     // Getragene Dinge (alles außer Leergut zählt gegen carryCap)
     carried: () => s.you.carry.reduce((a, c) => a + (c.k === 'empty' ? 0 : 1), 0),
-    beers: () => s.you.carry.filter((c) => BEER.has(c.k)).length,
+    beers: () => s.you.carry.filter((c) => BEER.has(c.k)).length + s.tank.filter((c) => BEER.has(c.k)).length,
     empties: () => s.you.carry.reduce((a, c) => a + (c.k === 'empty' ? c.n : 0), 0),
     actDef: () => ACTS[Math.min(ACTS.length, Math.max(1, s.act)) - 1],
   };
   function recompute() {
-    const r = computeStats(s.levels, s.tree);
+    const r = computeStats({ ...s.levels, ...s.shop }, [...s.tree, ...SHOP]);
     s.teamStats = r.stats; s.unlock = r.unlock;
     s.stats = s.myCrew ? withPerk(r.stats, s.myCrew.perk) : r.stats;
     s.emit('stats', s.stats);
@@ -56,14 +65,21 @@ export function createStore(tree = []) {
   return s;
 }
 
-export const BEER = new Set(['warm', 'cold', 'premium']);
-const LISTS = { b: 'buildings', p: 'pickups', pl: 'players', n: 'npcs' };
+export const BEER = new Set(DRINKS);
+const LISTS = { b: 'buildings', p: 'pickups', pl: 'players', n: 'npcs', t: 'things' };
 const upsert = (list, o) => { const i = list.findIndex((v) => v.id === o.id); if (i < 0) list.push(o); else Object.assign(list[i], o); };
 
 // Rohe Posen aus dem Tick, die Glättung machen die Modelle.
 function setPose(list, id, pose) { const p = list.find((v) => v.id === id); if (p) Object.assign(p, pose); }
 function setEvent(s, ev, now) { s.event = ev ? { ...ev, ends: now + (ev.left || 0) * 1000 } : null; }
 
+// Server hat das letzte Wort, kleine Abweichungen bleiben unberührt, damit die Anzeige nicht ruckelt.
+function syncCd(s, id, left, now) { const c = s.cooldowns[id], until = now + left * 1000; if (!c || Math.abs(c.until - until) > 350) s.cooldowns[id] = { until, dur: c && c.dur >= left ? c.dur : left }; }
+function setThirst(s, t, now) {
+  if (!t || !t.kind && !t.next) { s.thirst = null; return; }
+  const at = (sec, old) => { const v = now + (sec || 0) * 1000; return old && Math.abs(old - v) < 700 ? old : v; };   // Uhr nicht zappeln lassen
+  s.thirst = { kind: t.kind || null, next: t.next || null, ends: at(t.left, s.thirst?.ends), nextAt: at(t.nextIn, s.thirst?.nextAt) };
+}
 function setOrders(s, m, now) { s.orders = { offers: m?.offers || [], active: m?.active || null, next: m?.next || 0, ends: now + (m?.active?.left || 0) * 1000 }; }
 
 export function applyMessage(s, m, now, recompute) {
@@ -71,7 +87,10 @@ export function applyMessage(s, m, now, recompute) {
     case 'welcome': {
       const f = m.state || {};
       for (const k of ['act', 'total', 'points', 'pfand', 'legends', 'won', 'speed', 'playtime']) if (f[k] !== undefined) s[k] = f[k];
-      for (const k of ['buildings', 'pickups', 'players', 'npcs', 'records']) s[k] = f[k] || [];
+      for (const k of ['buildings', 'pickups', 'players', 'npcs', 'records', 'things']) s[k] = f[k] || [];
+      for (const p of f.pickups || []) p.k ||= 'cold';
+      if (f.tools && !f.things) s.things = f.tools;
+      s.shop = f.shop || {}; s.cooldowns = {};
       s.levels = f.levels || {}; s.machines = {}; s.items = [];
       s.me = m.you;
       s.myCrew = CREW.find((c) => c.id === s.players.find((p) => p.id === m.you)?.crew) || null;
@@ -81,17 +100,18 @@ export function applyMessage(s, m, now, recompute) {
     }
     case 'tick': {
       s.tickAt = now;
-      for (const [id, x, y, z, yaw, pitch, a] of m.pl || []) setPose(s.players, id, { x, y, z, yaw, pitch, a });
+      for (const [id, x, y, z, yaw, pitch, a, tool = 0] of m.pl || []) setPose(s.players, id, { x, y, z, yaw, pitch, a, tool });
+      for (const [id, x, y, z, load] of m.dr || []) setPose(s.things, id, { x, y, z, load });
       for (const [id, x, y, z, yaw, a] of m.np || []) setPose(s.npcs, id, { x, y, z, yaw, pitch: 0, a });
       if (m.it) s.items = m.it;
-      for (const [id, progress, state, buf] of m.m || []) s.machines[id] = { progress, state, buf };
+      for (const [id, progress, state, buf, boost = 0, buf2 = 0] of m.m || []) s.machines[id] = { progress, state, buf, buf2, boost, boostEnds: boost > 0 ? now + boost * 1000 : 0 };
       break;
     }
     case 'eco':
-      s.eco = m; m.flow ||= {}; m.mach ||= {};
+      s.eco = m; m.flow ||= {}; m.mach ||= {}; s.wurst = m.wurst || 0; setThirst(s, m.thirst, now); if (m.megaCd > 0) syncCd(s, 'megafon', m.megaCd, now);
       for (const k of ['total', 'points', 'pfand', 'legends', 'speed', 'playtime']) if (m[k] !== undefined) s[k] = m[k];
       break;
-    case 'you': s.you = { carry: m.carry || [], combo: m.combo ?? 1, buffs: Object.fromEntries(Object.entries(m.buffs || {}).map(([k, v]) => [k, now + v * 1000])) }; break;
+    case 'you': s.you = { carry: m.carry || [], combo: m.combo ?? 1, tank: m.tank || [], buffs: Object.fromEntries(Object.entries(m.buffs || {}).map(([k, v]) => [k, now + v * 1000])) }; s.tank = s.you.tank; for (const id in m.cd || {}) syncCd(s, id, m.cd[id], now); break;
     case 'rights': s.admin = !!m.admin; break;
     case 'ent':
       for (const [e, id] of m.del || []) {
@@ -99,10 +119,10 @@ export function applyMessage(s, m, now, recompute) {
         s[k] = s[k].filter((v) => v.id !== id);
         if (e === 'b') delete s.machines[id];
       }
-      for (const o of [...(m.add || []), ...(m.upd || [])]) { const k = LISTS[o.e || 'b']; if (k) upsert(s[k], o); }
+      for (const o of [...(m.add || []), ...(m.upd || [])]) { const k = LISTS[o.e || 'b']; if (k) { if (o.e === 'p') o.k ||= 'cold'; if (o.tool === 'drohne') o.y ??= 2; upsert(s[k], o); } }
       if ([...(m.add || []), ...(m.upd || [])].some((o) => o.e === 'pl') || (m.del || []).some((d) => d[0] === 'pl')) s.emit('players', s.players);
       break;
-    case 'levels': s.levels = m.levels || {}; recompute(); break;
+    case 'levels': s.levels = m.levels || {}; if (m.shop) s.shop = m.shop; recompute(); break;
     case 'act': s.act = m.act; break;      // m.legends = Zuwachs, Kontostand kommt mit eco
     case 'event': setEvent(s, m.ev, now); break;
     case 'orders': setOrders(s, m, now); break;

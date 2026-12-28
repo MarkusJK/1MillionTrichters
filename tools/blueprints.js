@@ -1,84 +1,100 @@
-// Bauplan eines ordentlichen Teams: Stränge mit Bändern dazwischen, Gänge von mindestens zwei Zellen zwischen den Blöcken,
-// Sammelschienen über das Deck. Ein Projekt = Liste von Bauschritten, die zusammen etwas Lauffähiges ergeben.
+// Bauplan eines ordentlichen Teams: Reihen mit Bändern dazwischen, Gänge zwischen den Blöcken, Treber und Sorten getrennt geführt.
+// Ein Projekt = Liste von Bauschritten [gebäude,x,z,r], die zusammen etwas Lauffähiges ergeben.
+// Kessel geben hinten Treber aus, deshalb kommt das Malz eine Zelle versetzt von der Seite.
 import { BUILDINGS } from '../shared/defs.js';
 
 const belts = (x, z, r, n) => Array.from({ length: n }, (_, i) => ['belt', x + [0, 1, 0, -1][r] * i, z + [1, 0, -1, 0][r] * i, r]);
-/** Verschiebt nach (ox,oz); mirror spiegelt an der x-Achse, sodass ox die rechte Außenkante ist. */
+/** Verschiebt nach (ox,oz); mirror spiegelt, ox ist dann die rechte Außenkante. */
 function at(ox, oz, parts, mirror = false) {
   return parts.map(([b, x, z, r]) => {
     if (!mirror) return [b, ox + x, oz + z, r];
     const s = BUILDINGS[b].size, side = r === 1 || r === 3;
-    return [b, side || s !== 2 ? ox - x - s : ox - x - 1, oz + z, side ? 4 - r : r]; // Ausgang gerader Größen sitzt links, deshalb rückt er mit
+    return [b, ox - x - s + (side || s % 2 ? 0 : 1), oz + z, side ? 4 - r : r]; // Ausgang gerader Größen sitzt links, deshalb rückt er mit
   });
 }
-const row = (z) => [['malt', 0, z, 1], ...belts(2, z, 1, 1), ['kettle', 3, z, 1], ...belts(5, z, 1, 1), ['cooler', 6, z, 1], ...belts(8, z, 1, 1)];
 
 // ---- Akt 2: senkrechte Stränge
-const strand = (x) => [['malt', x, 2, 0], ...belts(x, 4, 0, 1), ['kettle', x, 5, 0], ...belts(x, 7, 0, 4), ['funnelbot', x, 11, 0]];
+const strand = (x) => [['malt', x + 1, 2, 0], ...belts(x + 1, 4, 0, 1), ['kettle', x, 5, 0], ...belts(x, 7, 0, 4), ['funnelbot', x, 11, 0]];
+const strandCold = (x) => [...strand(x).filter((p) => p[2] !== 8 && p[2] !== 9), ['cooler', x, 8, 0], ...strandPfand(x)];
 const strandPfand = (x) => [...belts(x, 13, 0, 1), ['pfand', x, 14, 0]];
-const XS = [-1, -5, 3, -9, 7], SIDE = [-13, 11];
-// ---- Akt 3: zwei Reihen -> Sammelband -> Abfüller -> Veredler -> Automaten. Ursprung (-15,19)
-const L1 = [-15, 19];
-const line1 = [...row(0), ...belts(9, 0, 0, 2), ...belts(9, 2, 1, 1), ['packer', 10, 2, 1], ...belts(12, 2, 1, 1), ['refiner', 13, 2, 1], ['hops', 13, 6, 2], ...belts(13, 5, 2, 2), ...belts(15, 2, 1, 1),
-  ['splitter', 16, 2, 1], ['funnelbot', 17, 2, 1], ...belts(19, 2, 1, 1), ['pfand', 20, 2, 1]];
-const line1b = [...row(4), ...belts(9, 4, 2, 2)];
-const line1c = [...belts(16, 3, 0, 2), ['funnelbot', 16, 5, 1], ...belts(18, 5, 1, 2), ...belts(20, 5, 2, 2)];
-const pier1 = [...belts(16, 1, 2, 1), ...belts(16, 0, 1, 8), ['versand', 24, -1, 1]];
-const line1mega = [['megafunnel', 17, 1, 1], ...belts(20, 2, 1, 1), ['pfand', 21, 2, 1]];
-// ---- Akt 4: drei Reihen je Seite, Edelhell läuft von beiden Seiten in den Megatrichter in der Mitte
-const wing = [...row(4), ...belts(9, 4, 1, 1), ['packer', 10, 4, 1], ...belts(12, 4, 1, 1), ['refiner', 13, 4, 1], ['hops', 13, 8, 2], ...belts(13, 7, 2, 2)];
-const wingA = [...row(0), ...belts(9, 0, 0, 4)], wingC = [...row(8), ...belts(9, 8, 2, 4)];
-const megaMid = [['megafunnel', -1, 32, 0], ...belts(0, 35, 0, 2), ['pfand', 0, 37, 0]];
-const trunk = [...belts(15, 4, 1, 1), ['splitter', 16, 4, 1], ...belts(17, 4, 1, 5)];
-const pier2 = [...belts(16, 3, 2, 1), ['versand', 15, 0, 2]];
-// Sammelschiene für die alten Stränge aus Akt 2 und 3
-const rail = [...belts(-13, 16, 1, 21), ...belts(8, 16, 0, 2), ['tunnel', 8, 18, 0], ['tunnel', 8, 20, 0], ...belts(8, 21, 0, 1), ['packer', 8, 22, 0], ...belts(8, 24, 0, 1), ['refiner', 8, 25, 0],
-  ['hops', 11, 25, 3], ...belts(10, 25, 3, 1), ...belts(8, 27, 0, 1), ...belts(8, 28, 3, 8), ...belts(0, 28, 0, 2), ['splitter', 0, 30, 0], ...belts(0, 31, 0, 1), ...belts(11, 16, 3, 3)];
-// ---- Akt 5: Pipelines außen, Mondtrichter in der Mitte
-const pipe = [['pipeline', 4, 3, 1], ['malt', 0, 3, 1], ...belts(2, 3, 1, 2), ['malt', 0, 5, 1], ...belts(2, 5, 1, 2), ['malt', 3, 0, 0], ...belts(3, 2, 1, 1), ...belts(4, 2, 0, 1), ['hops', 5, 0, 0], ...belts(5, 2, 0, 1),
-  ['malt', 3, 7, 2], ...belts(3, 6, 1, 1), ...belts(4, 6, 2, 1), ['hops', 5, 7, 2], ...belts(5, 6, 2, 1)];
+const treber = (x) => [...belts(x, 4, 3, 1), ...belts(x - 1, 4, 2, 3)];
+const XS = [-1, 3, -5, -9, 7], SIDE = [-13, 11], PAIRS = [[-1, 3], [-9, -5]];
+// Kreislauf: ein Teil des Leerguts von Strang a wird gepresst und füllt das Fassbier von Strang b in Dosen, der Rest bleibt Pfand
+const loop = (a, b) => ({ del: [[a, 13], [b, 11], [b, 13], [b, 14]], parts: [['splitter', a, 13, 0], ...belts(a + 1, 13, 1, 1), ['presse', a + 2, 13, 2], ...belts(a + 2, 12, 1, 2), ['filler', b, 11, 0], ...belts(b, 13, 0, 1), ['funnelbot', b, 14, 0], ['pfand', b, 16, 0]] });
 
-/** Reihenfolge = Bauabsicht. needs = Freischaltungen, after = Projekte, gain = zusätzliche Braureihen (für die Abwägung gegen Ausbau). */
+// ---- Waagerechte Reihe: Spalte 0 Treberband, dann Silo, Kessel, Kühler. Treber fließt nach oben zur Wurstbude.
+const head = (z) => [['malt', 1, z + 1, 1], ...belts(3, z + 1, 1, 1), ['kettle', 4, z, 1], ...belts(6, z, 1, 1), ...belts(3, z, 3, 3), ...belts(0, z, 2, 1)];
+const row = (z) => [...head(z), ['cooler', 7, z, 1], ...belts(9, z, 1, 1)];
+const bude = [...belts(0, -1, 2, 1), ['grill', 0, -3, 1]];
+// ---- Akt 3: zwei Reihen -> Abfüller -> Veredler -> Automat. Ursprung (-16,19)
+const L = [-16, 19];
+const line1 = [...row(0), ...bude, ...belts(10, 0, 0, 2), ...belts(10, 2, 1, 1), ['packer', 11, 2, 1], ...belts(13, 2, 1, 1), ['hops', 14, 6, 2], ...belts(14, 5, 2, 2), ['refiner', 14, 2, 1], ...belts(16, 2, 1, 1),
+  ['splitter', 17, 2, 1], ['funnelbot', 18, 2, 1], ...belts(20, 2, 1, 1), ['pfand', 21, 2, 1]];
+const line1b = [...row(5), ...belts(0, 4, 2, 4), ...belts(10, 5, 2, 3)];
+const pier1 = [...belts(17, 1, 2, 1), ...belts(17, 0, 1, 8), ['versand', 25, -1, 1]];
+// ---- Akt 4: links Radler, rechts Bock, oben Edelhell aus den alten Strängen, alles in die Mitte
+const trunk = (x) => [...belts(x, 4, 1, 17 - x), ['splitter', 17, 4, 1], ['storage', 18, 4, 1], ...belts(20, 4, 1, 2)];
+const pier = [...belts(17, 3, 2, 1), ['versand', 16, 0, 2]];
+const mixRow = (z) => [...row(z), ['limo', 10, z + 3, 2], ...belts(10, z + 2, 2, 1), ['mixer', 10, z, 1], ...belts(12, z, 1, 1)];
+const radler = [...mixRow(0), ...bude, ...belts(13, 0, 0, 4), ...belts(13, 4, 1, 1), ['packer', 14, 4, 1], ...trunk(16), ...belts(22, 4, 1, 1)];
+const radlerB = [...mixRow(5), ...belts(0, 4, 2, 4), ...belts(13, 5, 2, 1)];
+const bock = [...head(0), ...bude, ['splitter', 7, 0, 1], ...belts(8, 0, 1, 1), ['malt', 13, 0, 3], ...belts(12, 0, 3, 1), ['bocktank', 9, 0, 1], ...belts(12, 1, 0, 3), ...trunk(12)];
+const bockB = [...belts(7, 1, 0, 4), ...belts(7, 5, 1, 2), ['malt', 13, 7, 3], ...belts(12, 7, 3, 1), ['bocktank', 9, 5, 1], ...belts(12, 6, 2, 2)];
+const mega = [['megafunnel', -1, 32, 0], ...belts(0, 35, 0, 2), ['pfand', 0, 37, 0]];
+const rail = [...[...XS, ...SIDE].flatMap((x) => belts(x, 11, 0, 5)), ...belts(-13, 16, 1, 21), ...belts(11, 16, 3, 3), ...belts(8, 16, 0, 2), ['tunnel', 8, 18, 0], ['tunnel', 8, 20, 0], ...belts(8, 21, 0, 1), ['packer', 8, 22, 0],
+  ...belts(8, 24, 0, 1), ['hops', 11, 25, 3], ...belts(10, 25, 3, 1), ['refiner', 8, 25, 0], ...belts(8, 27, 0, 1), ...belts(8, 28, 3, 8), ...belts(0, 28, 0, 4)];
+// ---- Akt 5: Gärdom ersetzt den Megatrichter, Großsudhäuser liefern Nachschub
+const sud = (e) => [['malt', 3, 0, 0], ...belts(3, 2, 0, 1), ['malt', 5, 0, 0], ...belts(5, 2, 0, 1), ['malt', 3, 8, 2], ...belts(3, 7, 2, 1), ['malt', 5, 8, 2], ...belts(5, 7, 2, 1), ['sudhaus', 3, 3, 1], ...belts(2, 4, 3, 1), ['grill', 0, 4, 3],
+  ...belts(7, 4, e, 1), ...belts(8, 4, 0, e), ['packer', 7 + e, 5, 0], ...belts(7 + e, 7, 0, 1), ['hops', 11 + e, 8, 3], ...belts(10 + e, 8, 3, 2 + e), ['refiner', 7 + e, 8, 0], ...belts(8, 10, 3, e), ...belts(7, 10, 0, 2 + e), ['tunnel', 7, 12 + e, 1], ['tunnel', 9, 12 + e, 1]]; // e: rechts sitzt der Ausgang gerader Größen eine Spalte weiter außen
+
+const region = (x0, x1, z0, z1) => { const o = []; for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) o.push([x, z]); return o; };
+/** Reihenfolge = Bauabsicht. after = Projekte, gain = grober Nutzen gegenüber einer einfachen Reihe. Baupläne ergeben sich aus den Teilen. */
 export const PROJECTS = [
   ...XS.flatMap((x) => [
-    { id: 'S' + x, act: 2, needs: ['funnelbot'], gain: 1, parts: strand(x) },
-    { id: 'P' + x, act: 2, needs: ['pfand'], after: ['S' + x], unless: ['T' + x], gain: 0.7, parts: strandPfand(x) },
-    { id: 'K' + x, act: 2, needs: ['cooler'], after: ['S' + x], gain: 0.7, del: [[x, 8], [x, 9]], parts: [['cooler', x, 8, 0]] },
+    { id: 'S' + x, act: 2, gain: 1, parts: strand(x) },
+    { id: 'P' + x, act: 2, after: ['S' + x], unless: ['R'], gain: 0.8, parts: strandPfand(x) },
+    { id: 'K' + x, act: 2, after: ['S' + x], gain: 0.7, del: [[x, 8], [x, 9]], parts: [['cooler', x, 8, 0]] },
   ]),
-  { id: 'L1', act: 3, needs: ['refiner', 'hops', 'packer', 'pfand', 'splitter'], gain: 2, parts: at(...L1, line1) },
-  { id: 'L1b', act: 3, after: ['L1'], needs: [], gain: 2, parts: at(...L1, line1b) },
-  { id: 'V1', act: 3, after: ['L1'], needs: ['versand'], gain: 1.5, parts: at(...L1, pier1) },
-  ...SIDE.map((x) => ({ id: 'S' + x, act: 3, needs: ['funnelbot', 'cooler', 'pfand'], gain: 1.3, parts: [...strand(x).filter((p) => p[2] !== 8 && p[2] !== 9), ['cooler', x, 8, 0], ...strandPfand(x)] })),
-  { id: 'L1c', act: 3, after: ['L1b'], unless: ['L1m'], needs: [], gain: 0.6, parts: at(...L1, line1c) },
-  { id: 'W1', act: 4, needs: ['megafunnel', 'refiner', 'hops', 'packer', 'splitter'], gain: 2.5, parts: [...at(-23, 29, wing), ...at(-23, 29, trunk), ...megaMid] },
-  { id: 'W1a', act: 4, after: ['W1'], needs: [], gain: 2.5, parts: at(-23, 29, wingA) },
-  { id: 'R', act: 4, after: ['W1'], needs: ['tunnel'], gain: 1, parts: rail },
-  ...[...XS, ...SIDE].map((x) => ({ id: 'T' + x, act: 4, after: ['R', 'S' + x], needs: [], gain: 1.5, del: [[x, 11], [x, 13], [x, 14]], parts: belts(x, 11, 0, 5) })),
-  { id: 'L1m', act: 4, after: ['L1b', 'W1'], needs: [], gain: 2, del: [[2, 21], [4, 21], [5, 21], [1, 22], [1, 23], [1, 24], [3, 24], [4, 24], [5, 24], [5, 23]], parts: at(...L1, line1mega) },
-  { id: 'W1c', act: 4, after: ['W1a'], needs: [], gain: 2.5, parts: at(-23, 29, wingC) },
-  { id: 'W2', act: 4, after: ['W1a'], needs: [], gain: 2.5, parts: [...at(24, 29, wing, true), ...at(24, 29, trunk, true)] },
-  { id: 'V2', act: 4, after: ['W1'], needs: ['versand'], gain: 1, parts: at(-23, 29, pier2) },
-  { id: 'V3', act: 4, after: ['W2', 'V2'], needs: ['versand'], gain: 1, parts: at(24, 29, pier2, true) },
-  { id: 'V4', act: 4, after: ['R', 'V2'], needs: ['versand'], gain: 1, parts: [...belts(1, 30, 1, 1), ['versand', 2, 29, 1]] },
-  { id: 'W2a', act: 4, after: ['W2'], needs: [], gain: 2.5, parts: at(24, 29, wingA, true) },
-  { id: 'W2c', act: 4, after: ['W2'], needs: [], gain: 2.5, parts: at(24, 29, wingC, true) },
-  { id: 'Q1', act: 5, needs: ['pipeline', 'moonfunnel'], gain: 8, parts: [...at(-31, 42, pipe), ...belts(-24, 46, 1, 22), ['moonfunnel', -2, 45, 0]] },
-  { id: 'Q2', act: 5, after: ['Q1'], needs: [], gain: 8, parts: [...at(32, 42, pipe, true), ...belts(24, 46, 3, 23)] },
-  { id: 'Q3', act: 5, after: ['Q1'], needs: [], gain: 8, parts: [...at(-31, 30, pipe), ...belts(-24, 34, 0, 12)] },
-  { id: 'X', act: 5, after: ['Q3', 'W1'], needs: [], gain: 6, del: [[-1, 32], [0, 35], [0, 36], [0, 37]], parts: [...belts(-1, 33, 1, 1), ...belts(1, 33, 3, 1), ...belts(0, 32, 0, 13)] },
-  { id: 'Q4', act: 5, after: ['Q2'], needs: [], gain: 8, parts: [...at(32, 30, pipe, true), ...belts(24, 34, 0, 12)] },
+  ...PAIRS.map(([a, b]) => ({ id: 'E' + a, act: 2, after: ['P' + a, 'P' + b, 'K' + a, 'K' + b], unless: ['R'], gain: 3, ...loop(a, b) })),
+  { id: 'G', act: 3, after: XS.map((x) => 'K' + x), gain: 3, parts: [...XS.flatMap(treber), ...belts(-10, 1, 1, 24), ['grill', 14, 1, 1]] },
+  { id: 'L1', act: 3, save: 900, gain: 7, parts: at(...L, line1) },
+  { id: 'L1b', act: 3, after: ['L1'], gain: 2.5, parts: at(...L, line1b) },
+  ...SIDE.map((x) => ({ id: 'S' + x, act: 3, after: ['G'], gain: 1.2, parts: [...strandCold(x), ...treber(x), ...(x < 0 ? belts(x - 1, 1, 1, 4) : [])] })),
+  { id: 'V1', act: 3, after: ['L1b'], gain: 1.5, parts: at(...L, pier1) },
+  { id: 'M', act: 4, save: 600, gain: 5, parts: [...at(24, 29, bock, true), ...mega] },
+  { id: 'W1', act: 4, after: ['M'], gain: 4, parts: at(-24, 29, radler) },
+  { id: 'R', act: 4, after: ['M', ...SIDE.map((x) => 'S' + x)], gain: 6, del: region(-14, 15, 11, 16).concat(region(-5, -4, 17, 17), region(3, 4, 17, 17)), parts: rail },
+  { id: 'W1b', act: 4, after: ['W1'], gain: 3, parts: at(-24, 29, radlerB) },
+  { id: 'M2', act: 4, after: ['M'], gain: 3, parts: at(24, 29, bockB, true) },
+  { id: 'V2', act: 4, after: ['W1'], gain: 1, parts: at(-24, 29, pier) },
+  { id: 'V3', act: 4, after: ['M2'], gain: 1, parts: at(24, 29, pier, true) },
+  { id: 'D', act: 5, save: 2700, after: ['W1', 'M', 'R'], gain: 12, del: [[-1, 32], [0, 35], [0, 36], [0, 37], [-2, 33], [-10, 33]], parts: [...belts(-10, 33, 1, 2), ['dom', -2, 32, 0], ...belts(-1, 36, 0, 7), ['moonfunnel', -2, 43, 0]] },
+  { id: 'Q1', act: 5, after: ['R'], gain: 25, parts: [...at(-32, 16, sud(0)), ...belts(-22, 28, 1, 22)] },
+  { id: 'Q2', act: 5, after: ['D'], gain: 20, parts: [...at(32, 15, sud(1), true), ...belts(21, 28, 3, 3), ['tunnel', 18, 28, 3], ['tunnel', 14, 28, 3], ...belts(13, 28, 3, 5)] },
 ];
-/** Weichen vor den Stegen: Für einen Auftrag wird der Verteiler gegen ein Band zum Steg getauscht. lines = Projekte, deren Bier dort ankommt */
+// ---- Vergleichslauf: nur die Grundkette, dafür überall
+const plain = (z) => [...row(z), ['funnelbot', 10, z, 1], ...belts(12, z, 1, 1), ['pfand', 13, z, 1]];
+const plainB = (z) => [...plain(z), ...belts(0, z - 1, 2, 4)];
+const pairs = (id, act, ox, oz, mirror) => [{ id, act, gain: 1.3, parts: at(ox, oz, [...plain(0), ...bude], mirror) }, { id: id + 'b', act, after: [id], gain: 1.1, parts: at(ox, oz, plainB(5), mirror) }];
+export const BASE_ONLY = [
+  ...PROJECTS.filter((P) => /^[SPK]-?\d|^G$/.test(P.id)),
+  ...pairs('a', 3, -16, 19), ...pairs('b', 3, 16, 19, true), ...pairs('c', 4, -24, 29), ...pairs('d', 4, 24, 29, true), ...pairs('e', 4, -8, 30),
+  { id: 'fl', act: 4, after: ['S-13'], gain: 1.2, parts: [-18, -22].flatMap((x) => [...strandCold(x), ...treber(x)]).concat(belts(-23, 1, 1, 9)) },
+  { id: 'fr', act: 4, after: ['S11'], gain: 1.2, parts: [17, 21].flatMap((x) => [...strandCold(x), ...treber(x)]).concat(belts(20, 1, 3, 5)) },
+  ...pairs('g', 5, -32, 43), ...pairs('h', 5, 32, 43, true), ...pairs('i', 5, -8, 43),
+];
+/** Weichen vor den Stegen: Für einen Auftrag wird der Verteiler gegen ein Band zum Steg getauscht. */
 export const SWITCHES = [
-  { pier: 'V1', x: 1, z: 21, r: 2, back: 1, lines: ['L1', 'L1b'] },
-  { pier: 'V2', x: -7, z: 33, r: 2, back: 1, lines: ['W1', 'W1a', 'W1c'] },
-  { pier: 'V3', x: 7, z: 33, r: 2, back: 3, lines: ['W2', 'W2a', 'W2c'] },
-  { pier: 'V4', x: 0, z: 30, r: 1, back: 0, lines: [...XS, ...SIDE].map((x) => 'T' + x) },
+  { pier: 'V1', kind: 'premium', x: 1, z: 21, r: 2, back: 1, share: (d) => (d.has('R') ? 0.25 : 1) },
+  { pier: 'V2', kind: 'radler', x: -7, z: 33, r: 2, back: 1, share: () => 1 },
+  { pier: 'V3', kind: 'bock', x: 6, z: 33, r: 2, back: 3, share: () => 1 },
 ];
+/** Lagerkisten vor der Mitte: Schieber zu, wenn die Sorte als Nächstes dran ist, auf, sobald der Durst wechselt. */
+export const GATES = [{ kind: 'radler', x: -4, z: 33, r: 1, p: 'W1' }, { kind: 'bock', x: 3, z: 33, r: 3, p: 'M' }];
 const grid = (xs, z0, z1, dz) => { const o = []; for (let z = z0; z <= z1; z += dz) for (const x of xs) o.push([x, z]); return o; };
 /** Plätze für Versorgung, in Baureihenfolge */
 export const SUPPORT = {
-  solar: { 3: grid([14, -16], 2, 14, 3), 4: grid([18, -20, 21, -23], 2, 23, 3), 5: grid([26, -28, 29, -31], 2, 23, 3) },
-  loo: { 3: [...grid([15], 17, 27, 2), ...grid([-16], 17, 27, 2)], 4: [...grid([17, -17], 27, 27, 2), ...grid([16, -17], 1, 25, 2)], 5: grid([24, -25], 1, 27, 2) },
-  dj: { 4: [[-12, 29], [11, 29], [4, 17]], 5: [] },
+  solar: { 3: grid([14, -16], 4, 13, 3), 4: grid([17, -19, 20, -22], 2, 20, 3), 5: grid([27, -28, 30, -31], 1, 10, 3).concat(grid([-20, -16, 14, 18], 41, 50, 3)) },
+  loo: { 3: [...grid([15], 17, 27, 2), ...grid([13], 18, 27, 2)], 4: [...grid([16], 5, 25, 2), ...grid([-24], 1, 19, 2)], 5: grid([25, -25], 1, 13, 2) },
+  dj: { 4: [[3, 36], [-5, 36], [4, 17]], 5: [] },
 };

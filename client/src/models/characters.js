@@ -3,6 +3,9 @@ import * as THREE from 'three';
 import { CREW, WATER_Y } from '../../../shared/defs.js';
 import { Geo, PAL as C, solidMat, lerpAngle, clamp, smooth, each } from './kit.js';
 import { canGeo } from './items.js';
+import { TOOLS } from '../../../shared/defs.js';
+import { hand, GLOVE } from './hands.js';
+import { TOOLDEF } from './props.js';
 
 const PI = Math.PI, sin = Math.sin, cos = Math.cos;
 // Knochen: [Elternteil, x,y,z] in Bindepose (absolut)
@@ -50,7 +53,7 @@ function crewGeo(id) {
   // Arme
   for (const [q, x, u, f] of [[1, 0.27, 3, 4], [-1, -0.27, 5, 6]]) {
     const sl = L.top === 'shirt' || L.top === 'robe'; g.setBone(u); g.ball(0.078, x * W, 1.2, 0, sl ? L.topC : sk, S); g.cyl(0.062, 0.052, 0.26, x * W + q * 0.018, 0.945, 0, sk, { r: [0, 0, q * 0.12], ...S }); if (sl) g.cyl(0.075, 0.09, L.top === 'robe' ? 0.24 : 0.15, x * W + q * 0.014, L.top === 'robe' ? 0.97 : 1.05, 0, L.topC, { r: [0, 0, q * 0.12], ...S });
-    g.setBone(f); const X = x * W + q * 0.035; g.ball(0.054, X, 0.945, 0, sk, S); g.cyl(0.05, 0.04, 0.22, X, 0.72, 0, sk, S); if (L.top === 'robe') g.cyl(0.088, 0.1, 0.12, X, 0.83, 0, L.topC, S); g.ball(0.06, X, 0.68, 0.005, sk, { s: [0.8, 1.15, 1], ...S }); g.ball(0.026, X - q * 0.02, 0.7, 0.055, sk, { s: [0.9, 1.4, 0.9], ...S }); g.cyl(0.047, 0.045, 0.03, X, 0.745, 0, col);
+    g.setBone(f); const X = x * W + q * 0.035; g.ball(0.054, X, 0.945, 0, sk, S); g.cyl(0.05, 0.04, 0.22, X, 0.72, 0, sk, S); if (L.top === 'robe') g.cyl(0.088, 0.1, 0.12, X, 0.83, 0, L.topC, S); g.push(X, 0.635, 0, 0, q * -PI / 2, 0, 1.28); g.push(0, 0, 0, -PI / 2, 0, 0); hand(g, 'soft', -q, { low: true }); g.pop(); g.pop(); g.cyl(0.056, 0.05, 0.035, X, 0.738, 0, GLOVE, { seg: 12, ...S }); g.cyl(0.062, 0.062, 0.028, X, 0.772, 0, col, { seg: 12, ...S });
   }
   // Hose + Beine
   g.setBone(0); g.lathe([[0.0, 0], [0.13, 0], [0.205, 0.05], [0.212, 0.14], [0.195, 0.19]], 0, 0.66, 0, col, { s: [1.12 * W, 1, 0.88], seg: 14, ...S }); g.cyl(0.2, 0.2, 0.03, 0, 0.835, 0, C.foam, { s: [1.12 * W, 1, 0.88], ...S });
@@ -60,19 +63,13 @@ function crewGeo(id) {
   // Trichter (Knochen 11, Ursprung Hals) und getragene Dosen (12)
   for (const fb of [11, 14]) { g.setBone(fb); g.push(0, 1.7, 0.27); g.lathe([[0.03, -0.1], [0.03, 0], [0.21, 0.24], [0.225, 0.25], [0.225, 0.28], [0.2, 0.26], [0.02, 0.0]], 0, 0, 0, C.red, { seg: 16 }); g.tor(0.222, 0.018, 0, 0.27, 0, C.foam, { seg: 18 }); g.cyl(0.168, 0.11, 0.08, 0, 0.13, 0, C.beer, { glow: 0.15 }); for (let i = 0; i < 6; i++) g.ico(0.065, cos(i) * 0.12, 0.215, sin(i) * 0.12, C.foam, { m: 'soft', d: 0 }); g.tube([[0, -0.08, 0], [0.01, -0.2, 0.05], [0.06, -0.34, 0.1], [0.04, -0.36, 0.02], [0, -0.27, -0.09]], 0.026, '#f7c44a', { n: 16, glow: 0.2 }); g.pop(); }
   g.setBone(12); for (let i = 0; i < 5; i++) canGeo(g, 'canCold', [-0.13, 0, 0.13, -0.065, 0.065][i], i < 3 ? 0.92 : 1.13, 0.42, 0.68, i);
-  g.setBone(13); gunGeo(g, 0, 1.12, 0.4, 0.95, 0);
   // Trichterhelm: vier Trichter, vier Schläuche zum Mund
   g.setBone(15); g.add(new THREE.SphereGeometry(0.225, 14, 7, 0, PI * 2, 0, PI * 0.5), 0, 1.56, -0.005, C.amber, { s: [1, 0.95, 1.02] }); g.cyl(0.255, 0.255, 0.025, 0, 1.55, 0, C.night, { seg: 16 }); g.box(0.05, 0.03, 0.44, 0, 1.765, 0, C.red, { b: 0.01 }); for (let i = 0; i < 4; i++) { const a = PI / 4 + i * PI / 2, x = sin(a) * 0.2, z = cos(a) * 0.2, q = x > 0 ? 1 : -1; g.push(x, 1.76, z, cos(a) * 0.3, 0, -sin(a) * 0.3); g.lathe([[0.022, -0.09], [0.022, 0], [0.135, 0.16], [0.145, 0.17], [0.145, 0.19], [0.12, 0.165]], 0, 0, 0, C.red, { seg: 12 }); g.tor(0.142, 0.013, 0, 0.18, 0, C.foam, { seg: 14, segT: 5 }); g.cyl(0.115, 0.09, 0.03, 0, 0.12, 0, C.beer, { seg: 10, glow: 0.15 }); for (let j = 0; j < 4; j++) g.ico(0.045, cos(j * 1.6) * 0.06, 0.155, sin(j * 1.6) * 0.06, C.foam, { d: 0, m: 'soft' }); g.pop(); g.tube([[x, 1.72, z], [q * 0.28, 1.6, z * 0.9], [q * 0.27, 1.44, 0.08 + z * 0.4], [q * 0.13, 1.36, 0.23], [q * 0.02, 1.44, 0.2]], 0.016, '#f7c44a', { n: 14, seg: 5, glow: 0.2 }); }
   const out = g.build({ ao: 0, skin: true }); return out;
 }
-/** Harpunen-Netzwerfer; Lauf nach +z (fwd=0) oder nach -z (fwd=1). Ursprung Griff */
-export function gunGeo(g, x, y, z, s, fwd, net = true) {
-  g.push(x, y, z, 0, fwd ? PI : 0, 0, s); g.box(0.05, 0.075, 0.42, 0, -0.02, -0.02, C.wood, { b: 0.018, m: 'matte' }); g.box(0.045, 0.13, 0.12, 0, -0.07, -0.27, C.wood, { b: 0.018, m: 'matte' }); g.cyl(0.032, 0.036, 0.4, 0, -0.125, 0.2, C.see, { r: [PI / 2, 0, 0], seg: 12 }); g.cyl(0.0385, 0.0385, 0.03, 0, 0.06, 0.06, C.brass, { r: [PI / 2, 0, 0], seg: 12 }); g.cyl(0.075, 0.034, 0.12, 0, 0.015, 0.45, C.amber, { r: [PI / 2, 0, 0], seg: 16 }); g.tor(0.075, 0.009, 0, 0.075, 0.51, C.red, { r: [0, 0, 0], seg: 18 });
-  g.cyl(0.042, 0.042, 0.05, -0.06, -0.045, 0.06, C.foam, { r: [0, 0, PI / 2], seg: 14 }); for (const k of [-0.034, -0.086]) g.cyl(0.054, 0.054, 0.008, k, -0.024, 0.06, C.red, { r: [0, 0, PI / 2], seg: 14 }); g.box(0.012, 0.03, 0.03, 0, 0.1, 0.12, C.dark, { b: 0.004 });
-  g.pop(); if (net) loadGeo(g, x, y, z, s, fwd); return g;
-}
-/** gefaltetes Netz mit Harpunenspitze in der Mündung */
-export function loadGeo(g, x, y, z, s, fwd) { g.push(x, y, z, 0, fwd ? PI : 0, 0, s); g.ico(0.088, 0, 0.075, 0.55, C.foam, { d: 1, m: 'matte', s: [1, 1, 0.9] }); for (let i = 0; i < 3; i++) g.tor(0.09, 0.006, 0, 0.075, 0.55, '#c9b98a', { r: [i * 1.05, i * 0.5, 0], seg: 12, segT: 4, m: 'matte' }); g.cyl(0, 0.022, 0.09, 0, 0.03, 0.67, C.steel, { r: [PI / 2, 0, 0], seg: 6, m: 'metal' }); for (let i = 0; i < 5; i++) { const a = i / 5 * PI * 2; g.ball(0.014, cos(a) * 0.09, 0.075 + sin(a) * 0.09, 0.53, C.red, { seg: 6, segV: 4 }); } g.pop(); return g; }
+const toolGeos = {}; const toolGeo = (id) => { if (!toolGeos[id]) { const g = new Geo(), D = TOOLDEF[id]; D.build(g); if (D.beer) { g.push(...D.beerAt); D.beer(g); g.pop(); } if (id === 'sauger') for (let i = 0; i < 6; i++) g.cyl(0.02, 0.02, 0.06, cos(i * 2.4) * 0.03, 0.225 + (i / 3 | 0) * 0.06, 0.03 + sin(i * 2.4) * 0.03, i % 2 ? C.see : C.amber, { seg: 7 }); toolGeos[id] = g.build({ ao: 0 }); } return toolGeos[id]; };
+// Haltung je Werkzeug: Oberarm, Ellbogen, Neigung des Geräts; two = beidhändig vor der Brust
+const HOLD = { kescher: [-0.55, -1.0, 0.5], sauger: { two: 1, p: 0.05, y: 1.02, z: 0.42 }, zange: [-0.35, -1.25, -0.1], megafon: [-0.5, -1.5, 0.05], pistole: [-0.95, -0.55, 0.0], harpune: { two: 1, p: 0.02, y: 1.13, z: 0.32 }, boje: [-0.4, -1.3, 0], drohne: { two: 1, p: -0.35, y: 1.04, z: 0.4 } }, UDUR = { kescher: 0.62, zange: 0.5, megafon: 1.5, pistole: 0.2, harpune: 0.6, boje: 0.55, drohne: 0.7, sauger: 0.4, hand: 0.4 };
 const geos = {};
 const geoOf = (id) => geos[id] ||= crewGeo(LOOK[id] ? id : 'erik');
 export const crewIndex = (id) => Math.max(0, CREW.findIndex((c) => c.id === id));
@@ -93,7 +90,7 @@ class Actor {
     this.id = id; this.crew = crew; const c = CREW[crewIndex(crew)]; this.parent = parent; this.root = new THREE.Group(); parent.add(this.root);
     this.bones = BONES.map(() => new THREE.Bone()); BONES.forEach(([p, x, y, z], i) => { const b = this.bones[i], q = p < 0 ? [0, 0, 0, 0] : BONES[p]; b.position.set(x - q[1], y - q[2], z - q[3]); b.userData.p = b.position.clone(); if (p >= 0) this.bones[p].add(b); });
     this.mesh = new THREE.SkinnedMesh(geoOf(crew), solidMat()); this.mesh.add(this.bones[0]); this.mesh.updateMatrixWorld(true); this.mesh.bind(new THREE.Skeleton(this.bones), new THREE.Matrix4()); this.mesh.castShadow = this.mesh.receiveShadow = true; this.mesh.frustumCulled = false; this.mesh.raycast = () => {}; this.root.add(this.mesh);
-    this.tag = tag(name || c.name, c.color); this.tag.position.y = 2.05; this.root.add(this.tag); this.x = this.y = this.z = this.yaw = this.pitch = 0; this.a = 'idle'; this.ph = Math.random() * 6; this.w = { walk: 0, swim: 0, drink: 0, carry: 0 }; this.dt = 0.1; this.at = 0; this.has = false; this.sp = 0; this.dph = 0; this.dual = 1; this.aim = 0; this.aimT = -9; this.helm = 0; this.seed = Math.random() * 10;
+    this.tag = tag(name || c.name, c.color); this.tag.position.y = 2.05; this.root.add(this.tag); this.x = this.y = this.z = this.yaw = this.pitch = 0; this.a = 'idle'; this.ph = Math.random() * 6; this.w = { walk: 0, swim: 0, drink: 0, carry: 0 }; this.dt = 0.1; this.at = 0; this.has = false; this.sp = 0; this.dph = 0; this.dual = 1; this.tool = null; this.tw = 0; this.useT = -9; this.prop = new THREE.Mesh(undefined, solidMat()); this.prop.visible = false; this.prop.castShadow = true; this.prop.raycast = () => {}; this.prop.frustumCulled = false; this.helm = 0; this.seed = Math.random() * 10;
   }
   target(x, y, z, yaw, pitch, a, t) {
     if (!Number.isFinite(x)) return; if (!this.has) { this.has = true; this.x = this.fx = this.tx = x; this.y = this.fy = this.ty = y; this.z = this.fz = this.tz = z; this.yaw = this.fyaw = this.tyaw = yaw || 0; this.at = t; }
@@ -104,7 +101,7 @@ class Actor {
     const k = clamp((t - this.at) / (this.dt * 1.1)), ox = this.x, oz = this.z; this.x = this.fx + (this.tx - this.fx) * k; this.y = this.fy + (this.ty - this.fy) * k; this.z = this.fz + (this.tz - this.fz) * k; this.yaw = lerpAngle(this.fyaw, this.tyaw, k);
     if (dt > 0) { const v = Math.hypot(this.x - ox, this.z - oz) / dt; this.sp += (Math.min(v, 8) - this.sp) * Math.min(1, dt * 8); }
     const w = this.w, f = Math.min(1, dt * 9), A = this.a; for (const n in w) w[n] += ((n === 'walk' ? (A === 'walk' || (A === 'carry' && this.sp > 0.4)) : n === A ? 1 : 0) - w[n]) * f;
-    this.aim += ((t - this.aimT < 0.95 ? 1 : 0) - this.aim) * Math.min(1, dt * 14); this.helm += ((this.dual >= 4 ? 1 : 0) - this.helm) * Math.min(1, dt * 7); this.dph = w.drink > 0.3 ? this.dph + dt : 0; this.ph += dt * (w.swim > 0.5 ? 5 : 3.4 + this.sp * 1.5); this.pose(t);
+    this.tw += ((this.tool && this.w.drink < 0.4 && this.w.swim < 0.5 ? 1 : 0) - this.tw) * Math.min(1, dt * 10); this.helm += ((this.dual >= 4 ? 1 : 0) - this.helm) * Math.min(1, dt * 7); this.dph = w.drink > 0.3 ? this.dph + dt : 0; this.ph += dt * (w.swim > 0.5 ? 5 : 3.4 + this.sp * 1.5); this.pose(t);
     if (this.bub && t > this.bubEnd) { kill(this.bub); this.bub = null; } if (this.bub) { const q = Math.min(1, (t - this.bubT) * 7); this.bub.scale.set(this.bub.userData.w * q, this.bub.userData.h * q, 1); }
   }
   pose(t) {
@@ -113,15 +110,19 @@ class Actor {
     this.root.position.set(this.x, S > 0.02 ? this.y + (WATER_Y - 0.81 + 0.05 * sin(t * 2 + this.seed) - this.y) * S : this.y, this.z); this.root.rotation.y = this.yaw + PI;
     B[0].position.y = 0.76 + W * Math.abs(c) * 0.05 - 0.004 * br * (1 - W); R.x = S * 1.3 + W * 0.06; R.z = S * s * 0.12; R.y = W * s * 0.08;
     B[1].rotation.set(br * 0.015 - D * 0.22 - K * 0.08, -W * s * 0.16, 0); B[2].rotation.set(clamp(-this.pitch, -0.7, 0.7) * (1 - D) * up * 0.7 - S * 1.0 - D * (0.42 + 0.03 * sin(t * 14)), W * s * 0.08 + (1 - W) * up * (1 - D) * sin(t * 0.6 + this.seed) * 0.12, 0);
+    const id = this.tool, TW = id ? this.tw : 0, H0 = HOLD[id] || HOLD.zange, uq = clamp((t - this.useT) / (UDUR[id] || 0.5)), on = uq < 1, u0 = on ? smooth(0, 0.28, uq) * (1 - smooth(0.28, 0.45, uq)) : 0, u1 = on ? smooth(0.28, 0.45, uq) * (1 - smooth(0.65, 1, uq)) : 0, uh = on ? smooth(0, 0.14, uq) * (1 - smooth(0.85, 1, uq)) : 0; if (id === 'kescher') B[1].rotation.y += (0.5 * u0 - 0.7 * u1) * TW;
     const arm = (u, f, q, ph) => { const sw = sin(ph); let x = -sw * 0.75 * W, z = q * (0.12 + 0.02 * br), e = -0.25 - W * 0.6; x += (-0.62 - x) * K; e += (-1.0 - e) * K; z += (q * -0.12 - z) * K; if (S > 0.01) { x += (-(ph % (PI * 2)) - x) * S; e += (-0.35 - e) * S; z += (q * 0.25 - z) * S; } const lead = q < 0; x += ((lead ? -2.66 : -2.0) - x) * D; e += ((lead ? -0.35 : -1.45) - e) * D; z += (q * (lead ? -0.36 : -0.12) - z) * D;
-      if (this.dual >= 2) { const h = this.dual >= 4; x += ((h ? -2.5 : -2.62) - x) * D; e += ((h ? -1.0 : -0.4) - e) * D; z += (q * (h ? 0.1 : -0.05) - z) * D; } if (this.aim > 0.01) { const G = this.aim, k = lead ? 0 : 1; x += ((k ? -1.35 : -0.95) - x) * G; e += ((k ? -0.25 : -1.0) - e) * G; z += (q * -0.42 - z) * G; } B[u].rotation.set(x, 0, z); B[f].rotation.set(e, 0, D * q * (lead || this.dual >= 2 ? 0 : -0.55)); };
+      if (this.dual >= 2) { const h = this.dual >= 4; x += ((h ? -2.5 : -2.62) - x) * D; e += ((h ? -1.0 : -0.4) - e) * D; z += (q * (h ? 0.1 : -0.05) - z) * D; } if (TW > 0.01) { let tx, te, tz; if (H0.two) { tx = lead ? -0.62 : -0.98; te = lead ? -1.35 : -0.95; tz = q * -0.42; } else if (lead) { [tx, te] = H0; tz = q * 0.02; if (id === 'kescher') { tx += -1.3 * u0 + 0.7 * u1; te += 0.6 * u1; tz += q * (0.5 * u0 - 0.7 * u1); } else if (id === 'zange') { tx += -1.5 * u0 + 0.15 * u1; te += 0.75 * u1; } else if (id === 'megafon') { tx += -0.75 * uh; te += -0.35 * uh; tz += q * -0.45 * uh; } else if (id === 'pistole') { tx += -0.2 * u0; } else if (id === 'boje') { tx += 0.5 * u0 - 1.2 * u1; te += 1.0 * u1; } } if (tx !== undefined) { x += (tx - x) * TW; e += (te - e) * TW; z += (tz - z) * TW; } if (lead) this.th = x + e; } B[u].rotation.set(x, 0, z); B[f].rotation.set(e, 0, D * q * (lead || this.dual >= 2 ? 0 : -0.55)); };
     arm(3, 4, 1, p + PI); arm(5, 6, -1, p);
     const leg = (u, f, q, ph) => { const sw = sin(ph); B[u].rotation.set(-sw * 0.72 * W * (1 - S) + S * sin(ph * 2) * 0.3 + D * -0.04, 0, q * (0.03 + 0.05 * D)); B[f].rotation.x = W * (1 - S) * Math.max(0, cos(ph)) * 1.05 + S * (0.15 + 0.2 * Math.max(0, sin(ph * 2))); }; leg(7, 8, 1, p); leg(9, 10, -1, p + PI);
     const F = B[11], fp = F.userData.p; const two = this.dual >= 2 && this.dual < 4, fs = this.dual >= 4 ? 0 : smooth(0.05, 0.6, D); F.scale.setScalar(Math.max(0.0001, fs)); F.position.set(fp.x, fp.y - 0.25 * (1 - D) - 0.035, fp.z + 0.02); F.rotation.x = 0.22 + 0.05 * sin(t * 9) * D; if (two) { F.position.x = -0.17; F.rotation.z = 0.42; } const F2 = B[14]; F2.scale.setScalar(two ? Math.max(0.0001, fs) : 0.0001); if (two) { F2.position.set(0.17, F.position.y, F.position.z); F2.rotation.set(F.rotation.x, 0, -0.42); }
-    const rec = Math.max(0, 1 - (t - this.aimT) * 4); B[13].scale.setScalar(Math.max(0.0001, this.aim)); B[13].position.set(-0.06, B[13].userData.p.y + 0.02, B[13].userData.p.z - 0.12 * rec); B[13].rotation.x = -0.1 - 0.35 * rec; const hs = this.helm; B[15].scale.setScalar(Math.max(0.0001, hs * (1 + 0.25 * sin(hs * PI)))); B[16].scale.setScalar(Math.max(0.0001, 1 - hs)); if (hs > 0.5) B[15].rotation.x = 0.04 * sin(t * 12) * D;
-    B[12].scale.setScalar(K * (1 - this.aim) < 0.001 ? 0.0001 : Math.max(0.0001, K * (1 - D) * (1 - this.aim)));
+    const PR = this.prop; PR.visible = !!id && this.tw > 0.05; if (PR.visible) { if (H0.two) { if (PR.parent !== B[1]) B[1].add(PR); const rec = id === 'harpune' ? u0 + u1 * 0.4 : 0; PR.position.set(id === 'drohne' ? 0 : -0.05, H0.y - 0.8, H0.z - rec * 0.14); PR.rotation.set(-(H0.p + rec * 0.25), PI, 0); } else { if (PR.parent !== B[6]) B[6].add(PR); PR.position.set(-0.035, -0.315, id === 'boje' ? 0.05 : 0.02); PR.rotation.set(-H0[2] - this.th * TW - (id === 'zange' ? 1.1 * u1 - 0.5 * u0 : id === 'kescher' ? -0.5 * u0 + 0.9 * u1 : 0), PI, 0); } PR.scale.setScalar(this.tw * 1.12 * (id === 'boje' && uq > 0.4 && on ? 0.001 : 1)); }
+    const hs = this.helm; B[15].scale.setScalar(Math.max(0.0001, hs * (1 + 0.25 * sin(hs * PI)))); B[16].scale.setScalar(Math.max(0.0001, 1 - hs)); if (hs > 0.5) B[15].rotation.x = 0.04 * sin(t * 12) * D;
+    B[12].scale.setScalar(Math.max(0.0001, K * (1 - D) * (1 - TW)));
     this.tag.position.y = S > 0.5 ? 1.35 : D > 0.5 || this.helm > 0.5 ? 2.25 : 2.05; if (this.bub) this.bub.position.y = this.tag.position.y + 0.2;
   }
+  setTool(k) { const id = typeof k === 'number' ? TOOLS[k]?.id : k, n = id === 'hand' || !TOOLDEF[id] ? null : id; if (n === this.tool) return; this.tool = n; this.tw = 0; if (n) this.prop.geometry = toolGeo(n); }
+  use(t) { this.useT = t; }
   say(text, t, dur = 3) { if (this.bub) kill(this.bub); this.bub = tag(text, '', true); this.bub.userData.w = this.bub.scale.x; this.bub.userData.h = this.bub.scale.y; this.bub.scale.set(0.001, 0.001, 1); this.bubT = t; this.bubEnd = t + dur; this.root.add(this.bub); }
   dispose() { this.parent.remove(this.root); kill(this.tag); if (this.bub) kill(this.bub); this.mesh.skeleton.dispose(); }
 }
@@ -132,7 +133,7 @@ export class Characters {
     const g = ++this.gen; each(list, (o) => {
       if (!o || o.on === false) return; if (!npc && o.id === this.me) { this.meCrew = o.crew; return; }
       let a = map.get(o.id); if (a && a.crew !== o.crew) { a.dispose(); map.delete(o.id); a = null; } if (!a) { a = new Actor(this.parent, o.id, o.crew, npc ? null : o.name); a.root.visible = false; map.set(o.id, a); if (this.onNew) this.onNew(a); }
-      const P = o.p || o.pos; let x, y, z; if (Array.isArray(P)) [x, y, z] = P; else if (P) ({ x, y, z } = P); else ({ x, y, z } = o); if (Number.isFinite(x)) { a.target(x, num(y), num(z), num(o.yaw), num(o.pitch), o.a || o.anim, this.t); a.root.visible = true; } if (o.dual != null) a.dual = o.dual; a.gen = g;
+      const P = o.p || o.pos; let x, y, z; if (Array.isArray(P)) [x, y, z] = P; else if (P) ({ x, y, z } = P); else ({ x, y, z } = o); if (Number.isFinite(x)) { a.target(x, num(y), num(z), num(o.yaw), num(o.pitch), o.a || o.anim, this.t); a.root.visible = true; } if (o.dual != null) a.dual = o.dual; if (o.tool !== undefined && !npc) a.setTool(o.tool ?? 0); a.gen = g;
     });
     for (const a of map.values()) if (a.gen !== g) { a.dispose(); map.delete(a.id); }
   }

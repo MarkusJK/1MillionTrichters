@@ -1,8 +1,10 @@
 // Erzeugt server/demo-fabriken.json aus Bot-Läufen: node tools/demo.js [--seeds 1,2,3]
-// Je Akt gewinnt der Stand mit der höchsten Rate, bei dem jedes Band Ware führt und Klo und Strom reichen.
+// Je Akt gewinnt der Stand mit der höchsten Rate, der die neuen Ketten des Akts zeigt, bei dem jedes Band Ware führt und Klo und Strom reichen.
 import fs from 'node:fs';
 import { simulate } from './bot.js';
 import { createGame } from '../server/engine/game.js';
+
+const SHOW = { 2: ['export'], 3: ['export', 'premium', 'treber'], 4: ['premium', 'radler', 'bock'], 5: ['premium', 'radler', 'bock', 'kosmos'] };
 
 export function check(act, list, minutes = 10) {
   const g = createGame({ seed: 1 }), pid = g.join('markus', 'demo'), S = g.state;
@@ -14,15 +16,16 @@ export function check(act, list, minutes = 10) {
     low = Math.min(low, g.info.looF, g.info.powF);
   }
   const idle = S.buildings.filter((b) => b.conv && !seen.has(b.id)).map((b) => `${b.b} ${b.x},${b.z}`);
-  return { placed: S.buildings.length, idle, low, rate: S.rate, mach: g.ecoMsg().mach };
+  const lack = SHOW[act].filter((k) => S.flow[k][0] < 1);
+  return { lack, placed: S.buildings.length, idle, low, rate: S.rate, mach: g.ecoMsg().mach };
 }
 if (import.meta.url === `file://${process.argv[1]}`) {
   const i = process.argv.indexOf('--seeds'), seeds = (i < 0 ? '1,2,3,4,5,6' : process.argv[i + 1]).split(',').map(Number);
   const runs = seeds.map((seed) => simulate({ seed })), out = {};
   for (const act of [2, 3, 4, 5]) {
     const c = runs.map((R) => ({ seed: R.seed, list: R.snap[act] })).filter((e) => e.list).map((e) => ({ ...e, ...check(act, e.list) }));
-    const ok = c.filter((e) => !e.idle.length && e.low > 0.99 && e.placed === e.list.length).sort((a, b) => b.rate - a.rate)[0];
-    for (const e of c) console.log(`Akt ${act} Seed ${e.seed}: ${e.placed} Teile, ${e.rate.toFixed(1)}/s, Versorgung ${e.low.toFixed(2)}, leere Bänder ${e.idle.length} ${e.idle.slice(0, 4).join('; ')}`);
+    const ok = c.filter((e) => !e.lack.length && !e.idle.length && e.low > 0.99 && e.placed === e.list.length).sort((a, b) => b.rate - a.rate)[0];
+    for (const e of c) console.log(`Akt ${act} Seed ${e.seed}: ${e.placed} Teile, ${e.rate.toFixed(1)}/s, Versorgung ${e.low.toFixed(2)}, fehlt ${e.lack.join(' ') || 'nichts'}, leere Bänder ${e.idle.length} ${e.idle.slice(0, 4).join('; ')}`);
     if (!ok) throw new Error(`Akt ${act}: kein brauchbarer Stand`);
     out[act] = ok.list; console.log(`  -> Seed ${ok.seed} ${JSON.stringify(ok.mach)}`);
   }

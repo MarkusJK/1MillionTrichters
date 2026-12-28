@@ -14,7 +14,7 @@ export function createDrink({ store, send, player, models, ui, audio, toast, car
     press() {
       if (f) { if (f.progress > 0.75) queued = true; return; }
       if (D.ready() <= 0) { toast(store.pickups.length ? 'Kein Bier in der Hand. Dosen liegen an Deck und im See.' : 'Kein Bier in der Hand.', 'info'); audio.play('error', { vol: 0.5 }); return; }
-      const S = store.stats; ht = S.handTime * (katerOn() ? 1.3 : 1);
+      const S = store.stats; ht = S.handTime * (katerOn() ? 1.3 : 1) * (store.buffLeft('mega') > 0 ? S.megaHand : 1);
       f = createFunnel({ handTime: ht, handFoam: S.handFoam }); foamed = 0; queued = false; needRelease = false;
       player.drinking = true; send({ t: 'drink', start: true }); audio.play('open', { vol: 0.9 }); card.hide();
     },

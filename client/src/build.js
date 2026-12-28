@@ -2,24 +2,25 @@
 import * as THREE from 'three';
 import { BUILDINGS, DIRS, fmt } from '../../shared/defs.js';
 import { lookDir, hitBuilding } from './gameplay/targeting.js';
-import { validate, snap, beltPath, planPath, available, buildingAt, price } from './gameplay/placement.js';
+import { validate, snap, beltPath, planPath, available, buildingAt, price, euro } from './gameplay/placement.js';
 import { capture, turn, planBlueprint, createOutbox, upgradeInfo, lvOf } from './gameplay/blueprint.js';
 import { upText } from './interact.js';
+import { buildAt, buildOrder, nextPage, pageOf } from './ui/buildpages.js';
 
 const NEAR = 16, ROOF_RANGE = 40, DRAG_RANGE = 46;      // Bauweite in m: Boden, vom Dach, beim Ziehen
-const unit = (b) => (BUILDINGS[b].currency === 'pfand' ? 'Pfand' : 'Punkte'), money = (b, v) => `${fmt(v)} ${unit(b)}`;
-const both = (c) => [c.points && fmt(c.points) + ' Punkte', c.pfand && fmt(c.pfand) + ' Pfand'].filter(Boolean).join(' + ') || 'gratis';
+const money = (b, v) => euro(v);
+const both = (c) => (c.pfand ? euro(c.pfand) : 'gratis');
 
 export function createBuild({ store, send, player, scene, models, ui, audio, toast, setPrompt, upgrade = () => false }) {
   let sel = null, last = null, rot = 0, drag = null, cell = null, aimed = null, delHold = 0, open = false, placedAt = 0, shown = false;
-  let pickBox = null, bp = null, paste = null, view = store, planKey = '', planAt = 0;
+  let pickBox = null, bp = null, paste = null, view = store, planKey = '', planAt = 0, copyK; const lastByPage = {};
   const trail = arrowTrail(scene), boxes = boxTrail(scene), out = createOutbox(send);
   const B = {
     get active() { return open; }, get selected() { return sel; }, get rot() { return rot; }, get blueprint() { return bp; }, get pasting() { return paste; }, outbox: out,
     toggle() { if (open) B.close(); else B.open(); },
     open(b) {
       const av = available(store);
-      if (!av.length) { toast('Noch nichts zu bauen. Erst im Skilltree (Tab) freischalten.', 'info'); return false; }
+      if (!av.length) { toast('Noch nichts zu bauen. Baupläne gibt es im Kiosk (K).', 'info'); return false; }
       open = true; pick(b && av.includes(b) ? b : last && av.includes(last) ? last : av[0]); models.viewmodel.setTool('build'); return true;
     },
     close() { if (!open) return; open = false; sel = drag = cell = aimed = pickBox = paste = null; ui.buildBar(null); hideAll(); models.highlight(null); setPrompt(null); },
@@ -29,8 +30,8 @@ export function createBuild({ store, send, player, scene, models, ui, audio, toa
     /** Baumodus-Tasten. true = verbraucht. */
     key(code) {
       if (!open) return false;
-      const av = available(store), n = /^(Digit|Numpad)([1-9])$/.exec(code);
-      if (n) { const b = av[n[2] - 1]; if (b) pick(b); return true; }
+      const n = /^(?:Digit|Numpad)([0-9])$/.exec(code);
+      if (n) { const b = n[1] === '0' ? nextPage(store, sel, 1, lastByPage) : buildAt(store, sel, +n[1]); if (b && available(store).includes(b)) pick(b); return true; }
       switch (code) {
         case 'KeyR': rotate(); return true;
         case 'KeyX': case 'Delete': demolish(); delHold = 0.35; return true;
@@ -44,7 +45,7 @@ export function createBuild({ store, send, player, scene, models, ui, audio, toa
       return false;
     },
     keyup(code) { if (open && code === 'KeyC' && pickBox) copy(); },
-    wheel(dir) { if (!open) return false; if (paste) { rotate(); return true; } const av = available(store), i = av.indexOf(sel); pick(av[(i + dir + av.length) % av.length]); return true; },
+    wheel(dir) { if (!open) return false; if (paste) { rotate(); return true; } const av = buildOrder(store).filter((b) => available(store).includes(b)), i = av.indexOf(sel); if (av.length) pick(av[(i + dir + av.length) % av.length]); return true; },
     mouse(button, isDown) {
       if (!open) return false;
       if (button === 0) {
@@ -52,7 +53,7 @@ export function createBuild({ store, send, player, scene, models, ui, audio, toa
         if (paste) placePlan(); else if (!pickBox && sel && cell) { if (sel === 'belt') drag = { x: cell[0], z: cell[1], xFirst: null }; else place(); }
         return true;
       }
-      if (button === 1 && isDown) { const b = aimedBuilding(); if (b && available(store).includes(b.b)) { pick(b.b); rot = b.r; audio.play('click', { vol: 0.6 }); } return true; }
+      if (button === 1 && isDown) { const b = aimedBuilding(); if (b && available(store).includes(b.b)) { pick(b.b); rot = b.r; copyK = b.k; audio.play('click', { vol: 0.6 }); } return true; }
       if (button === 2 && isDown) { B.escape(); return true; }
       return true;
     },
@@ -88,7 +89,7 @@ export function createBuild({ store, send, player, scene, models, ui, audio, toa
   function fits(c) { return validate(store, sel, c[0], c[1]).reason !== 'Da steht schon was'; }
   function hideGhost() { if (shown) { models.ghost(null); shown = false; } }
   function hideAll() { hideGhost(); trail.show([]); boxes.show([]); }
-  function pick(b) { if (sel !== b) drag = null; if (paste || pickBox) { paste = pickBox = null; hideAll(); } sel = last = b; ui.buildBar(b); }
+  function pick(b) { if (sel !== b) drag = null; if (paste || pickBox) { paste = pickBox = null; hideAll(); } sel = last = b; lastByPage[pageOf(b).id] = b; ui.buildBar(b); }
   function aimedBuilding() {
     const o = player.eye, d = lookDir(player.body.yaw, player.body.pitch), m = max(), h = hitBuilding(store.buildings, o, d, m);
     if (h) return h.b; if (d[1] > -0.02) return null; const t = -o[1] / d[1]; return t * Math.hypot(d[0], d[2]) > m ? null : buildingAt(store, Math.floor(o[0] + d[0] * t), Math.floor(o[2] + d[2] * t));
@@ -103,18 +104,18 @@ export function createBuild({ store, send, player, scene, models, ui, audio, toa
   function place() {
     const now = performance.now(); if (now - placedAt < 90) return; placedAt = now;
     const v = validate(view, sel, cell[0], cell[1]); if (!v.ok) return deny(v.reason);
-    out.add({ b: sel, x: cell[0], z: cell[1], r: rot }, price(view, sel)); audio.play('build', { vol: 0.7 });
+    out.add({ b: sel, x: cell[0], z: cell[1], r: rot, k: BUILDINGS[sel].filter ? copyK : undefined }, price(view, sel)); audio.play('build', { vol: 0.7 });
   }
 
   // ---- Bänder ziehen
   function showDrag(cost) {
     if (drag.xFirst === null && (cell[0] !== drag.x || cell[1] !== drag.z)) drag.xFirst = Math.abs(cell[0] - drag.x) >= Math.abs(cell[1] - drag.z);
     if (cell[0] === drag.x && cell[1] === drag.z) drag.xFirst = null;        // zurück am Start: Ecke neu wählen
-    const key = [cell, drag.xFirst, rot, store.buildings.length, Math.floor(store.points / cost), out.size].join();
+    const key = [cell, drag.xFirst, rot, store.buildings.length, Math.floor(store.pfand / cost), out.size].join();
     if (key !== drag.key) { drag.key = key; drag.path = beltPath(drag.x, drag.z, cell[0], cell[1], drag.xFirst ?? true, rot); drag.plan = planPath(view, drag.path); }
     const P = drag.plan, bad = P.cells.filter((c) => !c.ok), flip = P.cells.filter((c) => c.turn).length;
     hideGhost(); trail.show(P.cells); models.highlight(null);
-    setPrompt([`${P.count}× Förderband · ${money('belt', P.cost)} von ${fmt(store.points)}`, flip && `dreht ${flip} vorhandene`, bad.length && `${bad.length}× ${bad[0].reason}`].filter(Boolean).join(' · '));
+    setPrompt([`${P.count}× Förderband · ${money('belt', P.cost)} von ${euro(store.pfand)}`, flip && `dreht ${flip} vorhandene`, bad.length && `${bad.length}× ${bad[0].reason}`].filter(Boolean).join(' · '));
   }
   function commit() {
     const d = drag; drag = null; trail.show([]);
@@ -152,7 +153,7 @@ export function createBuild({ store, send, player, scene, models, ui, audio, toa
   }
   function placePlan() {
     const P = planBlueprint(view, bp, paste.x, paste.z); if (P.reason) return deny(P.reason); if (P.poor) return deny('Es fehlen ' + both(P.lack));
-    let extra = {}; for (const o of P.items) { if (o.keep) continue; const n = extra[o.b] || 0; extra[o.b] = n + 1; out.add({ b: o.b, x: o.x, z: o.z, r: o.r, lv: o.lv }, price(view, o.b, n)); }
+    let extra = {}; for (const o of P.items) { if (o.keep) continue; const n = extra[o.b] || 0; extra[o.b] = n + 1; out.add({ b: o.b, x: o.x, z: o.z, r: o.r, lv: o.lv, k: o.k }, price(view, o.b, n)); }
     planKey = ''; view = out.view(store); audio.play('build', { vol: 0.9 });
   }
   store.on('fx', (m) => { if (m.k === 'error' && out.waiting) { const n = out.clear(); if (n) toast(`Bau abgebrochen, ${n} Aufträge verworfen.`, 'info'); } });

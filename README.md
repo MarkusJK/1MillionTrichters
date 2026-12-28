@@ -10,6 +10,8 @@ Ausgelegt auf 4 Spieler und etwa 5 Stunden, spielbar mit 1 bis 8.
 
 ![Leitstand](docs/img/leitstand.jpg)
 
+![Kiosk](docs/img/kiosk.jpg)
+
 ![Skilltree](docs/img/skilltree.jpg)
 
 Kasse und Skilltree gehören dem ganzen Team: Ein gekauftes Upgrade gilt für alle.
@@ -39,18 +41,29 @@ Gespeichert wird automatisch in `saves/`.
 | Taste | Aktion |
 |---|---|
 | WASD, Maus, Umschalt, Leertaste | Laufen, Umsehen, Sprinten, Springen |
-| Linke / rechte Maustaste | Dose nehmen / Dosensauger |
+| 1–9 / Mausrad | Werkzeug wählen |
+| Linke / rechte Maustaste | Werkzeug benutzen / Zweitfunktion |
 | F | Trichtern, dann linke Maustaste halten und im grünen Bereich bleiben |
-| E | Benutzen, einlegen, entnehmen |
-| R | Harpunennetz: halten, zielen, loslassen (ab Akt 3) |
-| U | Maschine auf Mk 2 / Mk 3 ausbauen |
+| E | Kurz: benutzen, einlegen. Halten: Ware aus Maschine nehmen |
+| T | Ware ablegen, halten legt alles ab |
+| K / Tab | Kiosk (Pfand, für Dinge) / Skilltree (Punkte, für Werte) |
 | L | Leitstand: Warenfluss, Engpass, Aufträge |
-| B | Baumenü: 1–9 wählen, R drehen, X abreißen, C ziehen kopiert einen Bereich, V fügt ihn ein |
-| Tab | Skilltree |
+| B | Baumenü: 1–9 wählen, 0 blättert, R drehen, X abreißen, C kopiert einen Bereich, V fügt ihn ein |
+| U | Maschine auf Mk 2 / Mk 3 ausbauen |
 | Q / G | Markieren / „Dosenbier saufn!“ |
-| C | Tauchen, bei der Arschbombe anhocken |
-| Esc | Menü |
-| F9 | Adminbereich (nur am Host-Rechner) |
+| C | Tauchen, in der Luft anhocken |
+| Esc / F9 | Menü / Admin (nur am Host-Rechner) |
+
+## Werkzeuge
+
+Hand, Kescher, Dosensauger, Rohrzange, Megafon, Zapfpistole, Harpunennetz, Magnetboje, Trichterdrohne. Einmal am Kiosk gekauft, hat sie jeder. Tipp: Boje werfen, dann mit der Harpune in den Schwarm.
+
+## Fabrik
+
+- **Akt 2:** Malz → Braukessel → Kühler → Trichterautomat. Dann der Kreislauf: Leergut → Dosenpresse → Dosenfüller → Export.
+- **Akt 3:** Kessel werfen Treber ab, die Wurstbude macht daraus einen Trichterbonus. Hopfen macht Fassbier zu Edelhell. Strom und Klos werden knapp.
+- **Akt 4:** Radler und Seebock. Der Durst wechselt und wird vorher angesagt, Lagerkisten und Sortierer helfen.
+- **Akt 5:** Edelhell, Radler und Seebock werden im Gärdom zu Kosmisch Export. Nur das nimmt der Mondtrichter.
 
 ## Endgame
 
@@ -63,6 +76,10 @@ Rechts neben der Bestzeitentafel führt eine Leiter aufs Kajütendach. Oben: Lie
 ## Admin zum Testen
 
 `F9` öffnet den Adminbereich: Währungen, Skilltree, Akte, Events und fertige Fabriken bis zum Endgame. Vor dem ersten Schummeln wird der Spielstand gesichert, „Zurück vor das Schummeln“ stellt ihn wieder her. Das geht nur am Rechner, auf dem der Server läuft. Für alle im Netz: `npm start -- --admin`.
+
+## Eigenes Etikett
+
+Ein Bild als `eigenes/etikett.png` (Querformat 2:1, zum Beispiel 1024 × 512) klebt auf allen Dosen. Der Ordner wird von Git ignoriert und bleibt auf dem Rechner.
 
 ## Eigene Stimmen
 

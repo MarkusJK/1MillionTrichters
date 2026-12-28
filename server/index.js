@@ -9,7 +9,7 @@ import { createGame } from './engine/game.js';
 import { TICK_HZ } from '../shared/defs.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const DIST = path.join(ROOT, 'dist');
+const DIST = path.join(ROOT, 'dist'), EIGENES = process.env.EIGENES || path.join(ROOT, 'eigenes');
 const SAVES = process.env.SAVES || path.join(ROOT, 'saves');
 const FILE = path.join(SAVES, 'spiel.json'), BAK = FILE + '.bak';
 const PORT = Number(process.env.PORT) || 3000;
@@ -70,15 +70,18 @@ function save() {
 // ---- HTTP
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json; charset=utf-8', '.map': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon',
+  '.json': 'application/json; charset=utf-8', '.map': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.ico': 'image/x-icon',
   '.wasm': 'application/wasm', '.woff2': 'font/woff2', '.glb': 'model/gltf-binary', '.txt': 'text/plain; charset=utf-8',
   '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.opus': 'audio/ogg', '.wav': 'audio/wav', '.m4a': 'audio/mp4', '.webm': 'audio/webm', '.flac': 'audio/flac',
 };
 const AUDIO = new Set(['.mp3', '.ogg', '.opus', '.wav', '.m4a', '.webm', '.flac']);
-function listSounds() {
-  const dir = path.join(DIST, 'sounds'); if (!fs.existsSync(dir)) return [];
-  return fs.readdirSync(dir, { recursive: true }).map(String).filter((f) => AUDIO.has(path.extname(f).toLowerCase()))
-    .map((f) => '/sounds/' + f.split(path.sep).map(encodeURIComponent).join('/')).sort();
+// eigenes/: private Bilder und Töne der Runde. Kein SVG, kein HTML, nichts Verstecktes.
+const PRIVAT = new Set([...AUDIO, '.png', '.jpg', '.jpeg', '.webp', '.gif']), hidden = (f) => f.split(/[\\/]/).some((x) => x.startsWith('.'));
+const listSounds = () => list(path.join(DIST, 'sounds'), '/sounds/', AUDIO);
+function list(dir, url, ext) {
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir, { recursive: true }).map(String).filter((f) => ext.has(path.extname(f).toLowerCase()) && !hidden(f) && fs.statSync(path.join(dir, f), { throwIfNoEntry: false })?.isFile())
+    .map((f) => url + f.split(path.sep).map(encodeURIComponent).join('/')).sort();
 }
 const server = http.createServer((req, res) => {
   const fail = (c, t) => { res.writeHead(c, { 'content-type': 'text/plain; charset=utf-8' }); res.end(t); };
@@ -87,11 +90,17 @@ const server = http.createServer((req, res) => {
   if (p.includes('\0')) return fail(400, 'Komische Adresse.');
   try {
     if (p === '/sounds.json') { res.writeHead(200, { 'content-type': MIME['.json'], 'cache-control': 'no-cache' }); return res.end(JSON.stringify(listSounds())); }
-    const f = path.resolve(DIST, '.' + path.posix.normalize('/' + p.replaceAll('\\', '/')) + (p.endsWith('/') ? 'index.html' : ''));
-    if (f !== DIST && !f.startsWith(DIST + path.sep)) return fail(403, 'Unter Deck ist nichts für dich.');
+    if (p === '/eigenes.json') { res.writeHead(200, { 'content-type': MIME['.json'], 'cache-control': 'no-cache' }); return res.end(JSON.stringify(list(EIGENES, '/eigenes/', PRIVAT))); }
+    let rel = path.posix.normalize('/' + p.replaceAll('\\', '/')), root = DIST;
+    if (rel.startsWith('/eigenes/')) {
+      root = EIGENES; rel = rel.slice(8); if (!PRIVAT.has(path.extname(rel).toLowerCase()) || hidden(rel)) return fail(404, 'Nicht gefunden.');
+      const real = fs.existsSync(path.join(root, rel)) ? fs.realpathSync(path.join(root, rel)) : null; if (!real || !real.startsWith(fs.realpathSync(root) + path.sep)) return fail(404, 'Nicht gefunden.'); // auch keine Verknüpfungen nach draußen
+    }
+    const f = path.resolve(root, '.' + rel + (p.endsWith('/') ? 'index.html' : ''));
+    if (f !== root && !f.startsWith(root + path.sep)) return fail(403, 'Unter Deck ist nichts für dich.');
     const st = fs.statSync(f, { throwIfNoEntry: false });
     if (!st?.isFile()) return fail(404, fs.existsSync(path.join(DIST, 'index.html')) ? 'Nicht gefunden.' : 'dist/ fehlt. Erst „npm run build“ oder gleich „npm start“.');
-    const head = { 'content-type': MIME[path.extname(f).toLowerCase()] || 'application/octet-stream', 'cache-control': p.startsWith('/assets/') ? 'max-age=31536000, immutable' : 'no-cache', 'accept-ranges': 'bytes' };
+    const head = { 'content-type': MIME[path.extname(f).toLowerCase()] || 'application/octet-stream', 'cache-control': p.startsWith('/assets/') ? 'max-age=31536000, immutable' : 'no-cache', 'accept-ranges': 'bytes', 'x-content-type-options': 'nosniff' };
     // Teilanfragen: Safari spielt Audio sonst nicht ab
     const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
     let a = 0, b = st.size - 1, code = 200;

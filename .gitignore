@@ -3,3 +3,5 @@ dist/
 saves/
 *.log
 .shots/
+eigenes/*
+!eigenes/LIESMICH.md

@@ -86,7 +86,7 @@ import { validate, beltPath, planPath, snap, price, available } from '../client/
 import { sanitize, loadSettings } from '../client/src/gameplay/settings.js';
 import { backoff } from '../client/src/net.js';
 const tree = [{ id: 'a', effects: [{ unlock: 'belt' }, { unlock: 'kettle' }] }, { id: 'c', effects: [{ stat: 'carryCap', op: 'add', value: 2 }] }];
-const full = (o = {}) => ({ t: 'welcome', you: 7, state: { act: 2, total: 200, points: 500, pfand: 1, legends: 0, levels: { a: 1 }, buildings: [], pickups: [], players: [{ id: 7, crew: 'sebastian', name: 'Sebastian', on: true }], npcs: [], records: [], event: null, won: false, speed: 1, playtime: 0, ...o } });
+const full = (o = {}) => ({ t: 'welcome', you: 7, state: { act: 2, total: 200, points: 500, pfand: 500, legends: 0, levels: { a: 1 }, buildings: [], pickups: [], players: [{ id: 7, crew: 'sebastian', name: 'Sebastian', on: true }], npcs: [], records: [], event: null, won: false, speed: 1, playtime: 0, ...o } });
 const mk = (o) => { const s = createStore(tree); s.apply(full(o), 0); return s; };
 
 test('Store: welcome, Perk, levels, ent, tick, event', () => {
@@ -99,7 +99,7 @@ test('Store: welcome, Perk, levels, ent, tick, event', () => {
   s.apply({ t: 'tick', pl: [[7, 0, 0, 0, 3.1, 0, 'walk']], np: [], it: [[1, 0, 0, 1, 1]], m: [[1, 0.5, 2, 3]] }, 1000);
   s.apply({ t: 'tick', pl: [[7, 1, 0, 0, -3.1, 0, 'walk']], np: [], it: [], m: [] }, 1100);
   assert.equal(s.players[0].x, 1); assert.equal(s.players[0].a, 'walk');
-  assert.deepEqual(s.machines[1], { progress: 0.5, state: 2, buf: 3 });
+  assert.deepEqual(s.machines[1], { progress: 0.5, state: 2, buf: 3, buf2: 0, boost: 0, boostEnds: 0 });
   s.apply({ t: 'event', ev: { type: 'wapo', left: 5, data: {} } }, 1000); assert.equal(s.event.ends, 6000);
 });
 test('Store: kaputter Handler reißt nichts mit', () => { const s = mk(), e = console.error; console.error = () => {}; let ok = 0; s.on('eco', () => { throw new Error('x'); }); s.on('eco', () => ok++); s.apply({ t: 'eco', total: 9 }, 0); console.error = e; assert.equal(ok, 1); assert.equal(s.total, 9); });
@@ -112,14 +112,14 @@ test('Zielen', () => {
   assert.deepEqual(inCone(ps, o, dn, 5, 0.87).map((p) => p.id), [1, 2]);
 });
 test('Bauen: Regeln, Bandweg, Budget', () => {
-  const C = BUILDINGS.belt.cost, s = mk({ points: 40 * C, buildings: [{ id: 1, b: 'belt', x: 0, z: 3, r: 1 }] });
+  const C = price(mk(), 'belt'), s = mk({ pfand: 40 * C, buildings: [{ id: 1, b: 'belt', x: 0, z: 3, r: 1 }] });
   assert.deepEqual(available(s), ['belt', 'kettle']);
-  s.points = 1e4; assert.ok(validate(s, 'kettle', 2, 3).ok); assert.ok(!validate(s, 'kettle', 0, 3).ok); assert.ok(!validate(s, 'kettle', 9, 3).ok); assert.ok(!validate(s, 'belt', 0, 0).ok); assert.ok(!validate(s, 'cooler', 2, 3).ok);
-  assert.deepEqual(snap('kettle', 2.6, 3.4), [2, 2]); assert.equal(price(s, 'kettle'), BUILDINGS.kettle.cost);
+  s.pfand = 1e4; assert.ok(validate(s, 'kettle', 2, 3).ok); assert.ok(!validate(s, 'kettle', 0, 3).ok); assert.ok(!validate(s, 'kettle', 9, 3).ok); assert.ok(!validate(s, 'belt', 0, 0).ok); assert.ok(!validate(s, 'cooler', 2, 3).ok);
+  assert.deepEqual(snap('kettle', 2.6, 3.4), [2, 2]); assert.equal(price(s, 'kettle'), price(mk(), 'kettle'));
   const p = beltPath(0, 3, 2, 5, true); assert.deepEqual(p.map((c) => [c.x, c.z, c.r]), [[0, 3, 1], [1, 3, 1], [2, 3, 0], [2, 4, 0], [2, 5, 0]]);
   assert.deepEqual(beltPath(1, 1, 1, 1, true, 3), [{ x: 1, z: 1, r: 3 }]);
   const plan = planPath(s, p); assert.equal(plan.count, 4); assert.equal(plan.cost, 4 * C); assert.ok(plan.cells[0].keep);
-  s.points = 2.5 * C; const q = planPath(s, p); assert.equal(q.count, 2); assert.equal(q.cells[4].ok, false);
+  s.pfand = 2.5 * C; const q = planPath(s, p); assert.equal(q.count, 2); assert.equal(q.cells[4].ok, false);
 });
 test('Einstellungen robust, Backoff gedeckelt', () => {
   assert.equal(sanitize('sens', 99), 3); assert.equal(sanitize('quality', 'ultra'), 'mid'); assert.equal(sanitize('quatsch', 1), undefined); assert.equal(loadSettings().fov, 75); assert.equal(backoff(20), 5000); assert.ok(backoff(0) < 500);
@@ -142,17 +142,55 @@ test('Bauplan: Kopie, Drehen erhält Verbindungen, alles oder nichts', () => {
   const bp = capture(line, 0, 4, 3, 4); assert.equal(bp.items.length, 3); assert.deepEqual([bp.w, bp.h], [5, 2]); assert.equal(capture(line, 8, 8, 9, 9), null);
   for (let k = 0, q = bp; k < 4; k++, q = turn(q)) { const m = q.items.find((i) => i.b === 'malt'), b = q.items.find((i) => i.b === 'belt'), t = q.items.find((i) => i.b === 'kettle'); assert.deepEqual(outCell('malt', m.dx, m.dz, m.r), [b.dx, b.dz]); const [x, z] = outCell('belt', b.dx, b.dz, b.r); assert.ok(x >= t.dx && x < t.dx + 2 && z >= t.dz && z < t.dz + 2); }
   let q = capture([{ b: 'belt', x: 0, z: 1, r: 0 }, { b: 'belt', x: 0, z: 2, r: 0 }], 0, 1, 0, 2); q = turn(q); assert.deepEqual(q.items.map((i) => i.r), [1, 1]); assert.equal(q.w, 2);
-  const T = [{ id: 'a', effects: ['belt', 'malt', 'kettle', 'mk2'].map((unlock) => ({ unlock })) }], s = createStore(T); s.apply(full({ points: 1e6, buildings: line.map((o) => ({ ...o })) }), 0);
-  const p = planBlueprint(s, bp, 0, 8), want = BUILDINGS.belt.cost + price(s, 'malt') + price(s, 'kettle'); assert.ok(p.ok); assert.equal(p.cost.points, want); assert.equal(p.count, 3);
-  assert.ok(!planBlueprint(s, bp, 1, 4).ok); assert.equal(planBlueprint(s, bp, 0, 4).count, 0); s.points = want - 1; assert.ok(planBlueprint(s, bp, 0, 8).poor); s.points = 1e6;
-  bp.items.find((i) => i.b === 'kettle').lv = 3; const u = planBlueprint(s, bp, 0, 8); assert.equal(u.ups, 1); assert.equal(u.cost.points, want + Math.ceil(price(s, 'kettle', 1) * MK.up[1]));
+  const T = [{ id: 'a', effects: ['belt', 'malt', 'kettle', 'filter', 'mk2'].map((unlock) => ({ unlock })) }], s = createStore(T); s.apply(full({ pfand: 1e6, buildings: line.map((o) => ({ ...o })) }), 0);
+  const p = planBlueprint(s, bp, 0, 8), want = price(s, 'belt') + price(s, 'malt') + price(s, 'kettle'); assert.ok(p.ok); assert.equal(p.cost.pfand, want); assert.equal(p.count, 3);
+  assert.ok(!planBlueprint(s, bp, 1, 4).ok); assert.equal(planBlueprint(s, bp, 0, 4).count, 0); s.pfand = want - 1; assert.ok(planBlueprint(s, bp, 0, 8).poor); s.pfand = 1e6;
+  bp.items.find((i) => i.b === 'kettle').lv = 3; const u = planBlueprint(s, bp, 0, 8); assert.equal(u.ups, 1); assert.equal(u.cost.pfand, want + Math.ceil(price(s, 'kettle', 1) * MK.up[1]));
   assert.deepEqual(upgradeInfo(s, line[2]), { next: 2, cost: Math.ceil(price(s, 'kettle') * MK.up[1]), open: true, ok: true, speed: MK.speed[1] }); assert.equal(upgradeInfo(s, line[1]), null);
 });
 test('Bauauftragsschlange: gedrosselt, zählt voraus, lässt sich leeren', () => {
-  const s = mk({ points: 1000 }), sent = [], o = createOutbox((m) => sent.push(m), { perSec: 40 });
+  const s = mk({ pfand: 1000 }), sent = [], o = createOutbox((m) => sent.push(m), { perSec: 40 });
   for (let i = 0; i < 30; i++) o.add({ b: 'belt', x: i % 10, z: 3 + Math.floor(i / 10), r: 0 }, 4);
-  assert.equal(o.view(s).points, 880); assert.equal(o.view(s).buildings.length, 30); assert.equal(s.points, 1000);
+  assert.equal(o.view(s).pfand, 880); assert.equal(o.view(s).buildings.length, 30); assert.equal(s.pfand, 1000);
   for (let i = 0; i < 15; i++) o.update(1 / 60, s, i * 16); assert.ok(sent.length >= 8 && sent.length <= 11, `${sent.length}`);
   s.buildings.push({ id: 1, b: 'belt', x: 0, z: 3, r: 0 }); o.update(1 / 60, s, 300); assert.equal(o.view(s).buildings.filter((b) => b.x === 0 && b.z === 3).length, 1);
   assert.ok(o.clear() > 10); assert.equal(o.size, 0);
 });
+
+// ---------------------------------------------------------------- Nachtrag 3: Werkzeuge
+import { TOOL, createClick, createRate, createAim, createHoldKey, cycleTool, netTarget, gunTarget, blowTarget, accepts } from '../client/src/gameplay/tools/logic.js';
+const ctx = (o = {}) => ({ l: false, r: false, lDown: false, lUp: false, rDown: false, S: STATS, act: 2, eye: [0, 1.62, 4], dir: lookDir(Math.PI, -0.5), now: 0, pickups: [], pending: new Map(), room: 3, tankRoom: 0, tank: [], buildings: [], players: [], npcs: [], me: 7, order: null, ammo: 0, cd: 0, machine: () => null, held: () => null, ...o });
+test('Klick: Puffer und Wiederholung', () => {
+  const c = createClick(); assert.ok(!c.step(0.016, { lDown: true, l: true }, false)); assert.ok(c.step(0.1, { l: false }, true)); assert.ok(!c.step(0.1, { l: false }, true));
+  assert.ok(c.step(0.016, { l: true }, true)); const o = createClick({ repeat: false }); assert.ok(!o.step(0.016, { l: true }, true));
+  c.step(0.016, { lDown: true, l: true }, false); assert.ok(!c.step(0.5, { l: false }, true));
+});
+test('Dauerfeuer trifft die Rate', () => { const r = createRate(); let n = 0; for (let i = 0; i < 600; i++) n += r.step(1 / 60, true, 3); assert.ok(n >= 30 && n <= 31, `${n}`); assert.equal(r.step(1, false, 3), 0); assert.equal(r.step(0.01, true, 3), 1); });
+test('Zielen: loslassen feuert, Abbruch nicht', () => { const a = createAim(); assert.equal(a.step({ lDown: true, l: true }), 'aim'); assert.equal(a.step({ l: false, lUp: true }), 'fire'); a.step({ lDown: true, l: true }); a.cancel(); assert.equal(a.step({ l: false, lUp: true }), null); a.step({ lDown: true, l: true }); assert.equal(a.step({ l: false }), 'cancel'); });
+test('E: kurz, gehalten, wiederholt', () => {
+  const k = createHoldKey({ hold: 0.4, repeat: 0.2 }); k.press(); assert.equal(k.step(0.1, true), null); assert.ok(k.k > 0.2); assert.equal(k.step(0.01, false), 'tap'); assert.equal(k.step(0.1, false), null);
+  k.press(); const ev = []; for (let i = 0; i < 90; i++) ev.push(k.step(0.01, true)); assert.equal(ev.filter((e) => e === 'hold').length, 1); assert.equal(ev.filter((e) => e === 'repeat').length, 2); assert.equal(k.step(0.01, false), null);
+});
+test('Leiste überspringt Fehlendes', () => { const has = (id) => ['hand', 'sauger', 'boje'].includes(id); assert.equal(cycleTool('hand', 1, has), 'sauger'); assert.equal(cycleTool('sauger', 1, has), 'boje'); assert.equal(cycleTool('boje', 1, has), 'hand'); assert.equal(cycleTool('hand', -1, has), 'boje'); assert.equal(cycleTool('hand', 1, (i) => i === 'hand'), 'hand'); });
+test('Kescher: Kreis zieht zum Haufen, begrenzt Beute, wiederholt nach Abklingzeit', () => {
+  const t0 = netTarget(ctx()), P = [0, 1, 2, 3, 4].map((i) => ({ id: i, x: t0.x + 1.2 + (i % 2) * 0.5, z: t0.z + 0.2 * i, y: 0 })), t = netTarget(ctx({ pickups: P }));
+  assert.ok(t.seen >= 4 && t.cans.length === 3); assert.ok(Math.hypot(t.x - t0.x, t.z - t0.z) <= 0.71);
+  const k = TOOL.kescher(), a = k.step(0.016, ctx({ pickups: P, l: true, lDown: true })); assert.equal(a[0].send.t, 'net'); assert.equal(a[0].cd, STATS.netCd);
+  assert.equal(k.step(0.016, ctx({ l: true, cd: 0.5 })).length, 0); assert.equal(k.step(0.016, ctx({ l: true, cd: 0 })).length, 1); assert.equal(TOOL.kescher().step(0.016, ctx({ pickups: P, room: 0, l: true, lDown: true }))[0].say, 'full');
+});
+test('Sauger: Kanister, Rate, Pusten', () => {
+  const P = Array.from({ length: 30 }, (_, i) => ({ id: i, x: 0, y: 0, z: 6 + i * 0.05 })), s = TOOL.sauger(); let got = 0; for (let i = 0; i < 60; i++) for (const a of s.step(1 / 60, ctx({ pickups: P.slice(got), l: true, tankRoom: 12 }))) got += a.cans.length;
+  assert.ok(got >= 4 && got <= 6, `${got}`); assert.equal(TOOL.sauger().step(0.1, ctx({ pickups: P, l: true, lDown: true, tankRoom: 0 }))[0].say, 'tank');
+  const B = [{ id: 5, b: 'kettle', x: -1, z: 6 }], c = { dir: lookDir(Math.PI, 0), r: true, rDown: true, buildings: B }; assert.equal(blowTarget(ctx({ ...c, tank: [{ k: 'cold', n: 1 }] })), null); assert.deepEqual(TOOL.sauger().step(0.1, ctx({ ...c, tank: [{ k: 'malt', n: 1 }] })).map((a) => a.send), [{ t: 'blow', id: 5 }]);
+});
+test('Pistole: Zielhilfe, klebt, nie auf sich selbst, nur Trichtermaschinen', () => {
+  const o = { dir: lookDir(Math.PI, 0), ammo: 5, players: [{ id: 7, x: 0, y: 0, z: 5 }, { id: 8, x: 0.6, y: 0, z: 9, on: true }], buildings: [{ id: 3, b: 'kettle', x: 3, z: 8 }] };
+  assert.equal(gunTarget(ctx(o)).id, 8); assert.equal(gunTarget(ctx({ ...o, dir: lookDir(0, 0) })), null); assert.equal(gunTarget(ctx({ ...o, players: [], npcs: [], buildings: [{ id: 4, b: 'funnelbot', x: -1, z: 8 }] })).e, 'b');
+  assert.equal(TOOL.pistole().step(0.1, ctx({ ...o, l: true, lDown: true, ammo: 0 }))[0].say, 'ammo'); assert.deepEqual(TOOL.pistole().step(0.01, ctx({ ...o, l: true, lDown: true })).map((a) => a.send), [{ t: 'gun', e: 'pl', id: 8 }]);
+});
+test('Harpune, Boje, Drohne: werfen beim Loslassen, Abklingzeit, Rückruf', () => {
+  for (const [id, msg] of [['harpune', 'harpoon'], ['boje', 'buoy'], ['drohne', 'drone']]) { const t = TOOL[id](); assert.deepEqual(t.step(0.016, ctx({ l: true, lDown: true })), []); assert.ok(t.view(ctx()).ring); const a = t.step(0.016, ctx({ lUp: true })); assert.equal(a[0].send.t, msg); assert.ok(Number.isFinite(a[0].send.x)); }
+  const h = TOOL.harpune(); h.step(0.016, ctx({ l: true, lDown: true, cd: 2 })); assert.equal(h.step(0.016, ctx({ lUp: true, cd: 2 }))[0].say, 'cool');
+  assert.deepEqual(TOOL.drohne().step(0.016, ctx({ r: true, rDown: true }))[0].send, { t: 'drone', back: true });
+});
+test('Annahmeregeln: Kiste sortenrein, Steg nach Auftrag', () => { assert.ok(accepts('storage', 'treber')); assert.ok(!accepts('storage', 'treber', null, 'malt')); assert.ok(accepts('versand', 'bock', { kind: 'bock', n: 5, done: 1 })); assert.ok(!accepts('versand', 'bock')); assert.ok(accepts('filler', 'dose') && !accepts('filler', 'warm')); });

@@ -4,11 +4,12 @@ import { ITEM_KINDS, WATER_Y } from '../../../shared/defs.js';
 import { Geo, PAL as C, Inst, solidMat, lerpAngle, each, lodGeo } from './kit.js';
 import { hopCone, kegGeo, BELT_Y } from './buildings.js';
 
-const BEER = { warm: ['canWarm', '#c4602a', '#8a3d18'], cold: ['canCold', '#1f7fa6', C.amber], premium: ['canPrem', '#f3c437', '#fff3b8'] };
-export function canGeo(g, reg, x, y, z, s = 1, tilt = 0, seg = 14) {
+const sin = Math.sin, cos = Math.cos;
+const BEER = { warm: ['canWarm', '#c4602a', '#8a3d18'], cold: ['canCold', '#1f7fa6', C.amber], premium: ['canPrem', '#f3c437', '#fff3b8'], export: ['canExp', '#2f55b0', '#ffd23a'], radler: ['canRad', '#ffd23f', '#7fae2f'], bock: ['canBock', '#5a1f0c', '#e0a93a'], kosmos: ['canKos', '#5a35b8', '#ff9be8'] };
+export function canGeo(g, reg, x, y, z, s = 1, tilt = 0, seg = 14, lid = '#cfd6da') {
   g.push(x, y, z, 0, tilt, 0, s);
   g.add(new THREE.CylinderGeometry(0.105, 0.105, 0.24, seg, 1, true), 0, 0.15, 0, '#fff', { uv: reg, m: 'metal' });
-  g.cyl(0.105, 0.085, 0.03, 0, 0, 0, '#cfd6da', { m: 'metal', seg }); g.cyl(0.085, 0.105, 0.035, 0, 0.27, 0, '#cfd6da', { m: 'metal', seg }); if (seg > 10) g.cyl(0.07, 0.07, 0.004, 0, 0.305, 0, '#aeb8be', { m: 'metal' }); g.box(0.05, 0.01, 0.08, 0, 0.306, 0.012, '#eef2f4', { b: 0.004 });
+  g.cyl(0.105, 0.085, 0.03, 0, 0, 0, lid, { m: 'metal', seg }); g.cyl(0.085, 0.105, 0.035, 0, 0.27, 0, lid, { m: 'metal', seg }); if (seg > 10) g.cyl(0.07, 0.07, 0.004, 0, 0.305, 0, '#aeb8be', { m: 'metal' }); g.box(0.05, 0.01, 0.08, 0, 0.306, 0.012, '#eef2f4', { b: 0.004 });
   g.pop(); return g;
 }
 function crate(g, col, s = 1) { g.push(0, 0, 0, 0, 0, 0, s); g.box(0.5, 0.05, 0.38, 0, 0, 0, col); for (const z of [-1, 1]) { g.box(0.5, 0.11, 0.03, 0, 0.04, z * 0.18, col); g.box(0.5, 0.06, 0.035, 0, 0.23, z * 0.18, col); } for (const x of [-1, 1]) { g.box(0.03, 0.12, 0.38, x * 0.24, 0.04, 0, col); g.box(0.035, 0.05, 0.38, x * 0.24, 0.24, 0, col); for (const z of [-1, 1]) g.box(0.05, 0.28, 0.05, x * 0.23, 0.01, z * 0.17, col); } g.pop(); }
@@ -22,9 +23,13 @@ export function itemGeo(kind, tier) {
     else { crate(g, '#7d8f9a', [0, 0.85, 1, 1.12, 1.25][tier]); const k = [0, 0.85, 1, 1.12, 1.25][tier]; for (let i = 0; i < 6 + tier * 2; i++) g.cyl(0.055, 0.045, 0.13, (-0.17 + (i * 0.127) % 0.36) * k, (0.12 + (i % 3) * 0.055) * k, (-0.1 + (i * 0.083) % 0.22) * k, ['#c9d3d9', '#a9b9c2', '#5c93ad'][i % 3], { seg: 7, r: [i * 1.3, i, i * 0.9], m: 'metal' }); }
     return g.build({ ao: 0.3, aoH: 0.15 });
   }
-  const [reg, col, acc] = BEER[kind];
-  if (tier === 0) canGeo(g, reg, 0, 0, 0, 1.12, 0.6);
-  else if (tier === 1) { for (let i = 0; i < 6; i++) canGeo(g, reg, -0.15 + (i % 3) * 0.15, 0, i < 3 ? -0.077 : 0.077, 0.72, 0.6 + i, 9); g.box(0.47, 0.035, 0.32, 0, 0.165, 0, acc, { b: 0.01 }); g.tor(0.06, 0.016, 0, 0.235, 0, acc, { r: [0, 0, 0], arc: Math.PI }); }
+  const TS = [0.95, 0.85, 1, 1.12, 1.25][tier];
+  if (kind === 'dose') { const one = (x, y, z, q) => { g.cyl(0.105 * q, 0.105 * q, 0.25 * q, x, y + 0.025 * q, z, '#eef3f5', { m: 'metal', seg: tier ? 9 : 14 }); g.cyl(0.105 * q, 0.085 * q, 0.03 * q, x, y, z, '#b9c5cb', { m: 'metal', seg: tier ? 9 : 14 }); g.cyl(0.092 * q, 0.092 * q, 0.004, x, y + 0.274 * q, z, '#6d7a82', { seg: tier ? 9 : 14 }); }; if (!tier) one(0, 0, 0, 1.12); else { g.push(0, 0, 0, 0, 0, 0, TS); g.box(0.5, 0.04, 0.36, 0, 0, 0, C.see); for (let l = 0; l < (tier > 1 ? 2 : 1); l++) for (let i = 0; i < 6; i++) one(-0.155 + (i % 3) * 0.155, 0.04 + l * 0.195, i < 3 ? -0.08 : 0.08, 0.7); g.pop(); } return g.build({ ao: 0.25, aoH: 0.15 }); }
+  if (kind === 'treber') { g.push(0, 0, 0, 0, 0, 0, TS); g.lathe([[0, 0], [0.13, 0], [0.18, 0.24], [0.195, 0.25], [0.195, 0.27], [0.17, 0.26], [0.15, 0.2]], 0, 0, 0, '#7a4c2a', { seg: 14, m: 'matte' }); for (const y of [0.05, 0.18]) g.tor(0.145 + y * 0.17, 0.011, 0, y, 0, C.steel, { seg: 14, segT: 4 }); for (let i = 0; i < 9; i++) g.ico(0.062, cos(i * 2.4) * 0.1 * (i / 9 + 0.2), 0.245 + (i < 4 ? 0.035 : 0), sin(i * 2.4) * 0.1 * (i / 9 + 0.2), i % 3 ? '#b88d52' : '#d3ad6d', { d: 0, m: 'matte' }); g.pop(); return g.build({ ao: 0.25, aoH: 0.15 }); }
+  if (kind === 'limo') { const lem = (x, y, z, q, a) => { g.push(x, y, z, 0, a, 0.35, q); g.ball(0.1, 0, 0, 0, '#ffe12e', { s: [1.25, 1, 1], seg: 10, segV: 7 }); g.ball(0.03, 0.125, 0, 0, '#ffd400', { seg: 6, segV: 4 }); g.ico(0.05, -0.12, 0.03, 0, C.leaf, { d: 0, s: [1.2, 0.35, 0.8] }); g.pop(); }; if (!tier) { lem(0, 0.12, 0, 1.25, 0.5); } else { crate(g, '#7fae2f', TS); for (let i = 0; i < 6; i++) lem((-0.14 + (i % 3) * 0.14) * TS, (0.2 + (i % 2) * 0.03) * TS, (i < 3 ? -0.075 : 0.075) * TS, 0.72 * TS, i * 1.3); } return g.build({ ao: 0.2, aoH: 0.15 }); }
+  const [reg, col, acc] = BEER[kind], lid = kind === 'export' || kind === 'kosmos' || kind === 'premium' ? '#f0c64a' : '#cfd6da';
+  if (tier === 0) canGeo(g, reg, 0, 0, 0, 1.12, 0.6, 14, lid);
+  else if (tier === 1) { for (let i = 0; i < 6; i++) canGeo(g, reg, -0.15 + (i % 3) * 0.15, 0, i < 3 ? -0.077 : 0.077, 0.72, 0.6 + i, 9, lid); g.box(0.47, 0.035, 0.32, 0, 0.165, 0, acc, { b: 0.01 }); g.tor(0.06, 0.016, 0, 0.235, 0, acc, { r: [0, 0, 0], arc: Math.PI }); }
   else if (tier === 2) { crate(g, col); g.label('crate', 0.4, 0.17, 0, 0.145, 0.198); g.label('crate', 0.4, 0.17, 0, 0.145, -0.198, { r: [0, Math.PI, 0] }); for (let i = 0; i < 12; i++) { const x = -0.165 + (i % 4) * 0.11, z = -0.11 + (i / 4 | 0) * 0.11; g.cyl(0.018, 0.042, 0.1, x, 0.22, z, '#7a3d12', { seg: 6 }); g.cyl(0.022, 0.022, 0.02, x, 0.32, z, acc, { seg: 6 }); } }
   else if (tier === 3) kegGeo(g, 0, 0, 0, 1.12, '#c9d2d6', col);
   else { for (const z of [-1, 1]) g.box(0.44, 0.1, 0.06, 0, 0, z * 0.18, C.dark); g.cyl(0.24, 0.24, 0.5, 0, 0.06, 0, '#d5dde0', { r: [Math.PI / 2, 0, 0], seg: 16, m: 'metal' }); for (const z of [-1, 1]) { g.ball(0.24, 0, 0.31, z * 0.25, '#c2ccd0', { s: [1, 1, 0.35], m: 'metal' }); } g.cyl(0.25, 0.25, 0.2, 0, 0.21, 0, col, { r: [Math.PI / 2, 0, 0], seg: 16 }); g.cyl(0.06, 0.06, 0.08, 0, 0.53, 0, acc); }
@@ -69,10 +74,11 @@ export class Items {
 
 export class Pickups {
   constructor(parent) {
-    this.parent = parent; this.map = new Map(); this.list = []; this.gen = 0; this.hi = null; this.t = 0; this.sets = [0, 1, 2, 3, 4].map((k) => { const s = new Inst(parent, sharedItemGeo('cold', k), solidMat(), { cap: 32 }); return s; });
+    this.parent = parent; this.map = new Map(); this.list = []; this.gen = 0; this.hi = null; this.t = 0; this.sets = new Map();
     // Leuchtring unter jeder Dose, damit man sie auf Deck und im Wasser findet
     const rg = new Geo(); rg.tor(0.2, 0.012, 0, 0, 0, C.amber, { glow: 0.8, segT: 4, seg: 20 }); this.ring = new Inst(parent, rg.build({ ao: 0 }), solidMat(), { cap: 32, cast: false, recv: false });
   }
+  set(k, tier) { const id = k + tier; let s = this.sets.get(id); if (!s) { s = new Inst(this.parent, sharedItemGeo(ITEM_KINDS.includes(k) ? k : 'cold', tier), solidMat(), { cap: 32 }); s.k = 0; this.sets.set(id, s); } return s; }
   sync(list, wave, t) {
     const g = ++this.gen; this.wave = wave; if (t != null) this.t = t; const map = this.map;
     this._add ||= (p) => { let o = this.map.get(p.id); if (!o) { o = { id: p.id, born: this.t, seed: (p.id * 2.399) % 6.28 || Math.random() * 6, m: new THREE.Matrix4() }; this.map.set(p.id, o); this.list.push(o); } o.p = p; o.gen = this.gen; };
@@ -80,16 +86,16 @@ export class Pickups {
     for (let i = this.list.length - 1; i >= 0; i--) if (this.list[i].gen !== g) { map.delete(this.list[i].id); this.list[i] = this.list[this.list.length - 1]; this.list.pop(); }
   }
   update(dt, t) {
-    this.t = t; const n = [0, 0, 0, 0, 0]; let r = 0;
+    this.t = t; for (const s of this.sets.values()) s.k = 0; let r = 0;
     this.ring.need(this.list.length + 1);
     for (const o of this.list) {
-      const p = o.p, tier = tierOf(p.n || 1), s = this.sets[tier], a = Math.min(1, (t - o.born) * 4), hi = this.hi === o.id; s.need(n[tier] + 1);
-      let y = p.y; if (p.w) { y = this.wave ? this.wave(p.x, p.z, t) : WATER_Y; if (!Number.isFinite(y)) y = WATER_Y; V.set(p.x, y - 0.07, p.z); E.set(0.9 + Math.sin(t * 1.7 + o.seed) * 0.25, o.seed + t * 0.15, Math.cos(t * 1.3 + o.seed) * 0.3); }
-      else { V.set(p.x, y + Math.max(0, 1 - (t - o.born) * 3.2) * 1.2 + (hi ? 0.06 + 0.03 * Math.sin(t * 8) : 0), p.z); E.set(0, o.seed, 0); }
-      const k = a * (hi ? 1.22 : 1.05); SC.setScalar(k); Q.setFromEuler(E); if (p.w) { W.set(0, tier ? 0.12 : 0.17, 0).multiplyScalar(k).applyQuaternion(Q); V.sub(W); V.y += tier ? 0.1 : 0.08; } M.compose(V, Q, SC); if (p.w) { V.x = p.x; V.z = p.z; } o.m.copy(M); o.y = V.y; s.set(n[tier]++, M);
+      const p = o.p, tier = tierOf(p.n || 1), s = this.set(p.k || 'cold', tier), a = Math.min(1, (t - o.born) * 4), hi = this.hi === o.id; s.need(s.k + 1); if (o.sx === undefined) { o.sx = p.x; o.sz = p.z; } const gl = Math.min(1, dt * 7); o.sx += (p.x - o.sx) * gl; o.sz += (p.z - o.sz) * gl;
+      let y = p.y; if (p.w) { y = this.wave ? this.wave(o.sx, o.sz, t) : WATER_Y; if (!Number.isFinite(y)) y = WATER_Y; V.set(o.sx, y - 0.07, o.sz); E.set(0.9 + Math.sin(t * 1.7 + o.seed) * 0.25, o.seed + t * 0.15, Math.cos(t * 1.3 + o.seed) * 0.3); }
+      else { V.set(o.sx, y + Math.max(0, 1 - (t - o.born) * 3.2) * 1.2 + (hi ? 0.06 + 0.03 * Math.sin(t * 8) : 0), o.sz); E.set(0, o.seed, 0); }
+      const k = a * (hi ? 1.22 : 1.05); SC.setScalar(k); Q.setFromEuler(E); if (p.w) { W.set(0, tier ? 0.12 : 0.17, 0).multiplyScalar(k).applyQuaternion(Q); V.sub(W); V.y += tier ? 0.1 : 0.08; } M.compose(V, Q, SC); if (p.w) { V.x = o.sx; V.z = o.sz; } o.m.copy(M); o.y = V.y; s.set(s.k++, M);
       const q = (hi ? 1.45 + 0.12 * Math.sin(t * 8) : 0.8 + 0.08 * Math.sin(t * 2.4 + o.seed)) * (tier ? 1.7 : 1); SC.set(q, hi ? 2 : 1, q); V.y = p.w ? y + 0.03 : y + 0.02; M.compose(V, Q.identity(), SC); this.ring.set(r++, M);
     }
-    for (let i = 0; i < 5; i++) { this.sets[i].setCount(n[i]); if (n[i]) this.sets[i].flush(); } this.ring.setCount(r); if (r) this.ring.flush();
+    for (const s of this.sets.values()) { s.setCount(s.k); if (s.k) s.flush(); } this.ring.setCount(r); if (r) this.ring.flush();
   }
-  dispose() { for (const s of this.sets) { this.parent.remove(s.mesh); s.mesh.dispose(); } this.ring.dispose(); }
+  dispose() { for (const s of this.sets.values()) { this.parent.remove(s.mesh); s.mesh.dispose(); } this.ring.dispose(); }
 }

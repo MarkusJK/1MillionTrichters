@@ -18,6 +18,9 @@
   #funnel-result .n { font-size: 16px; }
   #funnel-result .r { font-size: 16px; }
   #funnel-result.rec { background: #f5b700; }
+  #hold-ring { position: fixed; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; pointer-events: none; z-index: 20; filter: drop-shadow(0 1px 2px #0008);
+    background: conic-gradient(#f5b700 calc(var(--k) * 360deg), #14213d88 0); -webkit-mask: radial-gradient(circle, #0000 16px, #000 17px); mask: radial-gradient(circle, #0000 16px, #000 17px); }
+  #hold-ring[hidden] { display: none; }
   @keyframes pop { from { scale: .7; opacity: 0; } 70% { scale: 1.06; } }
   @media (prefers-reduced-motion: reduce) { #funnel-result { animation: none; } }
 </style>
@@ -25,6 +28,7 @@
 <body>
 <canvas id="view" tabindex="-1"></canvas>
 <div id="ui"></div>
+<div id="hold-ring" hidden></div>
 <div id="boot"><b>1 Million Trichter</b><span id="boot-text">Bier wird kaltgestellt …</span></div>
 <noscript>Ohne JavaScript kein Bier.</noscript>
 <script type="module" src="/src/main.js"></script>

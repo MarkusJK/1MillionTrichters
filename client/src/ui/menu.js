@@ -2,7 +2,7 @@ import { CREW } from '../../../shared/defs.js';
 import { h, setText, toggle, fmtTime } from './dom.js';
 import { svgIcon, CREW_ICON } from './icons.js';
 import { adminPanel } from './admin.js';
-const KEYS = [['W A S D', 'laufen'], ['Leertaste', 'springen, auftauchen'], ['Shift', 'rennen'], ['Linksklick', 'Dose nehmen'], ['F', 'trichtern, dann halten und loslassen'], ['E', 'benutzen, einlegen'], ['Tab', 'Skilltree'], ['B', 'bauen'], ['R / X', 'beim Bauen: drehen / abreißen'], ['C / V', 'beim Bauen: Bereich kopieren / einfügen'], ['U', 'Maschine ausbauen'], ['L', 'Leitstand und Aufträge'], ['R', 'Harpunennetz schießen'], ['Rechtsklick', 'Dosen saugen'], ['Q', 'draufzeigen'], ['G', '„Dosenbier saufn!“'], ['C', 'tauchen, in der Luft anhocken']];
+const KEYS = [['W A S D', 'laufen'], ['Leertaste', 'springen, auftauchen'], ['Shift', 'rennen'], ['C', 'tauchen, ducken'], ['1–9', 'Werkzeug wählen, auch Mausrad'], ['Linksklick', 'Werkzeug benutzen'], ['Rechtsklick', 'Zweitfunktion'], ['F', 'trichtern: halten, loslassen'], ['E', 'einlegen, benutzen. Halten: rausnehmen'], ['T', 'ablegen. Halten: alles'], ['Tab', 'Skilltree: besser werden'], ['K', 'Kiosk: Dinge kaufen'], ['L', 'Leitstand und Aufträge'], ['B', 'bauen'], ['R / X', 'beim Bauen: drehen, abreißen'], ['0', 'beim Bauen: nächste Seite'], ['U', 'Maschine ausbauen'], ['Q', 'draufzeigen'], ['G', '„Dosenbier saufn!“']];
 const SET = [['Maus', [['sens', 'Empfindlichkeit', 0.2, 3, 0.05, (v) => v.toFixed(2).replace('.', ',')]]], ['Bild', [['fov', 'Sichtfeld', 60, 100, 1, (v) => v + '°'], ['quality', 'Qualität', { low: 'sparsam', mid: 'normal', high: 'schön' }], ['bob', 'Kopfwackeln', 0, 1, 0.05], ['kater', 'Kater-Wabern', 0, 1, 0.05]]], ['Ton', [['master', 'Gesamt', 0, 1, 0.02], ['music', 'Musik', 0, 1, 0.02], ['sfx', 'Geräusche', 0, 1, 0.02], ['voice', 'Rufe', 0, 1, 0.02]]]];
 const pc = (v) => Math.round(v * 100) + ' %';
 
@@ -20,7 +20,7 @@ export function createMenu(root, ctx) {
   function render() {
     const j = joined(); side.textContent = ''; main.textContent = ''; toggle(el, 'paused', j);
     side.append(title());
-    if (j) side.append(h('nav', null, btn('Weiterspielen', () => ctx.close(), '.main'), btn('Skilltree', () => ctx.openTree()), btn('Tasten', () => go('main'), tab === 'main' ? '.at' : ''), btn('Einstellungen', () => go('set'), tab === 'set' ? '.at' : ''), store.admin ? btn('Admin (F9)', () => go('admin'), tab === 'admin' ? '.at' : '') : null));
+    if (j) side.append(h('nav', null, btn('Weiterspielen', () => ctx.close(), '.main'), btn('Skilltree', () => ctx.openTree()), btn('Kiosk', () => ctx.openShop()), btn('Tasten', () => go('main'), tab === 'main' ? '.at' : ''), btn('Einstellungen', () => go('set'), tab === 'set' ? '.at' : ''), store.admin ? btn('Admin (F9)', () => go('admin'), tab === 'admin' ? '.at' : '') : null));
     else side.append(h('p.intro', null, 'Ein Hausboot auf der Seenplatte. Ein Deckel. Eine Million Striche.'), h('nav', null, btn('Mannschaft', () => go('main'), tab === 'main' ? '.at' : ''), btn('Tasten', () => go('keys'), tab === 'keys' ? '.at' : ''), btn('Einstellungen', () => go('set'), tab === 'set' ? '.at' : '')));
     side.append(address());
     if (tab === 'admin' && j && store.admin) main.append(adminPanel(ctx)); else if (tab === 'set') main.append(settings()); else if (j || tab === 'keys') { main.append(keys()); if (j && store.records.length) main.append(records()); } else main.append(crew());

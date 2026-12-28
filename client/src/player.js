@@ -1,6 +1,7 @@
 // Eingabe + First-Person-Kamera. Physik in gameplay/physics.js.
 import { buildWorld, newBody, stepBody, findFree, climb, EYE } from './gameplay/physics.js';
-import { BUFFS, WATER_Y } from '../../shared/defs.js';
+import { BUFFS, TOOLS, WATER_Y } from '../../shared/defs.js';
+const TOOL_IDS = TOOLS.map((t) => t.id);
 const RUN_MAX = 12;   // m/s mit Anlauf
 const FWD = ['KeyW', 'ArrowUp'], BACK = ['KeyS', 'ArrowDown'], LEFT = ['KeyA', 'ArrowLeft'], RIGHT = ['KeyD', 'ArrowRight'];
 
@@ -9,6 +10,7 @@ export function createPlayer({ store, camera, dom, wave = () => WATER_Y, onSplas
   const body = newBody(), keys = new Set(), mouse = { l: false, r: false, m: false };
   const p = {
     body, keys, mouse, active: false, drinking: false, sucking: false, forced: null, eye: [0, EYE, 1.5], kick: 0,
+    punch(v) { jolt = Math.min(5, jolt + v); },
     down: (...c) => c.some((k) => keys.has(k)),
     clear() { keys.clear(); mouse.l = mouse.r = mouse.m = false; },
     rebuild() { world = buildWorld(growT > 0 ? physAct : (physAct = store.act), store.buildings); },
@@ -31,7 +33,7 @@ export function createPlayer({ store, camera, dom, wave = () => WATER_Y, onSplas
     pose() {
       const moving = Math.hypot(body.vx, body.vz) > 0.6, r = (v) => Math.round(v * 100) / 100;
       const a = p.drinking ? 'drink' : body.mode === 'swim' ? 'swim' : moving ? 'walk' : store.carried() ? 'carry' : 'idle';
-      return { t: 'pos', p: [r(body.x), r(body.y), r(body.z)], yaw: r(body.yaw), pitch: r(body.pitch), a };
+      return { t: 'pos', p: [r(body.x), r(body.y), r(body.z)], yaw: r(body.yaw), pitch: r(body.pitch), a, tool: TOOL_IDS.indexOf(store.tool) };
     },
     update(dt) {
       if (growT > 0 && (growT -= dt) <= 0) p.settle();
@@ -56,7 +58,7 @@ export function createPlayer({ store, camera, dom, wave = () => WATER_Y, onSplas
       placeCamera(dt, inp);
     },
   };
-  let world = buildWorld(1, []), physAct = 1, growT = 0, dip = 0, bob = 0, roll = 0, eyeY = EYE, snapCam = true, air = null, run = 0;
+  let world = buildWorld(1, []), physAct = 1, growT = 0, dip = 0, bob = 0, roll = 0, eyeY = EYE, snapCam = true, air = null, run = 0, jolt = 0;
   function placeCamera(dt, inp) {
     const sp = Math.hypot(body.vx, body.vz), walk = body.ground && body.mode === 'walk', k = 1 - Math.exp(-dt * 10);
     bob += ((walk ? Math.min(1, sp / 6) : 0) - bob) * k; dip *= Math.exp(-dt * 9);
@@ -68,7 +70,7 @@ export function createPlayer({ store, camera, dom, wave = () => WATER_Y, onSplas
     camera.position.set(body.x + Math.cos(body.yaw) * side, eyeY + up, body.z - Math.sin(body.yaw) * side);
     camera.rotation.set(body.pitch, body.yaw, roll);
     p.kick += (((inp.sprint && inp.f > 0 && sp > store.stats.moveSpeed * 1.1 ? 5 + run * 5 : 0) - (p.drinking ? 4 : 0)) - p.kick) * k;
-    const fov = (store.settings.fov ?? 75) + p.kick * (store.settings.bob ?? 1);
+    jolt *= Math.exp(-dt * 13); const fov = (store.settings.fov ?? 75) + (p.kick - jolt) * (store.settings.bob ?? 1);
     if (Math.abs(fov - camera.fov) > 0.02) { camera.fov = fov; camera.updateProjectionMatrix(); }
   }
   dom.addEventListener('contextmenu', (e) => e.preventDefault());

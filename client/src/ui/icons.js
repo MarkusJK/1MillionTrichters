@@ -41,6 +41,23 @@ export const PATHS = {
   box: { f: 'M2 7l10-5 10 5v10l-10 5-10-5z', c: 'M2.500 7.200L12 12l9.500-4.800M12 12v9.500M7 4.500l9.500 5' },
   diamond: { f: 'M6 3h12l5 6.500L12 22 1 9.500z', c: 'M1.500 9.500h21M9 9.500L12 21M15 9.500L12 21M9 9.500L12 3.500l3 6' },
   // nur UI
+  sack: { f: 'M9 2h6l-1.500 3.500C18 7.500 20.500 12 20.500 16.500c0 3.500-2 5.500-5.500 5.500H9c-3.500 0-5.500-2-5.500-5.500C3.500 12 6 7.500 10.500 5.500z', c: 'M8.500 8h7M9 15h6' },
+  lemon: { f: 'M3.500 12.500C3.500 7 8 4 12.500 4c2.500 0 4 .8 5.500 1.500l2.500-1-.7 3c.8 1.500 1.200 3 1.200 5 0 5-4 8.500-8.800 8.500S3.500 17.500 3.500 12.500z', c: 'M8 13.500c.4-2.700 2-4.200 4.500-4.500' },
+  goat: { f: 'M7 8c-4 0-5.500-3-4.500-6.500C4 4.500 6 5 8.500 5h7c2.500 0 4.500-.5 6-3.500C22.500 5 21 8 17 8l-.7 8L12 22.500 7.700 16z', c: 'M9.700 11v.1M14.300 11v.1M10.500 17h3' },
+  sausage: { s: 'M3 5.500l3 2.500M21 5.500L18 8', f: 'M6.500 6C9 7.700 15 7.700 17.500 6c2-1 4.500 1.500 3 4-3.500 6-13.500 6-17 0-1.500-2.500 1-5 3-4zM5 19h14v3H5z', c: 'M9 10l1.500 2M13.500 10l1.500 2' },
+  sort: { s: 'M12 22V3M7.500 7L12 2.500 16.500 7', f: 'M1 11.500l6-4v3h2.500v3H7v3zM23 14.500l-6-4v3h-2.500v3H17v3z' },
+  can2: { f: 'M8 7h8l1.600 2.300v10L16 22H8l-1.600-2.700v-10zM12 0l1.200 2.500L16 3l-2 1.800.4 2.200L12 5.800 9.600 7l.4-2.200L8 3l2.800-.5z', c: 'M7 11h10M7 18.500h10' },
+  tank: { f: 'M4 8a8 6 0 0 1 16 0v10H4zM5 19h3v3.500H5zM16 19h3v3.500h-3z', c: 'M4.500 12h15M12 15v.1' },
+  dome: { f: 'M2 19C2 9 6 4 12 4s10 5 10 15zM1 20h22v2.500H1zM11 1h2v4h-2z', c: 'M12 5v13.500M7 18.500C7 12 8.500 7 12 5M17 18.500C17 12 15.500 7 12 5' },
+  gun: { f: 'M1.500 6H17v2h5.500v3H17v1.500h-5l-1 3H8.500L7 22H2l2-9.500H1.500zM12 2h4v3h-4z', c: 'M5 9h8' },
+  buoy: { f: 'M9 2h6v3h1l3 11H5L8 5h1zM2 18h20c-1 3-3.500 4.500-6 4.500H8C5.500 22.500 3 21 2 18z', c: 'M7.500 12.500h9M8.300 9h7.400' },
+  drone: { s: 'M4 6h16M12 6v5M1.500 4h6M16.500 4h6M9 16.500L6.500 21M15 16.500l2.500 4.500', f: 'M7 9.500h10l-1.500 7h-7zM10 16h4v3h-4z' },
+  harpoon: { s: 'M3 21L20 4M13 5l7-1-1 7M3 15.500l5.500 5.500', f: 'M20 4l-7 1 6 6z' },
+  helmet: { f: 'M3 15a9 8 0 0 1 18 0v2H3zM1.500 1.500h6L5.500 6v3h-2V6zM16.500 1.500h6l-2 4.500v3h-2V6zM9 1.500h6L13 5v2.500h-2V5z', c: 'M3.500 14h17', s: 'M6 18v4M18 18v4' },
+  wagon: { f: 'M2 6h17v9H2zM3.500 18.500a3 3 0 1 0 6 0 3 3 0 1 0-6 0zM12.500 18.500a3 3 0 1 0 6 0 3 3 0 1 0-6 0z', s: 'M19 12l4-8', c: 'M7 6.500v8M13 6.500v8' },
+  fins: { f: 'M4 2h5v7l2 9c.4 3-7 5-8.500 3-.8-2 1.500-8 1.500-12zM15 2h5v7c0 4 2.300 10 1.500 12-1.500 2-8.900 0-8.500-3l2-9z', c: 'M5.500 12v7M18.500 12v7' },
+  skate: { f: 'M4 2h7l1 7 6 2.500c2 .8 3 2 3 4H4zM4.500 20a2.500 2.500 0 1 0 5 0 2.500 2.500 0 1 0-5 0zM14.500 20a2.500 2.500 0 1 0 5 0 2.500 2.500 0 1 0-5 0z', c: 'M7 6h4' },
+  shop: { f: 'M2 3h20v5a3.300 3.300 0 0 1-6.700 0 3.300 3.300 0 0 1-6.600 0A3.300 3.300 0 0 1 2 8zM3.500 13h17v9h-17z', c: 'M8.700 3v4.500M15.300 3v4.500M7 17.500h10' },
   lock: { f: 'M4.500 10.500h15V22h-15z', s: 'M7.500 10.500V7a4.500 4.500 0 0 1 9 0v3.500', c: 'M12 15v3' },
   goggles: { f: 'M1.500 8h21v3c0 4-2 6-5.500 6-2.500 0-3.500-1.800-5-1.800S9.500 17 7 17c-3.500 0-5.500-2-5.500-6z', c: 'M5 11.500c0 1.700.8 2.500 2.300 2.500M15 11.500c0 1.700.8 2.500 2.300 2.500' },
 };
@@ -63,6 +80,16 @@ export function svgIcon(id, bg = 'var(--ibg, transparent)') {
   if (d.f) add(d.f, { fill: 'currentColor', 'fill-rule': d.evenodd ? 'evenodd' : 'nonzero' }); if (d.s) add(d.s, { ...line, stroke: 'currentColor' }); if (d.c) add(d.c, { ...line, style: `stroke:${bg}`, 'stroke-width': 1.7 });
   return svg;
 }
-export const BUILDING_ICON = { belt: 'belt', splitter: 'splitter', tunnel: 'tunnel', malt: 'malt', kettle: 'kettle', funnelbot: 'funnel', storage: 'box', pfand: 'coin', cooler: 'snow', loo: 'toilet', hops: 'hops', refiner: 'diamond', packer: 'keg', solar: 'sun', dj: 'music', megafunnel: 'funnel', pipeline: 'wrench', moonfunnel: 'moon', versand: 'anchor' };
-export const ITEM_ICON = { malt: 'malt', hops: 'hops', warm: 'flame', cold: 'can', premium: 'diamond', empty: 'can' };
+export const BUILDING_ICON = { belt: 'belt', splitter: 'splitter', filter: 'sort', tunnel: 'tunnel', malt: 'malt', kettle: 'kettle', cooler: 'snow', funnelbot: 'funnel', pfand: 'coin', storage: 'box', presse: 'gear', filler: 'can2', loo: 'toilet', solar: 'sun', grill: 'sausage', hops: 'hops', refiner: 'diamond', packer: 'keg', versand: 'anchor', limo: 'lemon', mixer: 'wave', bocktank: 'tank', megafunnel: 'funnel', dj: 'music', sudhaus: 'flame', dom: 'dome', moonfunnel: 'moon' };
+export const ITEM_ICON = { malt: 'malt', hops: 'hops', warm: 'flame', cold: 'keg', export: 'can', premium: 'diamond', radler: 'lemon', bock: 'goat', kosmos: 'star', empty: 'can', dose: 'can2', treber: 'sack', limo: 'bottle' };
+export const TOOL_ICON = { hand: 'hand', kescher: 'net', sauger: 'vacuum', zange: 'wrench', megafon: 'megaphone', pistole: 'gun', harpune: 'harpoon', boje: 'buoy', drohne: 'drone' };
+export const GEAR_ICON = { doppel: 'funnel', helm: 'helmet', wagen: 'wagon', flossen: 'fins', rollen: 'skate' };
 export const CREW_ICON = { erik: 'shoe', sebastian: 'box', max: 'clock', markus: 'arm', richard: 'megaphone', plinski: 'foam', franz: 'goggles', paul: 'net' };
+/** Vektor-Ersatz für 'tool:x', 'gear:x', 'b:x' oder Gebäude-id */
+export const thingIcon = (id) => { const [k, v] = id.includes(':') ? id.split(':') : ['b', id]; return ({ tool: TOOL_ICON, gear: GEAR_ICON, b: BUILDING_ICON }[k] || {})[v] || 'box'; };
+/** Bild aus dem Modell-Modul; solange es noch rendert (null), steht das Vektor-Icon da und wird später getauscht. */
+export function livePic(getIcon, id, fallback, tries = 24) {
+  const get = () => { try { const u = getIcon?.(id); return typeof u === 'string' && u.startsWith('data:') ? u : null; } catch { return null; } }, img = (u) => { const e = document.createElement('img'); e.src = u; e.alt = ''; return e; };
+  const u = get(); if (u) return img(u); const e = svgIcon(fallback); if (!getIcon) return e;
+  const again = () => { if (!e.isConnected || tries-- <= 0) return; const v = get(); if (v) e.replaceWith(img(v)); else setTimeout(again, 350); }; setTimeout(again, 250); return e;
+}

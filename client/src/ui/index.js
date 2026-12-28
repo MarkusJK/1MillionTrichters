@@ -7,6 +7,7 @@ import { createFunnelHud } from './funnelhud.js';
 import { createBuildBar } from './buildbar.js';
 import { createTree } from './tree.js';
 import { createMenu } from './menu.js';
+import { createShop, createFilterPick } from './shop.js';
 import { createMonitor, createLeitstand, rewardText } from './leitstand.js';
 
 export function createUI({ store, send, actions = {}, getIcon, models, audio }) {
@@ -15,17 +16,19 @@ export function createUI({ store, send, actions = {}, getIcon, models, audio }) 
   const act = new Proxy(actions, { get: (t, k) => t[k] || (() => {}) });
   const ctx = {
     store, send, actions: act, getIcon: getIcon || (models?.icon ? (b) => models.icon(b) : null), auto: /[?&](auto|noloop)=/.test(location.search),
-    play: (n, vol = 1) => audio?.play?.(n, { vol }), close: () => leave(), openTree: () => ui.openTree(),
+    play: (n, vol = 1) => audio?.play?.(n, { vol }), close: () => leave(), openTree: () => ui.openTree(), openShop: () => ui.openShop(),
   };
   ctx.mon = createMonitor(store);
-  const hud = createHud(root, ctx), funnel = createFunnelHud(root), build = createBuildBar(root, ctx), tree = createTree(root, ctx), menu = createMenu(root, ctx), win = createWin(root, ctx), leit = createLeitstand(root, ctx, ctx.mon);
-  const open = () => tree.open || menu.open || win.open || leit.open;
+  const hud = createHud(root, ctx), funnel = createFunnelHud(root), build = createBuildBar(root, ctx), tree = createTree(root, ctx), menu = createMenu(root, ctx), win = createWin(root, ctx), leit = createLeitstand(root, ctx, ctx.mon), shop = createShop(root, ctx), filter = createFilterPick(root, ctx); ctx.shopFresh = () => shop.fresh; ctx.bought = (p, what) => hud.feed(p, what);
+  const open = () => tree.open || menu.open || win.open || leit.open || shop.open || filter.open;
   function leave() { const was = open(); ui.closeAll(); if (was && store.me !== null) act.lock(); else if (was && store.me === null) menu.show(); }
   // Nur solange eine Tafel offen ist, landen Tasten hier; sonst sieht das Spiel alles.
   addEventListener('keydown', (e) => {
     if (!open()) return;
     if (e.code === 'F9' && store.admin && store.me !== null) { e.preventDefault(); if (menu.open) leave(); else ui.showMenu('admin'); } else if (tree.open) tree.key(e);
-    else if (leit.open && e.code === 'KeyL') { e.preventDefault(); if (!e.repeat) leave(); }
+    else if ((leit.open && e.code === 'KeyL') || (shop.open && e.code === 'KeyK')) { e.preventDefault(); if (!e.repeat) leave(); }
+    else if (filter.open && /^(Digit|Numpad)/.test(e.code)) filter.key(e);
+    else if (shop.open && /^(Digit|Numpad)/.test(e.code)) shop.key(e);
     else if ((e.code === 'Escape' || e.code === 'Tab' && !menu.open) && store.me !== null) { e.preventDefault(); if (!e.repeat) leave(); } else if (e.code === 'Escape') e.preventDefault();
     e.stopImmediatePropagation();
   }, true);
@@ -35,7 +38,7 @@ export function createUI({ store, send, actions = {}, getIcon, models, audio }) 
   store.on('levels', (m) => { const n = store.tree.find((x) => x.id === m.node); if (!n) return; const p = store.players.find((x) => x.id === m.by) || (typeof m.by === 'string' ? { crew: m.by } : null); if (p && p.id !== store.me) hud.feed(p, n.name); });
   store.on('act', (m) => hud.actCard(m.act)); store.on('won', () => { act.unlock(); ui.closeAll(); win.show(); });
   store.on('fx', (m) => {
-    if (m.k === 'harpoon' && m.pid === store.me) hud.harpoon();
+    if (m.k === 'thirst') ctx.play('thirst');
     if (m.k !== 'order') return; ctx.play(m.ok ? 'orderDone' : 'orderFail');
     const n = m.name || 'Auftrag', gain = rewardText(m.reward).map((t) => '+' + t).join(', ');
     if (store.event) hud.toast(m.ok ? `Auftrag erfüllt: ${n}. ${gain}` : `Auftrag verpasst: ${n}.`, m.ok ? 'success' : 'info');
@@ -47,12 +50,15 @@ export function createUI({ store, send, actions = {}, getIcon, models, audio }) 
     hud.eventResult(String(r.text || (r.ok ? 'Belohnung ist an Bord.' : 'Nächstes Mal.')), !!r.ok, gain);
   });
 
+  let humT = 0;
   const ui = {
-    showMenu(tab) { tree.close(); win.close(); leit.close(); act.unlock(); menu.show(tab); },
-    toast: (msg, kind) => hud.toast(msg, kind), openTree() { if (store.me === null) return; menu.close(); win.close(); leit.close(); act.unlock(); tree.show(); },
-    openLeitstand() { if (store.me === null) return; if (store.act < 2) return hud.toast('Den Leitstand gibt es ab Akt 2. Vorher gibt es nichts zu leiten.', 'info'); tree.close(); menu.close(); win.close(); act.unlock(); leit.show(); },
-    closeAll() { leit.close(); tree.close(); menu.close(); win.close(); }, isOpen: open, setPrompt: (t) => hud.setPrompt(t), funnelHud: (o) => funnel.set(o), buildBar: (b) => build.set(b),
-    update(dt) { hud.update(dt, open()); funnel.update(dt); build.update(dt); tree.update(dt); leit.update(dt); },
+    showMenu(tab) { ui.closeAll(); act.unlock(); menu.show(tab); },
+    toast: (msg, kind) => hud.toast(msg, kind), openTree() { if (store.me === null) return; ui.closeAll(); act.unlock(); tree.show(); },
+    openLeitstand() { if (store.me === null) return; if (store.act < 2) return hud.toast('Den Leitstand gibt es ab Akt 2. Vorher gibt es nichts zu leiten.', 'info'); ui.closeAll(); act.unlock(); leit.show(); },
+    openKiosk: (tab) => ui.openShop(tab),
+    openShop(tab) { if (store.me === null) return; ui.closeAll(); act.unlock(); shop.show(tab); }, openFilter(b) { if (store.me === null) return; ui.closeAll(); act.unlock(); filter.show(b); },
+    closeAll() { leit.close(); shop.close(); filter.close(); tree.close(); menu.close(); win.close(); }, isOpen: open, setPrompt: (t) => hud.setPrompt(t), funnelHud: (o) => funnel.set(o), buildBar: (b) => build.set(b),
+    update(dt) { hud.update(dt, open()); funnel.update(dt); build.update(dt); tree.update(dt); leit.update(dt); shop.update(dt); if ((humT -= dt) <= 0) { humT = 0.25; audio?.drones?.((store.things || []).filter((t) => t.tool === 'drohne' && t.x !== undefined)); } },
     result: (r) => hud.result(r), actCard: (n) => hud.actCard(n), showWin: () => win.show(), feed: hud.feed, _tree: tree,
   };
   return ui;
