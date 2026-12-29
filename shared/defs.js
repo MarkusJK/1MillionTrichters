@@ -56,7 +56,7 @@ export const CREW = [
   { id: 'richard', name: 'Richard', color: '#c1121f', role: 'Stimmgewalt', perk: [mul('handPoints', 1.12), mul('jump', 1.15)], perkText: 'Mehr Punkte, springt höher' },
   { id: 'plinski', name: 'Plinski', color: '#7b2d8b', role: 'Chaos', perk: [plus('handLuck', 0.12), mul('handFoam', 1.1)], perkText: 'Jeder achte Trichter ×3' },
   { id: 'franz', name: 'Franz', color: '#00a6a6', role: 'Koch', perk: [], grill: 2, perkText: 'Seine Grillwurst stärkt alle' },
-  { id: 'paul', name: 'Paul', color: '#ff8fab', role: 'Stratege', perk: [mul('moveSpeed', 1.12), mul('swimSpeed', 1.4)], perkText: 'Rennt und schwimmt schneller' },
+  { id: 'paul', name: 'Paul', color: '#ff8fab', role: 'Stratege', perk: [mul('moveSpeed', 1.12), mul('swimSpeed', 1.4)], perkText: 'Läuft und schwimmt flott' },
 ];
 
 // Fördergüter. Jedes Item trägt n (Anzahl Bier, bzw. Dosen bei empty) und optional q (Punktefaktor).
