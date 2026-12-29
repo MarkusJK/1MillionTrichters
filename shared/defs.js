@@ -51,8 +51,8 @@ const mul = (stat, value) => ({ stat, op: 'mult', value }), plus = (stat, value)
 export const CREW = [
   { id: 'erik', name: 'Erik', color: '#e4572e', role: 'Fahrer', perk: [plus('drinkWalk', 0.55)], perkText: 'Trichtert in voller Fahrt' },
   { id: 'sebastian', name: 'Sebastian', color: '#2e86ab', role: 'Kraftpaket', perk: [mul('carryCap', 1.5)], perkText: 'Trägt die Hälfte mehr' },
-  { id: 'max', name: 'Max', color: '#f6ae2d', role: 'Schnelltrinker', perk: [mul('handTime', 0.88)], perkText: 'Trichtert 12 % schneller' },
-  { id: 'markus', name: 'Markus', color: '#3a7d44', role: 'Planer', perk: [mul('reach', 1.25), mul('moveSpeed', 1.04), mul('swimSpeed', 1.1)], perkText: 'Greift weiter, kann alles ein bisschen' },
+  { id: 'max', name: 'Max', color: '#f6ae2d', role: 'Esser', perk: [mul('handTime', 1.25), mul('handPoints', 1.4), mul('handFoam', 1.15)], eats: 3, perkText: 'Trichtert langsam, isst für drei' },
+  { id: 'markus', name: 'Markus', color: '#3a7d44', role: 'Planer', perk: [mul('reach', 1.25), mul('moveSpeed', 1.04), mul('swimSpeed', 1.1)], perkText: 'Kann alles ein bisschen' },
   { id: 'richard', name: 'Richard', color: '#c1121f', role: 'Stimmgewalt', perk: [mul('handPoints', 1.12), mul('jump', 1.15)], perkText: 'Mehr Punkte, springt höher' },
   { id: 'plinski', name: 'Plinski', color: '#7b2d8b', role: 'Chaos', perk: [plus('handLuck', 0.12), mul('handFoam', 1.1)], perkText: 'Jeder achte Trichter ×3' },
   { id: 'franz', name: 'Franz', color: '#00a6a6', role: 'Koch', perk: [], grill: 2, perkText: 'Seine Grillwurst stärkt alle' },

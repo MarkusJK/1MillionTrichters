@@ -15,7 +15,7 @@ const SKINS = ['#f0b88f', '#e8a878', '#f3c29c', '#dd9c6c', '#efb083', '#f2bd98',
 const LOOK = { // w=Breite, b=Bauch, Haar/Kopf/Extra
   erik: { w: 0.92, b: 0.0, hair: '#6b4424', cut: 'tuft', top: 'tank', topC: '#fff6dc', hat: 'captain' },
   sebastian: { w: 1.24, b: 0.06, hair: '#4a3020', cut: 'short', top: 'vest', topC: '#ff8a1e', hat: 'none' },
-  max: { w: 1.08, b: 0.16, hair: '#b9803c', cut: 'short', hat: 'straw', shades: 1 },
+  max: { w: 1.2, b: 0.27, hair: '#b9803c', cut: 'short', hat: 'straw', shades: 1 },
   markus: { w: 1.0, b: 0.03, hair: '#3a2a20', cut: 'short', top: 'shirt', topC: '#3a7d44', hat: 'bucket' },
   richard: { w: 1.12, b: 0.1, hair: '#8a5a30', cut: 'short', top: 'tank', topC: '#c1121f', hat: 'beer', shades: 1, stache: 1 },
   plinski: { w: 0.98, b: 0.04, hair: '#2d2430', cut: 'long', top: 'robe', topC: '#7b2d8b', hat: 'none', shades: 2 },

@@ -126,7 +126,7 @@ export function createGame({ seed = 1, save = null, nodes = TREE, shop = SHOP } 
   }
   function sendYou(p) { send(p.id, { t: 'you', carry: p.carry.map((c) => ({ k: c.k, n: c.n })), combo: p.combo, tank: (p.tank || []).map((c) => ({ k: c.k, n: c.n })), cd: Object.fromEntries(Object.entries(p.cd || {}).map(([k, t]) => [k, r2(t - state.rt)]).filter((e) => e[1] > 0)), buffs: Object.fromEntries([...Object.keys(BUFFS), 'mega'].map((k) => [k, r2(buffLeft(p, k))]).filter((e) => e[1] > 0)) }); }
   const buffLeft = (p, k) => Math.max(0, (gim.buff.get(p.id + k) || 0) - state.rt);
-  function giveBuff(p, k, dur = BUFFS[k].dur) { gim.buff.set(p.id + k, state.rt + dur); sendYou(p); }
+  function giveBuff(p, k, dur = BUFFS[k].dur) { if (k === 'wurst') dur *= crewById.get(p.crew).eats || 1; gim.buff.set(p.id + k, state.rt + dur); sendYou(p); }
   const online = () => [...state.players.values()].filter((p) => p.on);
 
   function restat() {
@@ -628,7 +628,7 @@ export function createGame({ seed = 1, save = null, nodes = TREE, shop = SHOP } 
       gim.grill = null;
       if (t > GRILL.burnt) return say('grill', `${nameOf(p)} hat die Wurst verkohlen lassen.`, { pid: p.id, s: 'kohle' });
       const koch = crewById.get(p.crew).grill;
-      if (koch) { for (const o of online()) giveBuff(o, 'wurst', koch); return say('grill', `${nameOf(p)} hat gegrillt. Wurst für alle: +15 % Handpunkte für 4 Minuten.`, { pid: p.id, s: 'gut' }); }
+      if (koch) { for (const o of online()) giveBuff(o, 'wurst', BUFFS.wurst.dur * koch); return say('grill', `${nameOf(p)} hat gegrillt. Wurst für alle: +15 % Handpunkte für 4 Minuten.`, { pid: p.id, s: 'gut' }); }
       giveBuff(p, 'wurst'); say('grill', 'Perfekte Wurst. +15 % Handpunkte für 2 Minuten.', { pid: p.id, s: 'gut' }, p.id);
     },
     horn(p) { if (ready('horn', 4)) say('horn', '', { pid: p.id }); },
@@ -1032,7 +1032,7 @@ export function createGame({ seed = 1, save = null, nodes = TREE, shop = SHOP } 
   const game = {
     join, leave, handle, step, drain, tickMsg, ecoMsg, full, serialize, state, joinError: null,
     // Extras für Bot, Tests und Server
-    admin, price, upgradePrice, pontonPrice, tierPrice, canPlace, open, resetTick: () => lastM.clear(), startEvent, refund: (id) => byId(id)?.paid || 0,
+    buffLeft: (id, k) => buffLeft(state.players.get(id), k), admin, price, upgradePrice, pontonPrice, tierPrice, canPlace, open, resetTick: () => lastM.clear(), startEvent, refund: (id) => byId(id)?.paid || 0,
     get stats() { return base; }, get unlock() { return unlock; }, playerStats: (pid) => state.players.get(pid)?.stats, info: fac.info, at: fac.at, get deck() { return D; },
   };
   return game;

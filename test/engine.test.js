@@ -16,7 +16,7 @@ const TREE = (extra = []) => [
   { id: 'npc', act: 1, max: 7, cost: 0, cur: 'points', req: [], effects: [{ stat: 'npcCount', op: 'add', value: 1 }] },
 ];
 function setup({ act = 2, extra } = {}) {
-  const g = createGame({ nodes: TREE(extra) }), pid = g.join('max', 'tok');
+  const g = createGame({ nodes: TREE(extra) }), pid = g.join('erik', 'tok');
   if (act > 1) g.admin(pid, { do: 'act', act }); g.state.total = 0; g.state.points = g.state.pfand = 1e9; g.state.nextEvent = Infinity; g.state.regie = false; // feste Preise und Punkte, die Regie hat eigene Tests
   g.handle(pid, { t: 'buy', node: 'all' });
   const build = (b, x, z, r = 0) => { g.handle(pid, { t: 'build', b, x, z, r }); const o = g.at(x, z); assert.equal(o?.b, b, `${b} ${x},${z} gebaut`); return o; };
@@ -131,12 +131,12 @@ test('Hand: sammeln, trichtern, Zeitgrenze, Pfand, Serie', () => {
   go(w.x, w.z); g.handle(pid, { t: 'pick', ids: [w.id] }); const n = STATS.canSize * STATS.floatValue; assert.equal(me.carry[0].n, n); me.carry.length = 1;
   g.handle(pid, { t: 'drink', time: 0.01, clean: true }); assert.equal(g.state.total, 0, 'ohne Start zählt nichts');
   g.handle(pid, { t: 'drink', start: true }); s.run(4); g.handle(pid, { t: 'drink', time: 0.01, clean: true });
-  near(g.state.total, n * STATS.handSize, 1e-9); near(g.state.records.max, 3.7, 0.01); near(me.combo, 1 + STATS.comboStep, 1e-9); near(g.state.points, n * STATS.handSize * STATS.coldQ * (4 * 0.88) / 3.7, 0.01);
+  near(g.state.total, n * STATS.handSize, 1e-9); near(g.state.records.erik, 3.7, 0.01); near(me.combo, 1 + STATS.comboStep, 1e-9); near(g.state.points, n * STATS.handSize * STATS.coldQ * (4 * 1) / 3.7, 0.01);
   go(4, 2); g.handle(pid, { t: 'deposit' }); near(g.state.pfand, n * 0.25, 1e-9); assert.equal(me.carry.length, 0);
 });
 test('Tragegrenze', () => { const s = setup({ act: 1 }), { g, pid } = s; for (const p of g.state.pickups.values()) { g.handle(pid, { t: 'pos', p: [p.x, 0, p.z], yaw: 0, pitch: 0, a: 'x' }); g.handle(pid, { t: 'pick', ids: [p.id] }); } assert.equal(g.state.players.get(pid).carry.length, STATS.carryCap); });
 test('Knotenkauf prüft Vorgänger, Stufe, Preis', () => {
-  const g = createGame({ nodes: TREE() }), p = g.join('erik', 'x'), buy = (node) => g.handle(p, { t: 'buy', node });
+  const g = createGame({ nodes: TREE() }), p = g.join('franz', 'x'), buy = (node) => g.handle(p, { t: 'buy', node });
   g.state.points = 25; buy('two'); assert.equal(g.state.levels.two, undefined); buy('all'); buy('two'); assert.equal(g.state.points, 15); buy('two'); assert.equal(g.state.levels.two, 1);
   g.state.points = 99; buy('two'); buy('two'); assert.equal(g.state.levels.two, 2); assert.equal(g.state.points, 79); assert.equal(g.playerStats(p).carryCap, STATS.carryCap + 2);
 });
@@ -305,7 +305,7 @@ test('Alter Spielstand v1: Kioskpläne, Pfandpreise, Pipeline und Knoten erstatt
   for (const k of ['flow', 'peak', 'orders', 'raw', 'shop', 'thirst', 'sat', 'wurst', 'buoys', 'drones', 'megaEnd', 'megaAt']) delete o[k]; for (const b of o.buildings) { delete b.lv; delete b.paid; delete b.out2; delete b.k; } for (const p of o.players) for (const k of ['tank', 'cd', 'tool']) delete p[k]; for (const p of o.pickups) for (const k of ['k', 'f', 'd']) delete p[k];
   o.v = 1; o.paid = { malt: [3000, 4100], pipeline: [777] }; o.buildings.push({ id: 7e5, b: 'pipeline', x: 10, z: 10, r: 0, inb: { malt: [1], hops: [] }, out: [], cur: null, prog: 0, wasp: false });
   o.pickups.push({ id: 8e5, x: 20, y: -0.7, z: 30, n: 1, w: 1, claim: 0 }); o.points = 0; o.pfand = 5; o.levels = { all: 1, npc: 99, m_latschen: 2, b_hopfen: 1, gibtsnicht: 3 };
-  const h = createGame({ nodes: TREE(), save: o }), p = h.join('max', 'tok'); assert.equal(p, pid); assert.equal(h.state.v, 4); assert.equal(h.at(10, 10), null); assert.equal(h.state.pfand, 5 + 777); assert.ok(h.state.points > 11 + 16, `${h.state.points}`);
+  const h = createGame({ nodes: TREE(), save: o }), p = h.join('erik', 'tok'); assert.equal(p, pid); assert.equal(h.state.v, 4); assert.equal(h.at(10, 10), null); assert.equal(h.state.pfand, 5 + 777); assert.ok(h.state.points > 11 + 16, `${h.state.points}`);
   assert.deepEqual(h.state.levels, { all: 1, npc: 7 }); for (const id of ['b_hops']) assert.equal(h.state.shop[id], 1, id); assert.equal(h.state.shop.b_dom, undefined);
   assert.equal(h.refund(h.at(-3, 3).id), buildPrice('malt', 0)); assert.equal(h.refund(h.at(3, 3).id), buildPrice('malt', 1));
   const d = ACTS[3].deck; assert.ok([...h.state.pickups.values()].every((c) => c.k === 'cold')); assert.ok(![...h.state.pickups.values()].some((c) => c.w && c.x > d.x0 && c.x < d.x1 && c.z > d.z0 && c.z < d.z1)); for (let i = 0; i < 100; i++) h.step(0.1); assert.equal(h.full().orders.offers.length, 3); JSON.stringify(h.ecoMsg());
@@ -334,7 +334,7 @@ const world = (g, k) => { let n = 0; const a = (l) => { for (const i of l) if (i
 
 test('Kiosk: Pfand, Vorgänger, Akt, Stufen, gemeinsame Werte; Ids kollidieren nicht mit dem Baum', () => {
   const ids = new Set(ECHT.map((n) => n.id)); for (const i of SHOP) { assert.ok(!ids.has(i.id), i.id); assert.ok(i.req.every((r) => SHOP.some((x) => x.id === r)), i.id); }
-  const g = createGame({ nodes: TREE() }), p = g.join('erik', 'a'), q = g.join('paul', 'b'), buy = (id) => g.handle(p, { t: 'shop', id }), K = SHOP.find((i) => i.id === 'w_kescher');
+  const g = createGame({ nodes: TREE() }), p = g.join('sebastian', 'a'), q = g.join('paul', 'b'), buy = (id) => g.handle(p, { t: 'shop', id }), K = SHOP.find((i) => i.id === 'w_kescher');
   buy('w_kescher'); assert.deepEqual(g.state.shop, {}); g.state.pfand = K.cost - 0.01; buy('w_kescher'); assert.deepEqual(g.state.shop, {}); g.state.pfand = 1e9; g.drain(); buy('w_kescher');
   assert.equal(g.state.pfand, 1e9 - K.cost); assert.ok(g.unlock.has('tool:kescher')); assert.equal(g.stats.netRadius, STATS.netRadius, 'Stufe 1 schaltet nur frei'); const m = g.drain().map((e) => e.msg); assert.equal(m.find((x) => x.t === 'levels').shop.w_kescher, 1); assert.equal(m.find((x) => x.k === 'buy').shop, 'w_kescher');
   const b = g.state.pfand; buy('w_kescher'); assert.equal(b - g.state.pfand, nodeCost(K, 1)); assert.ok(g.stats.netRadius > STATS.netRadius); assert.equal(g.playerStats(q).netRadius, g.stats.netRadius);
@@ -362,11 +362,11 @@ test('Sauger: Kanister, Rate, Auspusten, Trichtern aus dem Kanister', () => {
   go(s, 30, 30); s.run(3); const n = me.tank.length; g.handle(pid, { t: 'blow', id: z.id }); assert.equal(me.tank.length, n, 'zu weit'); g.handle(pid, { t: 'drink', start: true }); s.run(3); const t = g.state.total; g.handle(pid, { t: 'drink', time: 3, clean: false }); assert.equal(g.state.total - t, 1); assert.equal(me.tank.length, n - 1);
 });
 test('Megafon: Team-Abklingzeit, Helfer und nahe Mitspieler schneller', () => {
-  const s = setup({ act: 1 }), { g, pid } = s, q = g.join('erik', 'b'), far = g.join('paul', 'c'); go(s, 0, 4); g.handle(q, { t: 'pos', p: [3, 0, 4] }); g.handle(far, { t: 'pos', p: [30, 0, 4] }); g.drain(); g.handle(pid, { t: 'mega' }); const you = g.drain().filter((e) => e.msg.t === 'you'); assert.deepEqual(you.map((e) => e.to).sort(), [pid, q].sort()); assert.ok(you[0].msg.buffs.mega > 14);
+  const s = setup({ act: 1 }), { g, pid } = s, q = g.join('sebastian', 'b'), far = g.join('paul', 'c'); go(s, 0, 4); g.handle(q, { t: 'pos', p: [3, 0, 4] }); g.handle(far, { t: 'pos', p: [30, 0, 4] }); g.drain(); g.handle(pid, { t: 'mega' }); const you = g.drain().filter((e) => e.msg.t === 'you'); assert.deepEqual(you.map((e) => e.to).sort(), [pid, q].sort()); assert.ok(you[0].msg.buffs.mega > 14);
   const end = g.state.megaEnd; s.run(5); g.handle(q, { t: 'mega' }); assert.equal(g.state.megaEnd, end, 'gilt fürs Team'); const E = g.state.players.get(q); E.carry = cans(1); g.handle(q, { t: 'drink', start: true }); const p0 = g.state.points; g.step(0.1); g.handle(q, { t: 'drink', time: 4 * STATS.megaHand, clean: false }); near(g.state.points - p0, 1, 1e-6, 'Zeitbonus auf den kürzeren Trichter bezogen'); s.run(STATS.megaCd); g.handle(q, { t: 'mega' }); assert.ok(g.state.megaEnd > end);
 });
 test('Zapfpistole: Rate, Ziel, Verbrauch, Faktor der Maschine', () => {
-  const s = setup({ act: 5 }), { g, pid } = s, me = g.state.players.get(pid), q = g.join('erik', 'b'), f = s.build('megafunnel', 3, 3), m = s.build('moonfunnel', 7, 3), k = s.build('kettle', 0, 8); g.state.thirst = { kind: 'warm', left: 1e9, next: null }; go(s, 0, 4); g.handle(q, { t: 'pos', p: [3, 0, 2] });
+  const s = setup({ act: 5 }), { g, pid } = s, me = g.state.players.get(pid), q = g.join('sebastian', 'b'), f = s.build('megafunnel', 3, 3), m = s.build('moonfunnel', 7, 3), k = s.build('kettle', 0, 8); g.state.thirst = { kind: 'warm', left: 1e9, next: null }; go(s, 0, 4); g.handle(q, { t: 'pos', p: [3, 0, 2] });
   const shot = (e, id) => { s.run(2); const t = g.state.total, p = g.state.points; g.handle(pid, { t: 'gun', e, id }); return [g.state.total - t, g.state.points - p]; };
   me.carry = cans(3, 'premium', 2); const own = 2 * STATS.gunMult; const hit = (a, n) => { near(a[0], n, 1e-5); near(a[1], n * STATS.premiumQ, 1e-5); }; hit(shot('pl', q), own * STATS.handSize); hit(shot('b', f.id), own * STATS.handSize * BUILDINGS.megafunnel.funnel); assert.equal(me.carry.find((c) => c.k === 'empty').n, 4);
   for (const [e, id] of [['b', m.id], ['b', k.id], ['pl', pid], ['pl', 1e9], ['n', q], ['x', q], ['b', q]]) assert.deepEqual(shot(e, id), [0, 0], `${e} ${id}`); g.handle(q, { t: 'pos', p: [30, 0, 2] }); assert.deepEqual(shot('pl', q), [0, 0]); g.leave(q); assert.deepEqual(shot('pl', q), [0, 0]); assert.equal(me.carry.filter((c) => c.k === 'premium').length, 1);
@@ -422,7 +422,7 @@ test('Durst: Sorte aus eigener Produktion, Vorwarnung, Faktoren für Automat und
   const s = setup({ act: 4 }), { g, pid } = s; g.state.peak.premium = g.state.peak.cold = 50; g.state.thirst = { kind: null, left: 0, next: null }; g.drain(); g.step(0.1); let e = g.ecoMsg().thirst; assert.ok(['cold', 'premium'].includes(e.kind)); assert.equal(e.next, null); assert.equal(g.drain().filter((x) => x.msg.k === 'thirst').length, 1);
   s.run(THIRST.dur - THIRST.warn + 1); e = g.ecoMsg().thirst; assert.notEqual(e.next, e.kind); assert.ok(e.nextIn <= THIRST.warn && e.nextIn > THIRST.warn - 3); const nx = e.next; s.run(THIRST.warn); assert.equal(g.ecoMsg().thirst.kind, nx);
   g.state.thirst = { kind: 'cold', left: 1e9, next: null }; const f = s.build('funnelbot', 0, 5, 1), me = g.state.players.get(pid);
-  for (const [k, F, P] of [['cold', THIRST.funnel, THIRST.points * STATS.coldQ], ['export', 1, STATS.exportQ]]) { let t = g.state.total, p = g.state.points; f.inb[k] = [1]; s.run(4); near(g.state.total - t, F, 1e-6); near(g.state.points - p, P, 1e-6); t = g.state.total; p = g.state.points; me.carry = cans(1, k); me.combo = 1; g.handle(pid, { t: 'drink', start: true }); s.run(1); g.handle(pid, { t: 'drink', time: 4 * 0.88, clean: false }); near(g.state.total - t, F, 1e-6); near(g.state.points - p, P, 1e-6); }
+  for (const [k, F, P] of [['cold', THIRST.funnel, THIRST.points * STATS.coldQ], ['export', 1, STATS.exportQ]]) { let t = g.state.total, p = g.state.points; f.inb[k] = [1]; s.run(4); near(g.state.total - t, F, 1e-6); near(g.state.points - p, P, 1e-6); t = g.state.total; p = g.state.points; me.carry = cans(1, k); me.combo = 1; g.handle(pid, { t: 'drink', start: true }); s.run(1); g.handle(pid, { t: 'drink', time: 4 * 1, clean: false }); near(g.state.total - t, F, 1e-6); near(g.state.points - p, P, 1e-6); }
   assert.equal(setup({ act: 3 }).g.ecoMsg().thirst, null);
 });
 test('Mondtrichter nimmt nur Kosmisch und gibt kein Leergut', () => { const s = setup({ act: 5 }), m = s.build('moonfunnel', 0, 5, 1); s.g.state.thirst = { kind: 'cold', left: 1e9, next: null }; assert.equal(m.takes.premium, false); m.inb.kosmos = [2]; const p = s.g.state.points; s.run(1 / m.speed + 1); assert.equal(s.g.state.total, 2 * BUILDINGS.moonfunnel.funnel); assert.equal(s.g.state.points - p, 2 * BUILDINGS.moonfunnel.funnel * STATS.kosmosQ); assert.equal(m.out.length, 0); });
@@ -516,4 +516,6 @@ test('Start mit einer Dose, Crew-Vorteile, Plinskis Glück, Franz grillt für al
   const pl = g.join('plinski', 'pl'), P = g.state.players.get(pl); let hit = 0; for (let i = 0; i < 400; i++) { P.carry = [{ k: 'cold', n: 1 }]; g.handle(pl, { t: 'drink', start: true }); s.run(0.1); const t0 = g.state.total; g.handle(pl, { t: 'drink', time: 4, clean: false }); if (g.state.total - t0 > 2.5) hit++; }
   assert.ok(hit > 25 && hit < 75, `${hit} von 400`);
   const f = g.join('franz', 'fr'), at = GIMMICKS.find((x) => x.id === 'grill'); g.handle(f, { t: 'pos', p: [at.x, at.y, at.z], yaw: 0, pitch: 0, a: 'idle' }); g.handle(f, { t: 'gimmick', id: 'grill' }); s.run(12); g.drain(); g.handle(f, { t: 'gimmick', id: 'grill' }); assert.ok(g.drain().some((e) => /Wurst für alle/.test(e.msg.text || '')));
+  // Franz: doppelt so lang für alle, Max holt aus jeder Wurst das Dreifache
+  const left = (id) => g.buffLeft(id, 'wurst'); const m = g.join('max', 'mx'); at && g.handle(m, { t: 'pos', p: [at.x, at.y, at.z], yaw: 0, pitch: 0, a: 'idle' }); assert.ok(left(f) > 230 && left(f) <= 240, String(left(f))); g.handle(m, { t: 'gimmick', id: 'grill' }); s.run(12); g.handle(m, { t: 'gimmick', id: 'grill' }); assert.ok(left(m) > 350, String(left(m)));
 });
