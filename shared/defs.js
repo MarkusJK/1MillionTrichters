@@ -47,15 +47,16 @@ export const TRUHEN = { 1: [14, 17], 2: [-19, 14], 3: [23, -7], 4: [-31, 22] };
 export const GRILL = { ready: 10, burnt: 20, gone: 45 };           // Sekunden auf dem Rost
 export const BUFFS = { wurst: { name: 'Gute Grundlage', dur: 120, stat: 'handPoints', value: 1.15, text: '+15 % Handpunkte' }, ruhe: { name: 'Ausgeruht', dur: 180, stat: 'moveSpeed', value: 1.2, text: '+20 % Tempo' } };
 
+const mul = (stat, value) => ({ stat, op: 'mult', value }), plus = (stat, value) => ({ stat, op: 'add', value });
 export const CREW = [
-  { id: 'erik', name: 'Erik', color: '#e4572e', perk: { stat: 'moveSpeed', op: 'mult', value: 1.1 }, perkText: '+10 % Lauftempo' },
-  { id: 'sebastian', name: 'Sebastian', color: '#2e86ab', perk: { stat: 'carryCap', op: 'add', value: 1 }, perkText: '+1 Tragekapazität' },
-  { id: 'max', name: 'Max', color: '#f6ae2d', perk: { stat: 'handTime', op: 'mult', value: 0.92 }, perkText: '8 % schneller trichtern' },
-  { id: 'markus', name: 'Markus', color: '#3a7d44', perk: { stat: 'reach', op: 'mult', value: 1.25 }, perkText: '+25 % Reichweite' },
-  { id: 'richard', name: 'Richard', color: '#c1121f', perk: { stat: 'handPoints', op: 'mult', value: 1.1 }, perkText: '+10 % Punkte pro Handtrichter' },
-  { id: 'plinski', name: 'Plinski', color: '#7b2d8b', perk: { stat: 'handFoam', op: 'mult', value: 1.2 }, perkText: '+20 % Schaumtoleranz' },
-  { id: 'franz', name: 'Franz', color: '#00a6a6', perk: { stat: 'swimSpeed', op: 'mult', value: 1.4 }, perkText: '+40 % Schwimmtempo' },
-  { id: 'paul', name: 'Paul', color: '#ff8fab', perk: { stat: 'pickRadius', op: 'add', value: 0.6 }, perkText: 'Sammelt im Umkreis mit' },
+  { id: 'erik', name: 'Erik', color: '#e4572e', role: 'Fahrer', perk: [plus('drinkWalk', 0.55)], perkText: 'Trichtert in voller Fahrt' },
+  { id: 'sebastian', name: 'Sebastian', color: '#2e86ab', role: 'Kraftpaket', perk: [mul('carryCap', 1.5)], perkText: 'Trägt die Hälfte mehr' },
+  { id: 'max', name: 'Max', color: '#f6ae2d', role: 'Schnelltrinker', perk: [mul('handTime', 0.88)], perkText: 'Trichtert 12 % schneller' },
+  { id: 'markus', name: 'Markus', color: '#3a7d44', role: 'Planer', perk: [mul('reach', 1.25), mul('moveSpeed', 1.04), mul('swimSpeed', 1.1)], perkText: 'Greift weiter, kann alles ein bisschen' },
+  { id: 'richard', name: 'Richard', color: '#c1121f', role: 'Stimmgewalt', perk: [mul('handPoints', 1.12), mul('jump', 1.15)], perkText: 'Mehr Punkte, springt höher' },
+  { id: 'plinski', name: 'Plinski', color: '#7b2d8b', role: 'Chaos', perk: [plus('handLuck', 0.12), mul('handFoam', 1.1)], perkText: 'Jeder achte Trichter ×3' },
+  { id: 'franz', name: 'Franz', color: '#00a6a6', role: 'Koch', perk: [], grill: 2, perkText: 'Seine Grillwurst stärkt alle' },
+  { id: 'paul', name: 'Paul', color: '#ff8fab', role: 'Stratege', perk: [mul('moveSpeed', 1.12), mul('swimSpeed', 1.4)], perkText: 'Rennt und schwimmt schneller' },
 ];
 
 // Fördergüter. Jedes Item trägt n (Anzahl Bier, bzw. Dosen bei empty) und optional q (Punktefaktor).
@@ -153,7 +154,7 @@ export const tierOpen = (shop, b, lv) => lv <= 1 || (shop['u_' + b] || 0) >= lv 
 // Ohne Kiosk von Anfang an baubar (act gilt trotzdem)
 export const FREE = ['korb', 'belt', 'splitter', 'tunnel', 'funnelbot', 'malt', 'kettle', 'cooler'];
 // Pontons: 8x8-Felder auf 4er-Raster, frei ans Deck angesetzt, auch neben und hinter dem Boot. margin = max. Abstand über das Grunddeck hinaus.
-export const PONTON = { size: 8, grid: 4, cost: 12, growth: 1.35, max: [3, 8, 14, 20, 28], margin: [16, 16, 16, 16, 12] };
+export const PONTON = { size: 8, grid: 4, cost: 140, growth: 1.28, max: [0, 4, 10, 16, 24], margin: [16, 16, 16, 16, 12] };
 export const HULL = { x0: -6, x1: 6, z0: -11, z1: 0 }; // hier ist das Boot, kein Ponton, kein Bau
 /** Begehbare/bebaubare Fläche aus Grunddeck und Pontons. */
 export function makeDeck(act, pontons = []) {
@@ -167,6 +168,7 @@ export function makeDeck(act, pontons = []) {
 export function pontonError(act, pontons, x, z) {
   const S = PONTON.size, r = ACTS[act - 1].deck, m = PONTON.margin[act - 1], hit = (a, b) => x < a.x1 && x + S > a.x0 && z < a.z1 && z + S > a.z0;
   if (!Number.isInteger(x / PONTON.grid) || !Number.isInteger(z / PONTON.grid)) return 'Pontons rasten im Viererraster ein.';
+  if (!PONTON.max[act - 1]) return 'Pontons gibt es erst im nächsten Hafen.';
   if (pontons.length >= PONTON.max[act - 1]) return 'Mehr Pontons erlaubt das Schifffahrtsamt hier nicht.';
   if (x < r.x0 - m || x + S > r.x1 + m || z + S > r.z1 + m || z < HULL.z0 - 9 - m) return 'Zu weit draußen.';
   if (hit(r) || hit(HULL) || pontons.some(([a, b]) => hit({ x0: a, x1: a + S, z0: b, z1: b + S }))) return 'Da ist schon was.';

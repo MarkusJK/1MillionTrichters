@@ -68,7 +68,7 @@ Hand, Kescher, Dosensauger, Megafon, Zapfpistole, Harpunennetz, Magnetboje, Tric
 
 **Ausbaustufen:** Fast jede Maschine hat zwei bis vier Bauteile, zum Beispiel Einkochtopf → Braukessel → Sudwerk → Sudturm. Freischalten am Kiosk, tauschen mit U am selben Platz.
 
-**Pontons:** Seite „Platz“ im Baumenü. Andocken geht auch neben und hinter dem Boot.
+**Pontons:** ab Akt 2, Seite „Platz“ im Baumenü. Andocken geht auch neben und hinter dem Boot.
 
 ## Endgame
 

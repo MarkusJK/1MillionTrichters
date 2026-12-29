@@ -26,7 +26,7 @@ export const SHOP = [
   G('helm', 'Trichterhelm', 4, 5000, 1, 1, [['dual', 'add', 2]], 'Vier Trichter, kein Gedanke.', ['g_doppel']),
   G('wagen', 'Bollerwagen', 1, 45, 4, 2.6, [['carryCap', 'add', 3]], 'Gehört eigentlich an Land.'),
   G('flossen', 'Taucherflossen', 1, 24, 3, 3.2, [['swimSpeed', 'mult', 1.3]], 'An Deck albern, im See Gold wert.'),
-  G('rollen', 'Rollschuhe', 3, 500, 2, 5, [['moveSpeed', 'mult', 1.25]], 'Bremsen ist Charaktersache.'),
+  G('rollen', 'Rollschuhe', 3, 500, 2, 5, [['moveSpeed', 'mult', 1.06]], 'Bremsen ist Charaktersache.'),
   M('filter', 25), M('pfand', 40), M('storage', 30), M('presse', 20, ['pfand']), M('filler', 25, ['presse']),
   M('loo', 120), M('solar', 400), M('grill', 800), M('hops', 240), M('refiner', 500, ['hops']), M('packer', 300), M('versand', 1000),
   M('limo', 1600), M('mixer', 2400, ['limo']), M('bocktank', 2500), M('megafunnel', 3000), M('dj', 12000),

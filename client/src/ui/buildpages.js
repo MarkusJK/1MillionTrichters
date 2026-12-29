@@ -14,7 +14,7 @@ export const BUILD_PAGES = [
   { id: 'platz', name: 'Platz', items: [PONTON_ID] },
 ];
 export const pageOf = (b) => BUILD_PAGES.find((p) => p.items.includes(b)) || BUILD_PAGES[0];
-const open = (s, b) => b === PONTON_ID || canBuild(s, b);
+const open = (s, b) => (b === PONTON_ID ? s.act >= 2 : canBuild(s, b));
 /** Nur Gekauftes, leere Seiten fallen weg: [{id,name,items:[b]}] */
 export const buildPages = (s) => BUILD_PAGES.map((p) => ({ ...p, items: p.items.filter((b) => open(s, b)) })).filter((p) => p.items.length);
 /** Alles Baubare in Leistenreihenfolge (fürs Mausrad). */

@@ -67,22 +67,22 @@ const T = {
   mann: [
     [['m_latschen', 'Adiletten', 'shoe', 1, 1, 3, 1.5, 'root', 'moveSpeed*1.05', 'Nasses Deck, glatte Sohle, großes Vertrauen.']],
     [['m_arsch', 'Arschbombe', 'wave', 1, 1.2, 2, 1.6, 'm_latschen', 'swimSpeed*1.2', 'Haltungsnote egal, Wasserverdrängung zählt.'],
-      ['m_beutel', 'Jutebeutel', 'box', 1, 1.6, 2, 2, 'm_latschen', 'carryCap+1', 'Aufdruck: Bio-Markt. Inhalt: Dosenbier.']],
+      ['m_beutel', 'Jutebeutel', 'box', 1, 1.1, 2, 1.8, 'root', 'carryCap+1', 'Aufdruck: Bio-Markt. Inhalt: Dosenbier.']],
     [['m_seepferd', 'Seepferdchen', 'wave', 1, 2.5, 1, 1, 'm_arsch', 'swimSpeed*1.25 reach+0.5', 'Endlich offiziell. Abzeichen bitte auf die Badehose.'],
-      ['m_leiter', 'Badeleiter-Technik', 'arm', 1, 2, 2, 1.6, 'm_arsch|m_beutel', 'jump*1.1 moveSpeed*1.03', 'Raus aus dem See wie ein junger Otter. Klingt wie ein alter.'],
-      ['m_packesel', 'Packesel', 'box', 1, 4, 1, 1, 'm_beutel', 'carryCap+2', 'Meckert nicht, frisst nur Chips.', 'K']],
+      ['m_leiter', 'Badeleiter-Technik', 'arm', 1, 2, 2, 1.6, 'm_arsch|m_beutel', 'jump*1.1 moveSpeed*1.02', 'Raus aus dem See wie ein junger Otter. Klingt wie ein alter.'],
+      ['m_packesel', 'Packesel', 'box', 1, 3, 1, 1, 'm_beutel', 'carryCap+3', 'Meckert nicht, frisst nur Chips.', 'K']],
     [['m_tauch', 'Tauchschein vom Kumpel', 'wave', 2, 0.7, 2, 1.6, 'm_seepferd', 'swimSpeed*1.15 reach+0.2', 'Prüfung bestanden, Prüfer nass.'],
-      ['m_konter', 'Konterbier', 'heart', 2, 1.2, 3, 1.6, 'm_leiter', 'handTime*0.96 moveSpeed*1.02', 'Medizinisch umstritten, an Bord Lehrmeinung.'],
+      ['m_konter', 'Konterbier', 'heart', 2, 1.2, 3, 1.6, 'm_leiter', 'handTime*0.96 swimSpeed*1.05', 'Medizinisch umstritten, an Bord Lehrmeinung.'],
       ['m_schuerze', 'Kellnerschürze', 'box', 2, 1.2, 2, 1.8, 'm_packesel', 'carryCap+1 reach+0.4', 'Zwölf Taschen. In elf davon steckt Bier.']],
-    [['m_schleuse', 'Schleusensprint', 'shoe', 3, 0.5, 3, 1.6, 'm_tauch|m_konter', 'moveSpeed*1.04', 'Die Schleuse öffnet in vier Minuten. Der Bäcker schließt in drei.'],
+    [['m_schleuse', 'Schleusensprint', 'shoe', 3, 0.5, 3, 1.6, 'm_tauch|m_konter', 'moveSpeed*1.03', 'Die Schleuse öffnet in vier Minuten. Der Bäcker schließt in drei.'],
       ['m_magen', 'Zweiter Magen', 'heart', 3, 1.2, 2, 2, 'm_konter', 'handTime*0.94', 'Kühe haben vier. Also Luft nach oben.'],
       ['m_kiste', 'Kasten auf der Schulter', 'arm', 3, 1, 2, 1.8, 'm_schuerze', 'carryCap+2', 'Der Rücken meldet sich dann Montag.'],
       ['m_greif', 'Teleskoparm', 'hand', 3, 0.8, 2, 1.7, 'm_schuerze', 'reach+0.6 pickRadius+0.3', 'Aus der Angelabteilung. Der Verkäufer hat nicht gefragt.']],
     [['m_seebaer', 'Seebär', 'anchor', 4, 0.4, 2, 1.8, 'm_schleuse', 'swimSpeed*1.15 jump*1.08', 'Riecht nach Diesel, Sonnencreme und Erfahrung.'],
-      ['m_energie', 'Elektrolyte', 'bolt', 4, 0.3, 3, 1.5, 'm_schleuse|m_magen', 'moveSpeed*1.04', 'Steht auf der Dose. Muss stimmen.'],
+      ['m_energie', 'Elektrolyte', 'bolt', 4, 0.3, 3, 1.5, 'm_schleuse|m_magen', 'moveSpeed*1.02', 'Steht auf der Dose. Muss stimmen.'],
       ['m_tief', 'Tiefenatmung', 'heart', 4, 1.4, 2, 1.8, 'm_magen', 'handTime*0.94 handFoam*1.06', 'Ein durch die Nase, runter durch den Schlauch.'],
-      ['m_exo', 'Exoskelett aus Campingstühlen', 'gear', 4, 2, 1, 1, 'm_kiste m_greif', 'carryCap+5 moveSpeed*1.06', 'TÜV-frei seit Rechlin.', 'K']],
-    [['m_null', 'Halbe Schwerkraft', 'moon', 5, 0.35, 2, 1.8, 'm_seebaer|m_energie', 'jump*1.35 moveSpeed*1.05', 'Auf dem Mond wiegt der Bierbauch nur ein Sechstel.'],
+      ['m_exo', 'Exoskelett aus Campingstühlen', 'gear', 4, 2, 1, 1, 'm_kiste m_greif', 'carryCap+6 moveSpeed*1.03', 'TÜV-frei seit Rechlin.', 'K']],
+    [['m_null', 'Halbe Schwerkraft', 'moon', 5, 0.35, 2, 1.8, 'm_seebaer|m_energie', 'jump*1.35 moveSpeed*1.03', 'Auf dem Mond wiegt der Bierbauch nur ein Sechstel.'],
       ['m_leber', 'Titanleber', 'shield', 5, 0.8, 2, 1.6, 'm_tief', 'handTime*0.92 looCap+0.1', 'Drei Jahre Garantie, danach Kulanz.'],
       ['m_pocket', 'Raumanzug mit Kühltasche', 'rocket', 5, 0.6, 2, 1.8, 'm_exo', 'carryCap+4 reach*1.1', 'Lebenserhaltung im weiteren Sinne.']],
   ],
@@ -134,7 +134,7 @@ const T = {
       ['s_bank', 'Pfand-Zentralbank', 'coin', 5, 0.9, 3, 1.5, 's_kartell', 'pfandMult*1.12 buildCost*0.98', 'Leitzins: 25 Cent.']],
   ],
   logistik: [
-    [['l_ordnung', 'Deck aufräumen', 'box', 1, 1.2, 2, 1.6, 'root', 'moveSpeed*1.03 spawnMax+4', 'Wer hat die Angel auf den Grill gelegt?']],
+    [['l_ordnung', 'Deck aufräumen', 'box', 1, 1.2, 2, 1.6, 'root', 'moveSpeed*1.02 spawnMax+4', 'Wer hat die Angel auf den Grill gelegt?']],
     [['l_werkzeug', 'Werkzeugkasten', 'wrench', 1, 2, 2, 1.7, 'l_ordnung', 'buildCost*0.94', 'Ein Hammer, zwölf Inbusschlüssel, kein passender.'],
       ['l_kuehlbox', 'Kühlboxen stapeln', 'snow', 1, 2, 2, 1.6, 'l_ordnung', 'carryCap+1', 'Tetris, aber mit Konsequenzen.']],
     [['l_hebel', 'Korbflechterdiplom', 'net', 2, 1, 2, 1.7, 'l_werkzeug|s_pfand', 'korbCap*1.35 korbCatch+1', 'Volkshochschule Neustrelitz, drei Abende, ein Diplom.'],
@@ -215,7 +215,7 @@ const T = {
       ['p_welle', 'La Ola', 'wave', 2, 1, 2, 1.7, 'p_kommando', 'syncMult+1 eventRate*1.06', 'Das Nachbarboot macht widerwillig mit.']],
     [['p_fliege', 'Wespenfalle', 'bee', 2, 1.1, 2, 1.6, 'p_grill', 'eventReward+0.15 machineSpeed*1.02', 'Limo, Spüli und ein bisschen Groll.'],
       ['p_licht', 'Lichterkette', 'sun', 2, 1.1, 2, 1.6, 'p_playlist', 'pointMult+0.05', 'Drei von achtzig leuchten. Atmosphärisch.'],
-      ['p_polonaese', 'Polonaise', 'shoe', 2, 1, 2, 1.6, 'p_welle', 'moveSpeed*1.03 npcSpeed*1.1', 'Endet traditionell im See.']],
+      ['p_polonaese', 'Polonaise', 'shoe', 2, 1, 2, 1.6, 'p_welle', 'moveSpeed*1.02 npcSpeed*1.1', 'Endet traditionell im See.']],
     [['p_wurst', 'Extra Wurst', 'flame', 3, 1, 3, 1.6, 'p_fliege|p_licht', 'wurstMax+0.03', 'Außen schwarz, innen Mirow, insgesamt satt.', 'K'],
       ['p_schild', 'Dreilagig', 'toilet', 3, 0.8, 3, 1.5, 'p_licht', 'looCap+0.2', 'Wer hier spart, spart am Falschen.'],
       ['p_nebel', 'Nebelmaschine', 'foam', 3, 1, 2, 1.6, 'p_licht|p_polonaese', 'eventReward+0.2 handFoam*1.05', 'Verdeckt das Gröbste.'],
@@ -230,7 +230,7 @@ const T = {
       ['p_urknall', 'Urknall mit Ansage', 'megaphone', 5, 0.6, 2, 1.7, 'p_chor', 'syncMult*1.15 eventReward+0.25', 'Drei, zwei, eins, Universum.']],
   ],
   crew: [
-    [['c_gruppe', 'Gruppenchat', 'crew', 1, 1, 2, 1.6, 'root', 'spawnRate*1.05 moveSpeed*1.02', '147 neue Nachrichten. Keine zum Einkauf.']],
+    [['c_gruppe', 'Gruppenchat', 'crew', 1, 1, 2, 1.6, 'root', 'spawnRate*1.05 moveSpeed*1.01', '147 neue Nachrichten. Keine zum Einkauf.']],
     [['c_erster', 'Erster Mann an Deck', 'crew', 1, 4, 1, 1, 'c_gruppe', 'npcCount+1', 'Er hat ausgeschlafen und stellt Fragen.', 'K'],
       ['c_plan', 'Spülplan', 'clock', 1, 1.5, 2, 1.6, 'c_gruppe', 'handPoints*1.06', 'Hängt am Kühlschrank. Dort hängt er gut.']],
     [['c_schuhe', 'Bordschuhe für alle', 'shoe', 2, 0.8, 3, 1.5, 'c_erster', 'npcSpeed*1.1', 'Größe 43. Passt oder wird passend.'],
@@ -268,7 +268,7 @@ const make = ([id, name, icon, act, cost, max, growth, req, fx, joke, opt = ''],
 };
 
 export const TREE = [
-  make(['root', 'Kaution bezahlt', 'anchor', 1, 0.5, 1, 1, '', 'carryCap+1', 'Die sehen wir nie wieder.', 'K'], 'trichter', 0, 0, 0),
+  make(['root', 'Kaution bezahlt', 'anchor', 1, 0.7, 1, 1, '', 'carryCap+1', 'Die sehen wir nie wieder.', 'K'], 'trichter', 0, 0, 0),
   ...BRANCHES.flatMap((b, i) => T[b.id].flatMap((ring, k) => {
     const d = k + 2, w = Math.tan(HALF) * d - 0.5, a = i * 2 * HALF - Math.PI / 2;
     const gap = ring.length > 1 ? Math.min(1.3, 2 * w / (ring.length - 1)) : 0;

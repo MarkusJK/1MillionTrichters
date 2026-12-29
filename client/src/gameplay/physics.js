@@ -2,6 +2,7 @@
 import { CABIN, BUILDINGS, DIRS, FIXTURES, ROOF, WATER_Y, makeDeck } from '../../../shared/defs.js';
 export const R = 0.28, EYE = 1.62, SWIM_EYE = 0.32, SWIM_RANGE = 23;
 // Wasserscheibe im Orbit (Akt 5): Mitte (0,z), sichtbarer Rand r, Schwimmgrenze swim. Die Welt zeichnet nach denselben Werten.
+export const SPEED_MAX = 10;                                  // m/s zu Fuß, egal wie viele Upgrades
 export const DISC = { z: 16, r: 92, swim: 86 };
 const LOW = { belt: 0.3, splitter: 0.3, filter: 0.3, tunnel: 0.3 };       // begehbar, alles andere ist Wand
 // Steuerrad und Pfandkiste: schmal genug, dass Reihe 0 ein Durchgang bleibt.
@@ -78,7 +79,7 @@ function sub(b, inp, dt, env) {
   const sin = Math.sin(b.yaw), cos = Math.cos(b.yaw);
   const dx = -sin * nf + cos * nx, dz = -cos * nf - sin * nx;
   let sp = swim ? S.swimSpeed * (inp.sprint ? 1.35 : 1) : S.moveSpeed * (inp.sprint ? 1.45 : 1);
-  sp *= env.slow ?? 1;
+  sp *= env.slow ?? 1; if (!swim) sp = Math.min(sp, SPEED_MAX);
   const moving = Math.hypot(dx, dz) > 0.05, k = swim ? 4 : b.ground ? (moving ? 13 : 16) : 3.5, a = 1 - Math.exp(-k * dt);
   b.vx += (dx * sp - b.vx) * a; b.vz += (dz * sp - b.vz) * a;
   let mx = b.vx, mz = b.vz;

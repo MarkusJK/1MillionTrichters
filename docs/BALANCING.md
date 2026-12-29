@@ -2,6 +2,10 @@
 
 **Alle Zahlen sind simuliert, nicht mit echten Menschen getestet.** `tools/bot.js` spielt gegen die echte Engine: Laufwege, Trichterzeit mit Streuung, Pausen, Einkauf in Blicken alle ~45 s, begrenztes Bautempo. Gebaut wird nach festem Plan (`tools/blueprints.js`). In freien Minuten macht jeder Bot Handarbeit, bis zum Schluss (rund 70 % der Zeit). Der sinkende Handanteil kommt also aus der Fabrik, nicht aus angenommener Faulheit.
 
+## Stand nach dem ersten Praxistest (Markus, Akt 1)
+Start mit 1 Dose, erste Trageplätze billig im Skilltree. Lauftempo 4,4 m/s, Obergrenze 10 m/s auch im Sprint. Pontons ab Akt 2, 140 €, je Stück +28 %. Crew mit eigenen Rollen.
+Bots: 4 Spieler 4:40–4:48, 1 bis 8 Spieler 4:38–4:48. Verbaut sich ein Team in Akt 5 (Schlüsselmaschine fehlt), 5:30: Dann hebt die Regie zusätzlich die Automatentrichter an.
+
 ## Kurve (4 Spieler, Seeds 1 bis 6)
 | Akt | Ziel gesamt | Ende | Trichter/s am Ende | Handanteil | Vorgabe |
 |---|---|---|---|---|---|

@@ -132,6 +132,7 @@ export function createGame({ seed = 1, save = null, nodes = TREE, shop = SHOP } 
   function restat() {
     ({ stats: base, unlock } = computeStats({ ...state.levels, ...state.shop }, all)); for (const b of FREE) unlock.add(b);
     base.pointMult *= state.boost; base.pfandMult *= state.boost;
+    base.funnelMult *= 1 + Math.max(0, state.boost - 1.8) * 2; // Regie, Notnagel: weit abgeschlagen zählt auch jeder Automatentrichter mehr
     for (const p of state.players.values()) p.stats = withPerk(base, crewById.get(p.crew).perk);
     fac.refresh(base);
   }
@@ -483,10 +484,11 @@ export function createGame({ seed = 1, save = null, nodes = TREE, shop = SHOP } 
       if (!clean) p.combo = 1;
       const sec = clean ? S.handSeconds * state.rate : 0, f = sum * S.handSize + sec;
       const pts = (n * S.handSize + sec) * (val / n) * clamp((4 * ht) / time, 0.5, 2) * p.combo * S.handPoints * (buffLeft(p, 'wurst') > 0 ? BUFFS.wurst.value : 1) * S.pointMult * (state.event?.type === 'richard' ? 2 : 1);
+      const luck = S.handLuck > 0 && rnd() < S.handLuck ? 3 : 1;
       if (clean) p.combo = Math.min(Math.max(1, S.comboMax), p.combo + S.comboStep);
       give(p, 'empty', n);
-      state.total += f; state.points += pts;
-      fx({ k: 'funnel', pid: p.id, x: r2(p.x), y: r2(p.y + 1.5), z: r2(p.z), n: r2(f), time: r2(time), clean });
+      state.total += f * luck; state.points += pts * luck; if (luck > 1) say('glueck', 'Völlig durcheinander: Dieser Trichter zählt dreifach.', { pid: p.id, s: 'gut' }, p.id);
+      fx({ k: 'funnel', pid: p.id, x: r2(p.x), y: r2(p.y + 1.5), z: r2(p.z), n: r2(f * luck), time: r2(time), clean });
       sendYou(p); record(p.crew, time); eventDrink(p, startAt, f, pts);
     },
     deposit(p) {
@@ -625,6 +627,8 @@ export function createGame({ seed = 1, save = null, nodes = TREE, shop = SHOP } 
       const t = state.rt - G; if (t < GRILL.ready) return say('grill', 'Noch roh. Finger weg.', { s: 'roh' }, p.id);
       gim.grill = null;
       if (t > GRILL.burnt) return say('grill', `${nameOf(p)} hat die Wurst verkohlen lassen.`, { pid: p.id, s: 'kohle' });
+      const koch = crewById.get(p.crew).grill;
+      if (koch) { for (const o of online()) giveBuff(o, 'wurst', koch); return say('grill', `${nameOf(p)} hat gegrillt. Wurst für alle: +15 % Handpunkte für 4 Minuten.`, { pid: p.id, s: 'gut' }); }
       giveBuff(p, 'wurst'); say('grill', 'Perfekte Wurst. +15 % Handpunkte für 2 Minuten.', { pid: p.id, s: 'gut' }, p.id);
     },
     horn(p) { if (ready('horn', 4)) say('horn', '', { pid: p.id }); },

@@ -91,8 +91,8 @@ const mk = (o) => { const s = createStore(tree); s.apply(full(o), 0); return s; 
 
 test('Store: welcome, Perk, levels, ent, tick, event', () => {
   const s = mk(); let n = 0; s.on('levels', () => n++);
-  assert.equal(s.stats.carryCap, 4); assert.equal(s.teamStats.carryCap, 3); assert.ok(s.unlock.has('kettle'));
-  s.apply({ t: 'levels', levels: { a: 1, c: 2 }, by: 7, node: 'c' }, 0); assert.equal(s.stats.carryCap, 8); assert.equal(n, 1);
+  assert.equal(s.stats.carryCap, 1.5); assert.equal(s.teamStats.carryCap, 1); assert.ok(s.unlock.has('kettle'));
+  s.apply({ t: 'levels', levels: { a: 1, c: 2 }, by: 7, node: 'c' }, 0); assert.equal(s.stats.carryCap, 7.5); assert.equal(n, 1);
   s.apply({ t: 'ent', add: [{ e: 'b', id: 1, b: 'belt', x: 0, z: 2, r: 0 }, { e: 'p', id: 2, x: 1, y: 0, z: 2, n: 1, w: 0 }], del: [], upd: [] }, 0);
   s.apply({ t: 'ent', add: [], del: [['p', 2]], upd: [{ e: 'b', id: 1, b: 'belt', x: 0, z: 2, r: 3 }] }, 0);
   assert.equal(s.buildings[0].r, 3); assert.equal(s.pickups.length, 0);

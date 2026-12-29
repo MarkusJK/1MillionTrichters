@@ -82,6 +82,7 @@ export function matte(U, { mode = '', side = THREE.FrontSide, rough = 0.85, map 
       #ifdef USE_INSTANCING
         wp0=instanceMatrix*wp0; vec3 ip=(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xyz;
         ${mode === 'sway' ? 'float sw=transformed.y*.012*sin(uTime*1.3+ip.x*.35+ip.z*.27+transformed.y*.25); transformed.x+=sw; transformed.z+=sw*.6;' : ''}
+        ${mode === 'leaf' ? 'float sw=transformed.y*.011*sin(uTime*1.1+ip.x*.35+ip.z*.27+transformed.y*.2); transformed.x+=sw; transformed.z+=sw*.6; float lf=step(.35,length(position.xz))*.035; transformed+=lf*vec3(sin(uTime*3.1+position.y*5.+ip.x),sin(uTime*2.6+position.x*6.+ip.z),cos(uTime*2.9+position.z*5.));' : ''}
         ${mode === 'reed' ? 'float sw=transformed.y*transformed.y*.022*sin(uTime*1.7+ip.x*.5+ip.z*.4); transformed.x+=sw; transformed.z+=sw*.7;' : ''}
         ${mode === 'fish' ? 'float fs=max(length(instanceMatrix[1].xyz),.01); transformed.x+=sin(uTime*7./sqrt(fs)+ip.x*2.+ip.z*3.-position.z*4.)*.10*smoothstep(.45,-.6,position.z);' : ''}
         ${mode === 'flap' ? 'float fr=mix(9.,3.2,step(.9,length(instanceMatrix[1].xyz))); transformed.y+=abs(position.x)*sin(uTime*fr+ip.x*1.7+float(gl_InstanceID)*2.1)*.75;' : ''}
@@ -92,6 +93,7 @@ export function matte(U, { mode = '', side = THREE.FrontSide, rough = 0.85, map 
       uniform float uTime,uGlow,uFogD; uniform sampler2D uNoise,uStencil,uSdf; uniform float uMorph; ${mode === 'deck' ? 'varying vec3 vK;' : ''} uniform vec3 uSunCol; varying vec3 vWP; varying float vGlow; varying vec3 vLP; ${GLSL_SKY}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
       ${mode === 'deck' ? DECK_FRAG : ''}`)
+      .replace('#include <normal_fragment_begin>', mode === 'leaf' ? THREE.ShaderChunk.normal_fragment_begin.replace(/float faceDirection = [^;]*;/, 'float faceDirection = 1.0;') : '#include <normal_fragment_begin>')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       totalEmissiveRadiance+=diffuseColor.rgb*vGlow*uGlow;
       if(uUnder>.5&&vWP.y<-.75){ float ca=abs(texture2D(uNoise,vWP.xz*.16+uTime*.013).r-texture2D(uNoise,vWP.xz*.21-uTime*.016).r); totalEmissiveRadiance+=diffuseColor.rgb*uSunCol*(smoothstep(.075,.0,ca)*1.1+.10)*(1.-uSpace*.7); }
@@ -112,30 +114,13 @@ export const SDF = { x0: -64, z0: -48, size: 128, res: 256 };
 const DECK_FRAG = `
  float ed=-mix(texture2D(uSdf,(vLP.xz-vec2(${SDF.x0}.,${SDF.z0}.))/${SDF.size}.).r,texture2D(uSdf,(vLP.xz-vec2(${SDF.x0}.,${SDF.z0}.))/${SDF.size}.).g,uMorph);
  if(vK.z<.5&&uMorph<.999&&ed<0.) discard;
- if(vK.z>.5){ // Ponton: selbst gezimmert, eigener Rahmen, vier Bauarten
-   bool air=vK.z>9.; float kind=mod(vK.z,10.)-1.; vec2 p=vLP.xz,q=p-vK.xy; vec2 fwp=max(fwidth(p),vec2(.0001)); float fm=max(fwp.x,fwp.y); float sd=fract(sin(dot(vK.xy,vec2(12.7,39.3)))*4375.5);
-   if(air) ed=4.-max(abs(q.x),abs(q.y));
-   bool cr=sd>.5; if(kind<.5) cr=mod(floor(p.x*.5)+floor(p.y*.5),2.)>.5; vec2 a=cr?p.yx:p,fa=cr?fwp.yx:fwp;
-   vec3 lo=vec3(.44,.30,.155),hi=vec3(.68,.50,.30),fr=vec3(.035,.17,.26);
-   if(kind>2.5){ lo=vec3(.15,.23,.135); hi=vec3(.26,.35,.205); fr=vec3(.52,.115,.045); } else if(kind>1.5){ lo=vec3(.25,.12,.065); hi=vec3(.39,.205,.115); fr=vec3(.68,.60,.44); } else if(kind>.5){ lo=vec3(.10,.215,.265); hi=vec3(.185,.335,.385); fr=vec3(.70,.38,.025); }
-   float px=a.x*4.,id=floor(px),fw=fa.x*4.; float r1=fract(sin(id*12.99+sd*91.)*43758.5),r2=fract(sin((id+floor(a.y*.5)*17.)*78.2+sd*7.)*12543.7);
-   float gr=texture2D(uNoise,vec2(a.x*1.9+r1*3.,a.y*.12+r2)).a; float worn=texture2D(uNoise,p*.31+sd).r*.6+gr*.4;
-   vec3 w=mix(lo,hi,kind<1.5&&kind>.5?r1:r2*.7+r1*.3)*(.74+gr*.5); if(kind>.5) w=mix(w,vec3(.46,.32,.19)*(.7+gr*.5),smoothstep(.54,.64,worn)*.75);
-   float e=abs(fract(px)-.5); w*=1.-.6*smoothstep(.46-fw,.478,e)*clamp(.16/fw,0.,1.);
-   vec2 g=abs(fract(p+.5)-.5); vec2 gl=1.-smoothstep(vec2(.011),vec2(.011)+fwp*1.5,g); w*=1.-.38*max(gl.x,gl.y);
-   float sy=abs(fract(a.y+.5)-.5)-.07; float nail=(1.-smoothstep(.010,.014+fm,length(vec2(abs((fract(px)-.5)*.25)-.06,sy))))*clamp(.02/fm,0.,1.); w=mix(w,vec3(.12,.09,.07),nail*.8);
-   float wear=smoothstep(.30,.62,worn); float e8=4.-max(abs(q.x),abs(q.y)); vec2 al=abs(q); float along=al.x>al.y?q.y:q.x;
-   // Rahmen, Stoß und Kupplungsbleche
-   float frm=1.-smoothstep(.17,.17+fm,e8); w=mix(w,fr*(.75+gr*.4)*(.8+.35*wear),frm); w*=1.-.45*(1.-smoothstep(.012,.012+fm,abs(e8-.19)));
-   float inner=step(.6,ed); float pl=step(abs(abs(along)-2.),.26)*(1.-smoothstep(.30,.30+fm,e8))*inner; w=mix(w,vec3(.30,.33,.34)*(.85+gr*.3),pl); vec2 bv=vec2(abs(abs(abs(along)-2.)-.16),e8-.2); w=mix(w,vec3(.07),pl*(1.-smoothstep(.022,.026+fm,length(bv))));
-   w*=1.-.7*inner*(1.-smoothstep(.02,.02+fm,e8));
-   vec2 tu=vec2((2.-q.x)/4.,(q.y+3.3)/1.); if(tu.x>0.&&tu.x<1.&&tu.y>0.&&tu.y<1.){ float n=floor(fract(sd*7.31)*8.)+8.; vec2 tc=vec2((mod(n,2.)+tu.x)*.5,1.-(floor(n*.5)+1.-tu.y)*.125); w=mix(w,vec3(.88,.81,.64),texture2D(uStencil,tc).r*(.30+.40*wear)); }
-   w=mix(w,vec3(.085,.085,.09)*(.8+gr*.5),(1.-smoothstep(.09,.09+fm,ed))*.85); diffuseColor.rgb=w;
- } else { vec2 p=vLP.xz; vec2 fwp=max(fwidth(p),vec2(.0001)); float far=smoothstep(.02,.12,max(fwp.x,fwp.y));
+ bool pt=vK.z>.5; float vk=floor(vK.z+.5); vec2 q8=vLP.xz-floor(vK.xy+.5); // gerundet: interpolierte Werte rauschen auf echten Grafikkarten
+ if(pt&&vk>9.5) ed=4.-max(abs(q8.x),abs(q8.y));
+ { vec2 p=vLP.xz; vec2 fwp=max(fwidth(p),vec2(.0001)); float far=smoothstep(.02,.12,max(fwp.x,fwp.y));
    vec2 S0=${R4[0]},S1=${R4[1]},S2=${R4[2]},S3=${R4[3]};
    float d0=max(abs(p.x)-S0.x,p.y-S0.y),d1=max(abs(p.x)-S1.x,p.y-S1.y),d2=max(abs(p.x)-S2.x,p.y-S2.y),d3=max(abs(p.x)-S3.x,p.y-S3.y);
    float sec=step(0.,d0)+step(0.,d1)+step(0.,d2)+step(0.,d3);
-   bool cross_=sec==1.||sec==3.; vec2 a=cross_?p.yx:p; vec2 fa=cross_?fwp.yx:fwp;
+   if(pt) sec=mod(vk-1.,10.)<1.5?0.:4.; bool cross_=pt?sec>2.:(sec==1.||sec==3.); vec2 a=cross_?p.yx:p; vec2 fa=cross_?fwp.yx:fwp;
    float px=a.x*4.; float id=floor(px); float fw=fa.x*4.; float fz=fa.y;
    float rnd=fract(sin((id+sec*31.)*12.9898)*43758.5453); float seg=floor((a.y+rnd*7.)/4.); float r2=fract(sin((id+seg*17.3+sec*7.)*78.233)*12543.7);
    float gr=texture2D(uNoise,vec2(a.x*1.9+rnd*3.,a.y*.11+r2)).a; float gr2=texture2D(uNoise,p*.045).r;
@@ -143,7 +128,7 @@ const DECK_FRAG = `
    if(sec==1.){ lo=vec3(.50,.29,.125); hi=vec3(.70,.46,.235); } else if(sec==2.){ lo=vec3(.30,.115,.055); hi=vec3(.47,.215,.105); }
    else if(sec==3.){ lo=vec3(.335,.255,.18); hi=vec3(.50,.405,.30); } else if(sec==4.){ lo=vec3(.44,.23,.095); hi=vec3(.62,.38,.18); }
    vec3 w=mix(lo,hi,r2*.75+rnd*.25); w=mix(w,vec3(.50,.38,.25),smoothstep(.45,.75,gr2)*.3); w*=.72+gr*.56;
-   vec2 mp=vec2(p.x,p.y-4.)/8.; vec2 mi=floor(mp),ml=fract(mp)*8.; float mh=fract(sin(dot(mi,vec2(41.3,17.9)))*2843.7); w*=1.+(mh-.5)*.16*step(1.,sec);
+   vec2 mp=vec2(p.x,p.y-4.)/8.; vec2 mi=floor(mp),ml=fract(mp)*8.; float mh=fract(sin(dot(mi,vec2(41.3,17.9)))*2843.7); if(!pt) w*=1.+(mh-.5)*.16*step(1.,sec);
    float e=abs(fract(px)-.5); float gap=smoothstep(.465-fw,.48,e)*clamp(.16/fw,0.,1.);
    vec2 g=abs(fract(p+.5)-.5); vec2 gl=1.-smoothstep(vec2(.011),vec2(.011)+fwp*1.5,g);
    float jz=abs(fract((a.y+rnd*7.)/4.+.5)-.5)*4.; float joint=1.-smoothstep(.008,.008+fz*1.5,jz);
@@ -152,19 +137,23 @@ const DECK_FRAG = `
    float wear=smoothstep(.30,.62,texture2D(uNoise,p*.23).r*.6+gr*.4); vec3 paint=vec3(.86,.78,.58);
    // Laufweg in der Mitte und zwei Querwege: rutschhemmend abgesetzt, gestrichelter Rand
    float lane=step(abs(p.x),1.)*step(9.,p.y); float cl=max(step(abs(p.y-19.),1.),step(abs(p.y-41.),1.))*step(1.,sec)*step(abs(p.x),30.);
-   float lanes=max(lane,cl); w=mix(w,w*.70+vec3(.035,.045,.05),lanes*.75);
+   float lanes=max(lane,cl); if(!pt) w=mix(w,w*.70+vec3(.035,.045,.05),lanes*.75);
+   if(pt){ lane=0.; cl=0.; lanes=0.; }
    float ex=lane<.5?0.:1.-smoothstep(.035,.035+fwp.x,abs(abs(p.x)-.93)); ex*=step(.35,fract(p.y*.5))*(1.-cl);
    float ez=cl<.5?0.:1.-smoothstep(.035,.035+fwp.y,min(abs(abs(p.y-19.)-.93),abs(abs(p.y-41.)-.93))); ez*=step(.35,fract(p.x*.5))*(1.-lane);
    w=mix(w,paint,max(ex,ez)*(.30+.4*wear));
-   if(sec>=1.){ // Luke in einzelnen Zellen
+   if(sec>=1.&&!pt){ // Luke in einzelnen Zellen
      vec2 ce=floor(p),cf=fract(p)-.5; float ch=fract(sin(dot(ce,vec2(12.98,78.23)))*43758.5); if(ch<.009&&lanes<.5){ float bx=max(abs(cf.x),abs(cf.y)); float tr=step(.5,fract((cf.x+cf.y)*7.))*step(.5,fract((cf.x-cf.y)*7.)); vec3 st=vec3(.20,.225,.23)*(1.+.35*tr*(1.-far)); st=mix(st,vec3(.09,.09,.09),smoothstep(.37,.385,bx)); w=mix(w,st,1.-smoothstep(.41,.415+fwp.x,bx)); } }
-   if(sec>=2.){ // Modulfugen, Eckwinkel, Schrift
+   if(sec>=2.&&!pt){ // Modulfugen, Eckwinkel, Schrift
      vec2 md=min(ml,8.-ml); float seam=1.-smoothstep(.022,.022+max(fwp.x,fwp.y)*1.2,min(md.x,md.y)); w*=1.-.55*seam;
      float cor=step(max(md.x,md.y),.95)*step(.16,min(md.x,md.y))*(1.-smoothstep(.24,.24+fwp.x,min(md.x,md.y))); w=mix(w,paint,cor*(.22+.35*wear)*(1.-lanes));
      if(mod(mi.x+mi.y,2.)>.5&&lanes<.5){ vec2 tu=vec2((5.6-ml.x)/3.2,(ml.y-.45)/.8); if(tu.x>0.&&tu.x<1.&&tu.y>0.&&tu.y<1.){ float n=mod(mi.x*3.+mi.y*5.+80.,8.); vec2 tc=vec2((mod(n,2.)+tu.x)*.5,1.-(floor(n*.5)+1.-tu.y)*.125); w=mix(w,paint,texture2D(uStencil,tc).r*(.28+.42*wear)); } } }
    // Stahlnaht mit Bolzen zwischen den Ausbaustufen
    float sd=min(min(abs(d0),abs(d1)),min(abs(d2),abs(d3))); float al=min(abs(d0),min(abs(d1),min(abs(d2),abs(d3))));
    float strip=(1.-smoothstep(.075,.075+max(fwp.x,fwp.y),sd))*step(.2,ed); vec2 bo=abs(fract(p*2.)-.5)*.5; float bolt=1.-smoothstep(.016,.022+max(fwp.x,fwp.y),length(vec2(al,min(bo.x,bo.y))+0.));
+   if(pt){ // Rahmenbohle und Stoß zum Nachbarn
+     float e8=4.-max(abs(q8.x),abs(q8.y)),fm=max(fwp.x,fwp.y); strip=0.; w=mix(w,lo*(.70+gr*.35),(1.-smoothstep(.20,.20+fm*1.5,e8))*.85);
+     w*=1.-.45*(1.-smoothstep(.012,.012+fm*1.5,abs(e8-.21))); w*=1.-.6*(1.-smoothstep(.02,.02+fm*1.5,e8)); }
    w=mix(w,vec3(.25,.275,.285)*(.85+gr*.3),strip*.9); w=mix(w,vec3(.09),bolt*strip*(1.-far));
    // Gummikante außen
    w=mix(w,vec3(.085,.085,.09)*(.8+gr*.5),(1.-smoothstep(.13,.13+fwp.x,ed))*.85);

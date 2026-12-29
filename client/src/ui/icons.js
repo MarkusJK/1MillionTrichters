@@ -86,7 +86,7 @@ export const BUILDING_ICON = { korb: 'basket', ponton: 'raft', belt: 'belt', spl
 export const ITEM_ICON = { malt: 'malt', hops: 'hops', warm: 'flame', cold: 'keg', export: 'can', premium: 'diamond', radler: 'lemon', bock: 'goat', kosmos: 'star', empty: 'can', dose: 'can2', treber: 'sack', limo: 'bottle' };
 export const TOOL_ICON = { hand: 'hand', kescher: 'net', sauger: 'vacuum', megafon: 'megaphone', pistole: 'gun', harpune: 'harpoon', boje: 'buoy', drohne: 'drone' };
 export const GEAR_ICON = { doppel: 'funnel', helm: 'helmet', wagen: 'wagon', flossen: 'fins', rollen: 'skate' };
-export const CREW_ICON = { erik: 'shoe', sebastian: 'box', max: 'clock', markus: 'arm', richard: 'megaphone', plinski: 'foam', franz: 'goggles', paul: 'net' };
+export const CREW_ICON = { erik: 'anchor', sebastian: 'box', max: 'clock', markus: 'arm', richard: 'megaphone', plinski: 'goggles', franz: 'sausage', paul: 'shoe' };
 /** Vektor-Ersatz für 'tool:x', 'gear:x', 'b:x' oder Gebäude-id */
 export const thingIcon = (id) => { const [k, v] = id.includes(':') ? id.split(':') : ['b', id]; return ({ tool: TOOL_ICON, gear: GEAR_ICON, b: BUILDING_ICON }[k] || {})[v] || 'box'; };
 /** Bild aus dem Modell-Modul; solange es noch rendert (null), steht das Vektor-Icon da und wird später getauscht. */

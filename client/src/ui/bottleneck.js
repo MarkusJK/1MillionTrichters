@@ -29,7 +29,7 @@ export function findBottleneck(s) {
   const st = (b) => { const a = mach[b] || [0, 0, 0, 0], n = a[0] + a[1] + a[2] + a[3]; return { n, run: n ? a[0] / n : 0, wait: n ? a[1] / n : 0, block: n ? a[2] / n : 0, wasp: a[3] || 0 }; };
   const have = (b) => st(b).n > 0, un = (b) => canBuild(s, b), name = (b, n = 2) => (num(b) ? typeName(s, b, n) : nameOf(b, 1, n)), reach = (b) => BUILDINGS[b].act <= s.act;
   const out = (id, level, title, text, tip, b = null) => ({ id, level, title, text, tip, b: b && num(b) ? b : null });
-  const room = () => (deckUse(s) > FULL ? ' Kein Platz? Ponton anlegen: B, Seite Platz.' : '');
+  const room = () => (s.act >= 2 && deckUse(s) > FULL ? ' Kein Platz? Ponton anlegen: B, Seite Platz.' : '');
   const get = (b, n = 1) => { if (!un(b)) return `${nameOf(b, 1)} am Kiosk kaufen`; const l = openTier(s, b); return `Noch ${n} ${nameOf(b, l, n)} bauen`; };
   /** base = fehlende Leistung in Stufe-1-Bauteilen. Tauschen schlägt Danebenstellen: „2 Einkochtöpfe auf Braukessel tauschen“ */
   const fix = (b, base) => {

@@ -13,14 +13,14 @@ const BONES = [[-1, 0, 0.76, 0], [0, 0, 0.8, 0], [1, 0, 1.3, 0], [1, 0.27, 1.2, 
   /* 13 Harpune, 14 zweiter Trichter, 15 Trichterhelm, 16 Hut */ [1, 0, 1.12, 0.4], [1, 0, 1.7, 0.27], [2, 0, 1.56, 0], [2, 0, 1.56, 0]];
 const SKINS = ['#f0b88f', '#e8a878', '#f3c29c', '#dd9c6c', '#efb083', '#f2bd98', '#e3a274', '#f1b78e'];
 const LOOK = { // w=Breite, b=Bauch, Haar/Kopf/Extra
-  erik: { w: 0.92, b: 0.0, hair: '#6b4424', cut: 'tuft', top: 'tank', topC: '#fff6dc', hat: 'band' },
-  sebastian: { w: 1.1, b: 0.05, hair: '#4a3020', cut: 'short', top: 'vest', topC: '#ff8a1e', hat: 'captain' },
+  erik: { w: 0.92, b: 0.0, hair: '#6b4424', cut: 'tuft', top: 'tank', topC: '#fff6dc', hat: 'captain' },
+  sebastian: { w: 1.24, b: 0.06, hair: '#4a3020', cut: 'short', top: 'vest', topC: '#ff8a1e', hat: 'none' },
   max: { w: 1.08, b: 0.16, hair: '#b9803c', cut: 'short', hat: 'straw', shades: 1 },
   markus: { w: 1.0, b: 0.03, hair: '#3a2a20', cut: 'short', top: 'shirt', topC: '#3a7d44', hat: 'bucket' },
   richard: { w: 1.12, b: 0.1, hair: '#8a5a30', cut: 'short', top: 'tank', topC: '#c1121f', hat: 'beer', shades: 1, stache: 1 },
-  plinski: { w: 0.98, b: 0.04, hair: '#2d2430', cut: 'long', top: 'robe', topC: '#7b2d8b', hat: 'towel' },
-  franz: { w: 0.94, b: 0, hair: '#caa45a', cut: 'none', hat: 'swimcap', goggles: 1, fins: 1 },
-  paul: { w: 0.98, b: 0.05, hair: '#7a5230', cut: 'tuft', hat: 'cap', flamingo: 1 },
+  plinski: { w: 0.98, b: 0.04, hair: '#2d2430', cut: 'long', top: 'robe', topC: '#7b2d8b', hat: 'none', shades: 2 },
+  franz: { w: 1.0, b: 0.08, hair: '#caa45a', cut: 'short', hat: 'chef', apron: 1 },
+  paul: { w: 0.98, b: 0, hair: '#7a5230', cut: 'tuft', top: 'tank', topC: '#ff8fab', hat: 'band' },
 };
 function crewGeo(id) {
   const k = CREW.findIndex((c) => c.id === id), col = CREW[k].color, L = LOOK[id], sk = SKINS[k], g = new Geo(), W = L.w, S = { m: 'matte' };
@@ -41,7 +41,10 @@ function crewGeo(id) {
   if (L.shades) { for (const x of [-1, 1]) g.box(0.115, 0.075, 0.03, x * 0.07, 1.51, 0.172, C.dark, { b: 0.02, m: 'gloss' }); g.box(0.36, 0.018, 0.02, 0, 1.565, 0.16, C.dark, { b: 0.005 }); }
   if (L.goggles) { for (const x of [-1, 1]) { g.cyl(0.06, 0.06, 0.05, x * 0.072, 1.52, 0.165, col, { r: [PI / 2, 0, 0], seg: 12 }); g.cyl(0.046, 0.046, 0.02, x * 0.072, 1.535, 0.195, '#aef0ff', { r: [PI / 2, 0, 0], seg: 12, glow: 0.2 }); } g.tor(0.188, 0.014, 0, 1.545, 0, C.dark, { segT: 4 }); g.tube([[0.2, 1.42, 0.1], [0.225, 1.55, 0.03], [0.22, 1.85, -0.02]], 0.022, C.amber, { n: 8 }); g.cyl(0.03, 0.026, 0.06, 0.22, 1.82, -0.02, C.red); }
   if (L.cut !== 'none') g.add(new THREE.SphereGeometry(0.2, 14, 8, 0, PI * 2, 0, PI * 0.5), 0, 1.545, -0.02, L.hair, { s: [0.98, 1.02, 0.98], r: [-0.28, 0, 0], ...S }); if (L.cut === 'long') g.ball(0.17, 0, 1.42, -0.09, L.hair, { s: [1.1, 1.3, 0.7], ...S }); if (L.cut === 'tuft') for (let i = 0; i < 5; i++) g.ico(0.07, -0.1 + i * 0.05, 1.715 - Math.abs(i - 2) * 0.012, 0.07 - (i % 2) * 0.04, L.hair, { d: 0, ...S });
+  if (L.shades === 2) { for (const x of [-1, 1]) g.box(0.12, 0.08, 0.03, x * 0.072, 1.655, 0.165, '#ff8a1e', { b: 0.02, m: 'gloss', r: [-0.45, 0, 0] }); g.box(0.37, 0.02, 0.02, 0, 1.705, 0.135, '#ffd447', { b: 0.005 }); for (const x of [-1, 1]) g.box(0.016, 0.018, 0.2, x * 0.188, 1.69, 0.05, '#ffd447', { b: 0.004 }); }
+  if (L.apron) { g.setBone(1); g.box(0.36 * W, 0.34, 0.03, 0, 0.8, 0.215, '#ffffff', { b: 0.012, ...S }); g.box(0.24, 0.24, 0.03, 0, 1.08, 0.205, '#ffffff', { b: 0.012, r: [-0.1, 0, 0], ...S }); g.box(0.2, 0.09, 0.02, 0, 0.88, 0.235, col, { b: 0.006 }); g.tor(0.225, 0.014, 0, 0.98, 0, '#ffffff', { s: [1.13 * W, 1, 0.9], segT: 4 }); g.tor(0.12, 0.012, 0, 1.24, 0.03, '#ffffff', { segT: 4, s: [1, 1, 1.3] }); g.setBone(2); }
   const H = L.hat; g.setBone(16);
+  if (H === 'chef') { g.cyl(0.19, 0.185, 0.13, 0, 1.63, -0.01, '#ffffff', { seg: 16, ...S }); g.ball(0.2, 0, 1.82, -0.01, '#ffffff', { s: [1.1, 0.62, 1.1], ...S }); for (let i = 0; i < 6; i++) g.ball(0.1, cos(i * 1.047) * 0.14, 1.83, sin(i * 1.047) * 0.14 - 0.01, '#fbfaf5', { s: [1, 0.85, 1], ...S }); }
   if (H === 'band') { g.tor(0.187, 0.024, 0, 1.6, -0.005, col, { segT: 5, r: [PI / 2 - 0.1, 0, 0], s: [1, 1, 1.4] }); for (const x of [-1, 1]) g.box(0.045, 0.2, 0.015, x * 0.03, 1.42, -0.215, col, { r: [0.25, 0, x * 0.25], b: 0.004 }); }
   if (H === 'captain') { g.cyl(0.24, 0.19, 0.1, 0, 1.69, -0.01, '#ffffff', { seg: 16 }); g.cyl(0.195, 0.195, 0.07, 0, 1.63, -0.01, C.night, { seg: 16 }); g.box(0.27, 0.025, 0.15, 0, 1.61, 0.21, C.night, { r: [0.25, 0, 0], b: 0.01 }); g.ico(0.035, 0, 1.68, 0.2, C.amber, { d: 0, glow: 0.3 }); }
   if (H === 'straw') { g.cyl(0.38, 0.4, 0.025, 0, 1.63, 0, '#e8c468', { seg: 18, ...S }); g.cyl(0.15, 0.2, 0.15, 0, 1.65, 0, '#e8c468', { seg: 14, ...S }); g.cyl(0.2, 0.205, 0.045, 0, 1.655, 0, col, { seg: 14 }); }

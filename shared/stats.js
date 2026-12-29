@@ -1,7 +1,7 @@
 // Alle durch den Skilltree veränderbaren Werte. stat = (base + Summe add) * Produkt mult
 export const STATS = {
   // Spieler
-  moveSpeed: 5, swimSpeed: 2.6, jump: 5.2, reach: 3, carryCap: 3, pickRadius: 0.4,
+  moveSpeed: 4.4, swimSpeed: 2.6, jump: 5.2, reach: 3, carryCap: 1, pickRadius: 0.4,
   // Werkzeuge (Besitz: unlock 'tool:<id>'; Werte hier, damit Kiosk-Stufen und Skilltree beide daran drehen)
   netRadius: 1.4, netReach: 4.5, netCd: 0.7,
   suckRange: 6, suckRate: 5, suckTank: 12,        // Kanister zählt zusätzlich zur Tragekapazität
@@ -17,6 +17,8 @@ export const STATS = {
   handTime: 1,         // Faktor auf Trichterdauer
   handFoam: 1,         // Breite der grünen Zone
   handPoints: 1,
+  drinkWalk: 0.45,     // Lauftempo beim Trichtern
+  handLuck: 0,         // Chance, dass ein Handtrichter dreifach zählt
   handSeconds: 0,      // zusätzlich x Sekunden der automatischen Rate je perfektem Trichter
   comboStep: 0.05, comboMax: 1.5, // Serie sauberer Trichter
   // Fundstücke
@@ -49,5 +51,6 @@ export function computeStats(levels, nodes) {
   const s = {}; for (const k in STATS) s[k] = (STATS[k] + (add[k] || 0)) * (mult[k] || 1);
   return { stats: s, unlock };
 }
-export const withPerk = (stats, perk) => ({ ...stats, [perk.stat]: perk.op === 'add' ? stats[perk.stat] + perk.value : stats[perk.stat] * perk.value });
+/** Crew-Vorteile obendrauf: perks = Liste (oder ein einzelner) */
+export function withPerk(stats, perks) { const s = { ...stats }; for (const p of [].concat(perks)) s[p.stat] = p.op === 'add' ? s[p.stat] + p.value : s[p.stat] * p.value; return s; }
 export const nodeCost = (n, level) => Math.ceil(n.cost * (n.growth || 1) ** level);

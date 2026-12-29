@@ -10,7 +10,7 @@ const setM = (m, i, x, y, z, ry = 0, s = 1, sy = s, rx = 0, rz = 0) => m.setMatr
 
 export function createMaterials(U) {
   return {
-    solid: matte(U), ground: matte(U, { rough: 1 }), sway: matte(U, { mode: 'sway', rough: 0.95 }), reed: matte(U, { mode: 'reed', side: THREE.DoubleSide, rough: 1 }), float: matte(U, { mode: 'float', side: THREE.DoubleSide, rough: 0.7 }),
+    solid: matte(U), ground: matte(U, { rough: 1 }), sway: matte(U, { mode: 'sway', rough: 0.95 }), leaf: matte(U, { mode: 'leaf', side: THREE.DoubleSide, rough: 0.95 }), reed: matte(U, { mode: 'reed', side: THREE.DoubleSide, rough: 1 }), float: matte(U, { mode: 'float', side: THREE.DoubleSide, rough: 0.7 }),
     fabric: matte(U, { side: THREE.DoubleSide, rough: 0.9 }), gloss: matte(U, { mode: 'gloss', rough: 0.08 }),
     beam: new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.09, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false, vertexColors: true }),
   };
@@ -20,26 +20,64 @@ export function createMaterials(U) {
 const bump = (g, k, s) => { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { P.fromBufferAttribute(p, i); const f = 1 + (noise(P.x * 2.3 + s, P.y * 2.3 + P.z * 3.1 + s) - 0.5) * k; p.setXYZ(i, P.x * f, P.y * f, P.z * f); } return g; };
 const G = new Map(); const geo = (k, f) => { if (!G.has(k)) G.set(k, f()); return G.get(k); };
 const blob = (b, r, x, y, z, c, top, o = {}) => b.add(geo('blob' + (o.det ?? 1), () => { const g = bump(new THREE.IcosahedronGeometry(1, o.det ?? 1), 0.35, 3); const p = g.attributes.position, n = g.attributes.normal; g.computeVertexNormals(); for (let i = 0; i < p.count; i++) { P.fromBufferAttribute(p, i).normalize(); S.fromBufferAttribute(n, i); P.multiplyScalar(0.75).add(S.multiplyScalar(0.35)).normalize(); n.setXYZ(i, P.x, P.y, P.z); } return g; }), r, r * (o.sy ?? 0.72), r, x, y, z, c, { top, ry: x * 3 + y });
-function pineGeo(far) { // Kiefer: hoher rötlicher Stamm, Schirmkrone
-  const b = new Builder(), R = rng(far ? 3 : 5); b.cyl(0.24, 7.6, 0, 3.8, 0, '#5b3d2c', { top: '#c27a46', seg: far ? 4 : 6, taper: 0.5 });
-  const n = far ? 3 : 5; for (let i = 0; i < n; i++) { const a = i * 2.4, r = i === n - 1 ? 0 : 1.15 - i * 0.05, y = 6.3 + i * (far ? 1.3 : 0.78); const x = Math.cos(a) * r, z = Math.sin(a) * r; if (!far) b.rod([0, y - 1.2, 0], [x, y, z], 0.07, '#a5653c', { seg: 3 }); blob(b, (far ? 1.9 : 1.55) - i * 0.08 + R() * 0.2, x, y, z, '#173b2b', '#5f8f45', { det: far || i % 2 ? 0 : 1, sy: 0.74 }); }
-  return b.build();
+// Laub aus vielen kleinen Blattrauten um einen dunklen Kern; Normalen folgen der Krone, dadurch weiches Licht statt Klötze
+function leaves(b, R, [cx, cy, cz, r, sy = 0.8], n, size, y0, y1, dark, light, o = {}) {
+  const c0 = C(dark), c1 = C(light), c = new THREE.Color(), d = new THREE.Vector3(), t = new THREE.Vector3(), u = new THREE.Vector3(), nn = new THREE.Vector3(), q = new THREE.Vector3();
+  for (let i = 0; i < n; i++) {
+    const h = 1 - 2 * (i + 0.5) / n, a = i * 2.39996 + R() * 0.7, k = Math.sqrt(1 - h * h); d.set(Math.cos(a) * k, h, Math.sin(a) * k); if (h < -0.94) continue;
+    const rr = r * (0.8 + R() * 0.3); q.set(cx + d.x * rr, cy + d.y * rr * sy, cz + d.z * rr);
+    t.set(R() - 0.5, R() - 0.5 - (o.droop || 0), R() - 0.5).normalize().addScaledVector(d, 0.35).normalize(); u.copy(d).addScaledVector(t, R() * 0.5).cross(t).normalize();
+    const L = size * (0.75 + R() * 0.5), w = L * (o.w || 0.42); nn.set(q.x * 0.6, (q.y - (y0 + y1) / 2) * 0.8, q.z * 0.6).normalize().add(d).normalize(); nn.y += 0.55; nn.normalize();
+    const g = Math.min(1, Math.max(0, (q.y - y0) / (y1 - y0))) * 0.75 + (d.y * 0.5 + 0.5) * 0.25; c.copy(c0).lerp(c1, g).multiplyScalar(0.86 + R() * 0.28);
+    const A = [q.x - t.x * L / 2, q.y - t.y * L / 2, q.z - t.z * L / 2], Z = [q.x + t.x * L / 2, q.y + t.y * L / 2, q.z + t.z * L / 2], B = [q.x + u.x * w, q.y + u.y * w, q.z + u.z * w], D = [q.x - u.x * w, q.y - u.y * w, q.z - u.z * w];
+    for (const v of [A, B, Z, A, Z, D]) { b.p.push(...v); b.n.push(nn.x, nn.y, nn.z); const e = v === Z ? 1.1 : v === A ? 0.82 : 1; b.c.push(c.r * e, c.g * e, c.b * e); b.g.push(0); }
+  }
 }
-function spruceGeo(far) { const b = new Builder(); b.cyl(0.2, 1.8, 0, 0.9, 0, '#5b4030', { seg: 5 }); const n = far ? 3 : 5; for (let i = 0; i < n; i++) { const k = i / n; b.cone(2.1 * (1 - k * 0.72), 9 / n * 1.45, 0, 1.6 + k * 8.2 + 9 / n * 0.6, 0, '#12362a', { top: '#4c7f49', seg: far ? 6 : 9, ry: i * 0.7, rx: i % 2 ? 0.04 : -0.04 }); } return b.build(); }
-function leafGeo(far) { const b = new Builder(), R = rng(8); b.cyl(0.26, 3.4, 0, 1.7, 0, '#6a5440', { seg: far ? 4 : 6, taper: 0.7 }); const L = far ? [[0, 4.6, 0, 2.5]] : [[0, 5.6, 0, 2.1], [1.3, 4.3, 0.4, 1.6], [-1.1, 4.4, 0.9, 1.7], [-0.2, 4.2, -1.3, 1.6], [0.5, 3.7, 1.2, 1.3]]; L.forEach(([x, y, z, r], i) => blob(b, r + R() * 0.2, x, y, z, '#2f5a24', '#9cb84c', { sy: far ? 1 : 0.88, det: far || i < 2 ? 1 : 0 })); return b.build(); }
-function birchGeo() { const b = new Builder(); b.cyl(0.15, 6.5, 0, 3.25, 0, '#e9e4d6', { seg: 5, taper: 0.5 }); for (let i = 0; i < 5; i++) b.box(0.24, 0.12, 0.24, 0, 0.7 + i * 1.05, 0, '#3a3733', { ry: i }); for (const [x, y, z, r] of [[0, 6.7, 0, 1.2], [0.6, 5.4, 0.3, 1.15], [-0.6, 5, -0.3, 1.2], [0.1, 4.2, 0.7, 0.9]]) blob(b, r, x, y, z, '#4b7a2c', '#c0cf5e', { sy: 1.15, det: 0 }); return b.build(); }
+function crown(b, R, L, far, n, size, dark, light, o = {}) {
+  let y0 = 99, y1 = -99; for (const [, y, , r, sy = 0.8] of L) { y0 = Math.min(y0, y - r * sy); y1 = Math.max(y1, y + r * sy); }
+  const core = C(dark).lerp(C(light), 0.12), top = C(dark).lerp(C(light), 0.6);
+  for (const l of L) { blob(b, l[3] * (far ? 0.92 : 0.78), l[0], l[1], l[2], core, top, { sy: l[4] ?? 0.8, det: far ? 0 : 1 }); leaves(b, R, l, Math.round(n * l[3] * l[3]), size, y0, y1, dark, light, o); }
+}
+function pineGeo(far) { // Kiefer: hoher rötlicher Stamm, flache Nadelschirme
+  const b = new Builder(), R = rng(far ? 3 : 5); b.cyl(0.24, 7.8, 0, 3.9, 0, '#5b3d2c', { top: '#c27a46', seg: far ? 4 : 7, taper: 0.45 });
+  const L = far ? [[0.5, 6.7, 0.3, 1.7, 0.5], [-0.4, 8.3, -0.2, 1.6, 0.6]] : [[1.3, 5.9, 0.4, 1.15, 0.45], [-1.2, 6.6, 0.7, 1.25, 0.45], [0.3, 7.1, -1.2, 1.25, 0.48], [0.8, 7.9, 0.7, 1.2, 0.5], [-0.4, 8.7, -0.1, 1.3, 0.55]];
+  if (!far) for (const [x, y, z] of L) b.rod([0, y - 1.1, 0], [x * 0.8, y - 0.2, z * 0.8], 0.06, '#a5653c', { seg: 4 });
+  crown(b, R, L, far, far ? 18 : 62, far ? 0.95 : 0.62, '#2f6243', '#93b85f', { w: 0.26 }); return b.build();
+}
+function spruceGeo(far) { // Fichte: hängende Zweigkränze
+  const b = new Builder(), R = rng(21), n = far ? 6 : 11, H = 10.6; b.cyl(0.2, 2.4, 0, 1.2, 0, '#5b4030', { seg: far ? 4 : 6, taper: 0.7 }); b.cone(1.25, H - 1.9, 0, 1.5 + (H - 1.9) / 2, 0, '#14352a', { top: '#2f5f40', seg: far ? 5 : 8 });
+  const c0 = C('#1a4433'), c1 = C('#6f9c58'), c = new THREE.Color();
+  for (let i = 0; i < n; i++) { const k = i / n, r = 2.35 * (1 - k) ** 0.85 + 0.22, y = 1.5 + k * (H - 2.1), m = Math.max(5, Math.round((far ? 8 : 15) * (1 - k * 0.55)));
+    for (let j = 0; j < m; j++) { const a = j / m * 6.283 + i * 0.9 + (R() - 0.5) * 0.25, l = r * (0.84 + R() * 0.3), ca = Math.cos(a), sa = Math.sin(a), w = l * (far ? 0.42 : 0.27), dy = l * (0.34 + R() * 0.14), up = (H / n) * 1.25;
+      const A = [ca * 0.1, y + up, sa * 0.1], Z = [ca * l, y + up * 0.55 - dy, sa * l], mx = ca * l * 0.6, mz = sa * l * 0.6, my = y + up * 0.62 - dy * 0.4, B = [mx - sa * w, my - 0.12, mz + ca * w], D = [mx + sa * w, my - 0.12, mz - ca * w], N = P.set(ca, 0.75, sa).normalize(), nx = N.x, ny = N.y, nz = N.z; c.copy(c0).lerp(c1, k * 0.6 + R() * 0.25);
+      for (const v of [A, B, Z, A, Z, D]) { const e = v === Z ? 1.35 : v === A ? 0.6 : 0.95; b.p.push(...v); b.n.push(nx, ny, nz); b.c.push(c.r * e, c.g * e, c.b * e); b.g.push(0); } } }
+  b.cone(0.09, 0.9, 0, H - 0.1, 0, '#5f8f50', { seg: 4 }); return b.build();
+}
+function leafGeo(far) { // Laubbaum: Astgabel und lockere Wolkenkrone
+  const b = new Builder(), R = rng(8); b.cyl(0.27, 3.2, 0, 1.6, 0, '#5d4a39', { top: '#7a644c', seg: far ? 4 : 7, taper: 0.7 });
+  const L = far ? [[0.2, 4.6, 0.1, 2.1, 0.82], [-0.3, 6, -0.1, 1.6, 0.85]] : [[1.35, 4.2, 0.4, 1.5], [-1.3, 4.4, 0.8, 1.5], [-0.3, 4.1, -1.4, 1.45], [0.5, 5.4, 0.5, 1.7], [-0.5, 5.9, -0.4, 1.5], [0.2, 6.9, 0.1, 1.1]];
+  if (!far) for (const [x, y, z] of L.slice(0, 4)) b.rod([0, 2.6, 0], [x * 0.8, y - 0.3, z * 0.8], 0.09, '#6a5440', { seg: 5 });
+  crown(b, R, L, far, far ? 17 : 46, far ? 1.05 : 0.62, '#3c7235', '#b2cd62'); return b.build();
+}
+function birchGeo(far) { // Birke: heller Stamm, hängendes feines Laub
+  const b = new Builder(), R = rng(14); b.cyl(0.15, 7, 0, 3.5, 0, '#e9e4d6', { seg: 6, taper: 0.35 }); for (let i = 0; i < 7; i++) b.box(0.2 - i * 0.008, 0.05 + (i % 3) * 0.03, 0.2 - i * 0.008, (i % 2 - 0.5) * 0.06, 0.5 + i * 0.62, 0.02, '#3a3733', { ry: i * 1.3 });
+  const L = [[0.7, 4.3, 0.3, 0.95, 1.25], [-0.65, 4.9, -0.35, 1, 1.2], [0.15, 5.7, 0.55, 1.05, 1.1], [0, 6.9, -0.1, 0.95, 1.2]]; for (const [x, y, z] of L) b.rod([0, y - 0.9, 0], [x * 0.8, y, z * 0.8], 0.035, '#d8d2c2', { seg: 4 });
+  crown(b, R, L, far, far ? 24 : 58, far ? 0.7 : 0.42, '#5b8c3a', '#d3e07c', { droop: 0.7, w: 0.36 }); return b.build();
+}
+function woodLeaf() { const b = new Builder(), R = rng(31), L = [[0, 3.4, 0, 3, 1.05], [0.5, 7, 0.2, 2.3, 0.95]]; b.cyl(0.2, 1.6, 0, 0.4, 0, '#4b3c30', { seg: 3 }); for (const l of L) blob(b, l[3] * 0.95, l[0], l[1], l[2], '#2a5232', '#6f9c4c', { sy: l[4], det: 0 }); for (const l of L) leaves(b, R, l, 20, 1.7, 0, 9.2, '#2d5a34', '#98b957', { w: 0.45 }); return b.build(); }
+function woodSpruce() { const b = new Builder(); for (let i = 0; i < 5; i++) { const k = i / 5; b.cone(2.3 * (1 - k * 0.78), 3.6, 0, 2.2 + k * 9.4, 0, '#1c4632', { top: '#5b8b52', seg: 6, ry: i * 0.8, rx: i % 2 ? 0.05 : -0.05 }); } return b.build(); }
 function reedGeo() { const b = new Builder(), R = rng(11); for (let i = 0; i < 16; i++) { const x = (R() - 0.5) * 1.8, z = (R() - 0.5) * 1.3, h = 1.5 + R() * 1.1, a = R() * 6.28, w = 0.05 + R() * 0.03, lx = (R() - 0.5) * 0.7, lz = (R() - 0.5) * 0.6; const c = C('#5f7d35').lerp(C('#b3a552'), R() * 0.85); b.tri([x - Math.cos(a) * w, -0.9, z - Math.sin(a) * w], [x + Math.cos(a) * w, -0.9, z + Math.sin(a) * w], [x + lx, h, z + lz], c); if (i % 6 === 0) { b.cyl(0.05, 0.3, x + lx * 0.45, h * 0.85, z + lz * 0.45, '#5a3520', { seg: 3 }); } } return b.build(); }
 function lilyGeo() { const b = new Builder(), R = rng(2); for (let i = 0; i < 6; i++) { const a = i * 2.39, r = Math.sqrt(i) * 0.62, s = 0.3 + R() * 0.2, x = Math.cos(a) * r, z = Math.sin(a) * r, c = C('#3f7a3a').lerp(C('#86a545'), R()); for (let k = 0; k < 6; k++) { const u = a + 0.3 + k * 0.98, v = u + 0.98; b.tri([x, 0.05, z], [x + Math.cos(v) * s, 0.06, z + Math.sin(v) * s], [x + Math.cos(u) * s, 0.06, z + Math.sin(u) * s], c); } if (i % 3 === 0) for (let k = 0; k < 6; k++) { const u = k * 1.047; b.tri([x, 0.08, z], [x + Math.cos(u) * 0.17, 0.2, z + Math.sin(u) * 0.17], [x + Math.cos(u + 0.9) * 0.13, 0.24, z + Math.sin(u + 0.9) * 0.13], i ? '#fff3ea' : '#ffc4d6'); if (i % 3 === 0) b.ball(0.05, x, 0.14, z, '#f5b700', { det: 0 }); } } return b.build(); }
-function bushGeo() { const b = new Builder(); blob(b, 1, 0, 0.55, 0, '#2c5526', '#8aa945'); blob(b, 0.7, 0.9, 0.35, 0.2, '#2c5526', '#9fb350', { det: 0 }); return b.build(); }
+function bushGeo() { const b = new Builder(); crown(b, rng(6), [[0, 0.55, 0, 1, 0.75], [0.9, 0.35, 0.2, 0.7, 0.75]], false, 72, 0.34, '#3a6e33', '#a8c45c'); return b.build(); }
 export function duckGeo(head = '#1f6b4a') { const b = new Builder(); b.ball(0.2, 0, 0.06, 0, '#8a7a68', { sz: 1.6, sy: 0.75 }).ball(0.1, 0, 0.27, 0.27, head).box(0.07, 0.03, 0.12, 0, 0.25, 0.4, '#f0a52e').cyl(0.06, 0.05, 0, 0.17, 0.25, '#f4efe2', { seg: 6 }).ball(0.1, 0, 0.13, -0.3, '#e9e2d2', { sz: 1.4, sy: 0.5, det: 0 }); return b.build(); }
 function swanGeo() { const b = new Builder(); const w = '#fbf7ee'; b.ball(0.42, 0, 0.14, 0, w, { sz: 1.65, sy: 0.75, det: 2 }).ball(0.3, 0, 0.36, -0.28, w, { sz: 1.6, sy: 0.7, rx: 0.35 }); const n = [[0, 0.3, 0.5], [0, 0.62, 0.72], [0, 0.95, 0.66], [0, 1.16, 0.58], [0, 1.2, 0.72]]; for (let i = 0; i < 4; i++) b.rod(n[i], n[i + 1], 0.075 - i * 0.008, w, { seg: 7 }); b.ball(0.1, 0, 1.2, 0.76, w, { sz: 1.25 }).cone(0.045, 0.2, 0, 1.17, 0.94, RED_, { rx: Math.PI / 2, seg: 6 }).box(0.06, 0.05, 0.07, 0, 1.23, 0.86, '#222'); return b.build(); }
 const RED_ = '#e4672e';
 
 // Baum-Streuer; near/far-LOD statisch nach Abstand vom Ursprung
 function forest(grp, mats, height, spots, near) {
-  const kinds = { pine: [() => pineGeo(false), () => pineGeo(true)], spruce: [() => spruceGeo(false), () => spruceGeo(true)], leaf: [() => leafGeo(false), () => leafGeo(true)], birch: [birchGeo, birchGeo] };
-  const lists = {}; for (const s of spots) { const f = Math.hypot(s.x, s.z - 10) > near ? 1 : 0; (lists[s.k + (s.k === 'birch' ? 0 : f)] ||= []).push(s); }
-  for (const key in lists) { const l = lists[key], f = +key.at(-1), k = key.slice(0, -1), m = new THREE.InstancedMesh(geo(key, kinds[k][f]), mats.sway, l.length); m.geometry.userData.shared = true; m.userData.shared = true;
+  const kinds = { pine: [() => pineGeo(false), () => pineGeo(true)], spruce: [() => spruceGeo(false), () => spruceGeo(true)], leaf: [() => leafGeo(false), () => leafGeo(true)], birch: [() => birchGeo(false), () => birchGeo(true)] };
+  const lists = {}; for (const s of spots) { const f = Math.hypot(s.x, s.z - 10) > near * 0.8 ? 1 : 0; (lists[s.k + f] ||= []).push(s); }
+  for (const key in lists) { const l = lists[key], f = +key.at(-1), k = key.slice(0, -1), m = new THREE.InstancedMesh(geo(key, kinds[k][f]), mats.leaf, l.length); m.geometry.userData.shared = true; m.userData.shared = true;
     l.forEach((s, i) => { setM(m, i, s.x, height(s.x, s.z) - 0.15, s.z, s.r, s.s, s.s * (0.9 + (s.r % 0.3))); const v = 0.82 + (s.r * 7.3 % 1) * 0.36; m.setColorAt(i, COL.setRGB(v * (0.95 + (s.r * 3.1 % 1) * 0.18), v, v * 0.92)); }); m.userData.full = l.length; m.userData.veg = f ? 1 : 0.5; m.frustumCulled = false; m.receiveShadow = false; grp.add(m); }
 }
 function scatter(grp, mat, key, g, list, height, veg = 1) { if (!list.length) return null; const m = new THREE.InstancedMesh(geo(key, g), mat, list.length); m.userData.shared = true; list.forEach((s, i) => { setM(m, i, s.x, s.y ?? height(s.x, s.z), s.z, s.r, s.s, s.sy ?? s.s); const v = 0.85 + (s.r * 5.7 % 1) * 0.3; m.setColorAt(i, COL.setRGB(v, v, v)); }); m.userData.full = list.length; m.userData.noRefl = key === 'lily' || key === 'bush' || key === 'reed'; m.userData.veg = veg; m.frustumCulled = false; grp.add(m); return m; }
@@ -77,13 +115,16 @@ function plant(L, mats, R, { trees, near = 70, mix, clear = () => false, reeds, 
   scatter(L.grp, mats.reed, 'reed', reedGeo, Re, L.height);
   const Li = []; g = 0; while (Li.length < lilies && g++ < lilies * 9) { const a = R() * 360; if (noise(a * 0.07, 13) < 0.5 || !reedMask(a)) continue; const [x, z] = L.at(a, -5.5 - R() * 4); Li.push({ x, z, y: W, r: R() * 6.28, s: 0.8 + R() * 0.6 }); }
   Li0.push(...Li); scatter(L.grp, mats.float, 'lily', lilyGeo, Li, L.height);
-  const Bu = []; while (Bu.length < bushes && g++ < 9999) { const a = R() * 360, d = 3 + R() * 12, [x, z] = L.at(a, d); if (!clear(x, z, a, d)) Bu.push({ x, z, r: R() * 6.28, s: 0.7 + R() * 1.1 }); } scatter(L.grp, mats.sway, 'bush', bushGeo, Bu, L.height);
+  const Bu = []; while (Bu.length < bushes && g++ < 9999) { const a = R() * 360, d = 3 + R() * 12, [x, z] = L.at(a, d); if (!clear(x, z, a, d)) Bu.push({ x, z, r: R() * 6.28, s: 0.7 + R() * 1.1 }); } scatter(L.grp, mats.leaf, 'bush', bushGeo, Bu, L.height);
 }
 // Geschlossene Waldkulisse: gezackte Bänder hinter den Einzelbäumen
 function backdrop(L, mats, R, open, rows = [[34, 9], [62, 13], [100, 17]]) {
-  const pos = [], col = [], nor = [], gl = [], lo = C('#1d3a2a'), hi = C('#4f7d42'), c = new THREE.Color();
-  rows.forEach(([d, h], ri) => { const N = Math.round(420 + ri * 90); let p = null; for (let i = 0; i <= N; i++) { const a = (i % N) / N * 360, o = open(a, d), [x, z] = L.at(a, d + noise(i * 0.13, ri) * 8), y = L.height(x, z) - 1; const spike = i % N % 2 ? 1 - R() * 0.16 : 0.74 + R() * 0.12, hh = h * (0.72 + noise(a * 0.11 + ri * 9, 2) * 0.4) * spike * (1 - o); const q = [x, y, z, hh, 0.85 + R() * 0.3]; if (p && hh > 0.5 && p[3] > 0.5) { const nx = -x, nz = -z, l = Math.hypot(nx, nz), v = [[p, 0], [p, 1], [q, 0], [q, 0], [p, 1], [q, 1]]; for (const [w, k] of v) { pos.push(w[0], w[1] + w[3] * k, w[2]); nor.push(nx / l * 0.7, 0.7, nz / l * 0.7); c.copy(lo).lerp(hi, k * 0.9).multiplyScalar(w[4]); col.push(c.r, c.g, c.b); gl.push(0); } } p = q; } });
+  const pos = [], col = [], nor = [], gl = [], lo = C('#1f3f2c'), hi = C('#2f5a38'), c = new THREE.Color();
+  rows.forEach(([d, h], ri) => { const N = Math.round(420 + ri * 90); let p = null; for (let i = 0; i <= N; i++) { const a = (i % N) / N * 360, o = open(a, d), [x, z] = L.at(a, d + noise(i * 0.13, ri) * 8), y = L.height(x, z) - 1; const spike = i % N % 2 ? 1 - R() * 0.16 : 0.74 + R() * 0.12, hh = h * (0.72 + noise(a * 0.11 + ri * 9, 2) * 0.4) * spike * 0.55 * (1 - o); const q = [x, y, z, hh, 0.85 + R() * 0.3]; if (p && hh > 0.5 && p[3] > 0.5) { const nx = -x, nz = -z, l = Math.hypot(nx, nz), v = [[p, 0], [p, 1], [q, 0], [q, 0], [p, 1], [q, 1]]; for (const [w, k] of v) { pos.push(w[0], w[1] + w[3] * k, w[2]); nor.push(nx / l * 0.7, 0.7, nz / l * 0.7); c.copy(lo).lerp(hi, k * 0.9).multiplyScalar(w[4]); col.push(c.r, c.g, c.b); gl.push(0); } } p = q; } });
   const g = new THREE.BufferGeometry(); for (const [k, a, n] of [['position', pos, 3], ['normal', nor, 3], ['color', col, 3], ['aGlow', gl, 1]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, n)); const m = new THREE.Mesh(g, mats.fabric); m.frustumCulled = false; L.grp.add(m);
+  // Davor dichter Waldrand aus einfachen Bäumen, damit die Kulisse nicht wie eine Wand wirkt
+  const A = [], B = []; rows.forEach(([d, h], ri) => { const N = Math.round(190 + ri * 35); for (let i = 0; i < N; i++) { const a = (i + R() * 0.8) / N * 360, dd = d - 2.5 + R() * 5; if (open(a, dd) > 0.4) continue; const [x, z] = L.at(a, dd), k = noise(a * 0.09 + ri * 5, 7); (k + R() * 0.3 > 0.68 ? B : A).push({ x, z, r: R() * 6.28, s: h / 10 * (0.82 + R() * 0.42) }); } });
+  for (const [key, g2, l] of [['woodA', woodLeaf, A], ['woodB', woodSpruce, B]]) { const w = scatter(L.grp, mats.leaf, key, g2, l, (x, z) => L.height(x, z) - 0.6); if (w) { w.userData.veg = 0.4; l.forEach((t, i) => { const v = 0.8 + (t.r * 5.7 % 1) * 0.4, u = t.r * 3.3 % 1; w.setColorAt(i, COL.setRGB(v * (0.85 + u * 0.35), v, v * (0.95 - u * 0.15))); }); } }
 }
 // Enten und Schwäne ziehen kleine Kreise
 function birds(grp, mats, wave, ducks, swans) {

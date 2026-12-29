@@ -2,7 +2,7 @@
 import { buildWorld, newBody, stepBody, findFree, climb, EYE } from './gameplay/physics.js';
 import { BUFFS, TOOLS, WATER_Y } from '../../shared/defs.js';
 const TOOL_IDS = TOOLS.map((t) => t.id);
-const RUN_MAX = 12;   // m/s mit Anlauf
+const RUN_MAX = 9.5;   // m/s mit Anlauf
 const FWD = ['KeyW', 'ArrowUp'], BACK = ['KeyS', 'ArrowDown'], LEFT = ['KeyA', 'ArrowLeft'], RIGHT = ['KeyD', 'ArrowRight'];
 
 export function createPlayer({ store, camera, dom, wave = () => WATER_Y, onSplash = () => {}, onStep = () => {}, onLand = () => {}, onBomb = () => {}, onStand = () => {} }) {
@@ -50,7 +50,7 @@ export function createPlayer({ store, camera, dom, wave = () => WATER_Y, onSplas
       const fast = store.buffLeft?.('ruhe') > 0 ? { ...store.stats, moveSpeed: store.stats.moveSpeed * BUFFS.ruhe.value } : store.stats;
       // Arschbombe: vom Dach in den See. Drehung und C (Anhocken) geben Haltungsnoten.
       if (body.ground || body.mantle) air = body.y > 2 && !body.mantle ? { spin: 0, tuck: 0, t: 0 } : null; else if (air) { air.t += dt; if (inp.dive) air.tuck += dt; }
-      stepBody(body, inp, dt, { world, stats: fast, wave, slow: p.drinking ? 0.45 : p.sucking ? 0.8 : 1 + run * boost, gravity: world.act >= 5 ? 7 : 15 });
+      stepBody(body, inp, dt, { world, stats: fast, wave, slow: p.drinking ? store.stats.drinkWalk : p.sucking ? 0.8 : 1 + run * boost, gravity: world.act >= 5 ? 7 : 15 });
       if (body.splash && air) { onBomb(Math.max(1, Math.min(10, 3 + air.spin / (Math.PI * 2) * 2.5 + Math.min(2, air.tuck * 4) + Math.random() * 1.5))); air = null; }
       if (body.splash) onSplash(body.splash); else if (wasSwim && body.mode !== 'swim') onSplash(0.4);
       if (body.landed > 2) { dip = Math.min(0.16, body.landed * 0.022); onLand(body.landed); }
