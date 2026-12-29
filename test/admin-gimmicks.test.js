@@ -78,3 +78,11 @@ test('Truhe: nur tief getaucht, einmal je Akt, bleibt nach dem Speichern leer', 
   open(-5); assert.equal(g.state.legends, 2); open(-5); assert.equal(g.state.legends, 2);
   const h = createGame({ save: g.serialize() }); assert.deepEqual(h.state.truhen, [1]);
 });
+
+test('Admin: Akt normal beginnen setzt Baum, Geld, Uhr und Fabrik eines echten Teams', () => {
+  for (const a of [2, 3, 4, 5]) {
+    const g = createGame({ seed: 3 }), p = g.join('max', 'a'), s = LAY.start[a]; g.admin(p, { do: 'preset', act: a }, LAY); assert.equal(g.admin(p, { do: 'start', act: a }, LAY), null);
+    assert.equal(g.state.act, a); assert.equal(g.state.total, ACTS[a - 2].goal); assert.deepEqual(g.state.levels, s.levels); assert.equal(g.state.buildings.length, s.b.length); assert.ok(g.state.rt >= s.rt); assert.equal(g.state.pfand, s.geld[1]);
+    run(g, 180); assert.ok(g.state.rate > 0.3, `Akt ${a} ${g.state.rate}`); if (a === 5) assert.ok(g.shownRate < 250, String(g.shownRate));
+  }
+});

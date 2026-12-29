@@ -27,7 +27,11 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     const ok = c.filter((e) => !e.lack.length && !e.idle.length && e.low > 0.99 && e.placed === e.list.b.length).sort((a, b) => b.rate - a.rate)[0];
     for (const e of c) console.log(`Akt ${act} Seed ${e.seed}: ${e.placed} Teile, ${e.pontons} Pontons, ${e.rate.toFixed(1)}/s, Versorgung ${e.low.toFixed(2)}, fehlt ${e.lack.join(' ') || 'nichts'}, leere Bänder ${e.idle.length} ${e.idle.slice(0, 4).join('; ')}`);
     if (!ok) throw new Error(`Akt ${act}: kein brauchbarer Stand`);
-    out[act] = ok.list; console.log(`  -> Seed ${ok.seed} ${JSON.stringify(ok.mach)}`);
+    const { pontons, b } = ok.list; out[act] = { pontons, b }; console.log(`  -> Seed ${ok.seed} ${JSON.stringify(ok.mach)}`);
   }
+  // Echter Einstieg in Akt n = Stand des Bots mit mittlerer Spielzeit am Ende von Akt n-1
+  const mid = [...runs].filter((R) => R.won).sort((a, b) => a.time - b.time)[Math.floor(runs.length / 2)]; out.start = {};
+  for (const act of [2, 3, 4, 5]) out.start[act] = mid.snap[act - 1];
+  console.log(`Einstiege aus Seed ${mid.seed}: ${[2, 3, 4, 5].map((a) => `Akt ${a} ${Math.round(out.start[a].rt / 60)} min`).join(', ')}`);
   fs.writeFileSync(new URL('../server/demo-fabriken.json', import.meta.url), JSON.stringify(out) + '\n');
 }

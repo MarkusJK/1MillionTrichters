@@ -283,7 +283,7 @@ export function simulate({ seed = 1, players = 4, builders = 2, place = 1.5, ski
     if (S.act !== lastAct || S.won) {
       R.acts.push(T()); R.rates.push(S.rate + R.hand[lastAct - 1] / Math.max(1, T() - (R.acts.at(-2) || 0))); say(`===== Akt ${lastAct} fertig, ${fmt(S.total)} Trichter, Rate ${S.rate.toFixed(2)}/s, ${fmt(S.pps)} P/s, ${S.buildings.length} Gebäude`);
       R.loo.push(looLow / ticks); R.pow.push(powLow / ticks); looLow = powLow = ticks = 0;
-      R.snap[lastAct] = { pontons: S.pontons.map((p) => [...p]), b: S.buildings.map((m) => [m.b, m.x, m.z, m.r, m.lv, ...(m.filter ? [m.k] : [])]) }; R.purse.push([S.points, S.pfand, S.legends].map(Math.round)); lastAct = S.act;
+      R.snap[lastAct] = { pontons: S.pontons.map((p) => [...p]), b: S.buildings.map((m) => [m.b, m.x, m.z, m.r, m.lv, ...(m.filter ? [m.k] : [])]), levels: { ...S.levels }, shop: { ...S.shop }, rt: Math.round(S.rt), geld: [S.points, S.pfand, S.legends].map(Math.round) }; R.purse.push([S.points, S.pfand, S.legends].map(Math.round)); lastAct = S.act;
     }
     if (T() > next) {
       next += 300; const f = S.flow;

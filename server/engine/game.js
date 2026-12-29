@@ -709,6 +709,14 @@ export function createGame({ seed = 1, save = null, nodes = TREE, shop = SHOP } 
         if (m.do === 'preset') { setLevels(p, treeTo(a)); setShop(p, shopTo(a)); if (layouts[a]) setFactory(layouts[a]); state.points += [0, 5e3, 5e4, 5e5, 5e6][a - 1]; state.pfand += [50, 1e3, 2e4, 2e5, 5e6][a - 1]; state.legends += 5 * a; }
         return null;
       }
+      case 'start': { // Akt so beginnen, wie ein normales Team dort ankommt
+        const a = m.act, s = layouts.start?.[a]; if (!s) return 'Diesen Akt gibt es nicht.';
+        if (a < state.act) return 'Zurück geht nur über „Vor dem Schummeln“ oder ein neues Spiel.';
+        state.total = ACTS[a - 2].goal; state.won = false; state.nextEvent += Math.max(0, s.rt - state.rt); state.rt = Math.max(state.rt, s.rt); state.boost = 1; shown = null; state.rate = 0;
+        if (a !== state.act) setAct(a);
+        setLevels(p, { ...s.levels }); setShop(p, { ...s.shop }); setFactory({ pontons: s.pontons, b: s.b }); [state.points, state.pfand, state.legends] = s.geld;
+        return null;
+      }
       case 'tree': setLevels(p, m.scope === 'reset' ? {} : treeTo(m.scope === 'all' ? ACTS.length : state.act)); return null;
       case 'shop': setShop(p, m.scope === 'reset' ? {} : shopTo(m.scope === 'all' ? ACTS.length : state.act)); return null;
       case 'pontons': { const n = m.n === undefined ? 3 : m.n; if (!Number.isInteger(n) || n < 1) return 'Wie viele denn?'; for (let i = 0; i < n && state.pontonCredit.length < 28; i++) state.pontonCredit.push(0); send(null, deckMsg()); return null; }

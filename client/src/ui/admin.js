@@ -11,7 +11,8 @@ export function adminPanel({ store, send, play }) {
   const later = ACTS.filter((a) => a.id >= store.act);
   return h('div.sheet.admin', null, h('h2', null, 'Admin'),
     h('p', null, 'Gilt sofort für alle an Bord. Vor dem ersten Schummeln wird der Spielstand gesichert.'),
-    row('Komplett vorspulen: Akt, ganzer Baum, fertige Fabrik', ...later.map((a) => b(`Akt ${a.id}: ${a.name}`, { do: 'preset', act: a.id }, a.id === 5 ? '.main' : ''))),
+    row('Akt normal beginnen, wie ein Team dort ankommt', ...later.filter((a) => a.id > 1).map((a) => b(`Akt ${a.id}: ${a.name}`, { do: 'start', act: a.id }, a.id === 5 ? '.main' : ''))),
+    row('Endstand ansehen: alle Upgrades, fertige Fabrik', ...later.map((a) => b(`Akt ${a.id}: ${a.name}`, { do: 'preset', act: a.id }))),
     row('Punkte', ...[1e3, 1e5, 1e7].map((n) => b('+' + fmt(n), { do: 'give', cur: 'points', n }))),
     row('Pfand', ...[1e2, 1e4, 1e6].map((n) => b(`+${fmt(n)} €`, { do: 'give', cur: 'pfand', n }))),
     row('Legenden', ...[5, 50].map((n) => b('+' + n, { do: 'give', cur: 'legends', n }))),
