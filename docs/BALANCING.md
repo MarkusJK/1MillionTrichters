@@ -4,7 +4,7 @@
 
 ## Stand nach dem ersten Praxistest (Markus, Akt 1)
 Start mit 1 Dose, erste Trageplätze billig im Skilltree. Lauftempo 4,4 m/s, Obergrenze 10 m/s auch im Sprint. Pontons ab Akt 2, 140 €, je Stück +28 %. Crew mit eigenen Rollen.
-Bots: 4 Spieler 4:40–4:48, 1 bis 8 Spieler 4:38–4:48. Verbaut sich ein Team in Akt 5 (Schlüsselmaschine fehlt), 5:30: Dann hebt die Regie zusätzlich die Automatentrichter an.
+Bots: 4 Spieler 4:40–4:48, 1 bis 8 Spieler rund 4:30 bis 4:50. Verbaut sich ein Team in Akt 5 (Schlüsselmaschine fehlt), 5:30: Dann hebt die Regie zusätzlich die Automatentrichter an.
 
 ## Kurve (4 Spieler, Seeds 1 bis 6)
 | Akt | Ziel gesamt | Ende | Trichter/s am Ende | Handanteil | Vorgabe |

@@ -92,7 +92,7 @@ function sub(b, inp, dt, env) {
 
   if (swim) {
     const surf = env.wave(b.x, b.z), diving = inp.dive || (inp.f > 0 && b.pitch < -0.65);
-    const want = surf - FLOAT - (diving ? (b.deep = Math.min(w.act >= 5 ? 1.6 : 3.2, (b.deep || 0.8) + dt * 2.2)) : (b.deep = 0)) + (inp.jump ? 0.12 : 0);
+    const want = surf - FLOAT - (diving ? (b.deep = Math.min(w.act >= 5 ? 1.6 : 5.9, (b.deep || 0.8) + dt * 2.8)) : (b.deep = 0)) + (inp.jump ? 0.12 : 0);
     b.vy += ((want - b.y) * 14 - b.vy * 5) * dt; b.vy = clamp(b.vy, -4, 4);
     b.y += b.vy * dt;
     const hit = hullBlock(b, w);

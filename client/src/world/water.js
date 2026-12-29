@@ -39,7 +39,7 @@ export function createWater(U) {
         sd=mix(sd,60.,min(1.,step(1000.,sd)+step(uDisc,1000.)));
         vec4 dt=texture2D(uSdf,(p-vec2(${SDF.x0}.,${SDF.z0}.))/${SDF.size}.); float hull=min(mix(dt.r,dt.g,uMorph),sdBox(p,vec2(0.,-4.7),vec2(5.05,4.5)));
         float fN=texture2D(uNoise,q*.11+uTime*vec2(.012,.01)).r, fF=texture2D(uNoise,q*.5-uTime*vec2(.02,.03)).a;
-        float ndv=max(dot(N,V),0.); float fres=.025+.975*pow(1.-ndv,5.); fres=min(fres,.93);
+        float ndv=max(dot(N,V),0.); float fres=.025+.975*pow(max(1.-ndv,0.),5.); fres=min(fres,.93);
         float shal=exp(-max(sd,0.)*.16);
         vec3 body=mix(uDeep,uShallow,clamp(shal*.9+.10+(wind-.5)*.18+vH*1.2,0.,1.));
         body+=uShallow*uSunCol*.22*pow(max(dot(-V,normalize(uSunDir+vec3(0.,-.3,0.))),0.),3.)*(.6+4.*max(vH,0.));

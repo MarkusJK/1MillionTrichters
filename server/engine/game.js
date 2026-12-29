@@ -575,7 +575,7 @@ export function createGame({ seed = 1, save = null, nodes = TREE, shop = SHOP } 
       if (m.id === 'bombe') return bombe(p, m);
       if (m.id === 'truhe') {
         const t = TRUHEN[state.act]; if (!t || state.truhen.includes(state.act)) return;
-        if (!near(p, t[0], t[1], 3.5) || p.y > -3.8) return error(p.id, 'Tiefer tauchen. Taste C.');
+        if (!near(p, t[0], t[1], 3.5) || p.y > -6.3) return error(p.id, 'Tiefer tauchen. Taste C.');
         state.truhen.push(state.act); state.legends += 2; state.points += reward();
         return say('truhe', `${nameOf(p)} hebt eine versunkene Truhe. +2 Legenden und Punkte für alle.`, { pid: p.id, x: t[0], z: t[1] });
       }

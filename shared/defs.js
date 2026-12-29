@@ -42,7 +42,7 @@ export const GIMMICKS = [
   { id: 'liege3', name: 'Liegestuhl', x: 1.9, y: ROOF.y, z: -1.7, r: 0.5, yaw: 0.1 },
 ];
 // Seegrund und je Akt eine versunkene Truhe (einmal zu heben, Akt 5 hat keinen Grund)
-export const BED_Y = -4.8;
+export const BED_Y = -7.5;
 export const TRUHEN = { 1: [14, 17], 2: [-19, 14], 3: [23, -7], 4: [-31, 22] };
 export const GRILL = { ready: 10, burnt: 20, gone: 45 };           // Sekunden auf dem Rost
 export const BUFFS = { wurst: { name: 'Gute Grundlage', dur: 120, stat: 'handPoints', value: 1.15, text: '+15 % Handpunkte' }, ruhe: { name: 'Ausgeruht', dur: 180, stat: 'moveSpeed', value: 1.2, text: '+20 % Tempo' } };

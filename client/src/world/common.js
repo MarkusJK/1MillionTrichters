@@ -125,15 +125,15 @@ const DECK_FRAG = `
    float rnd=fract(sin((id+sec*31.)*12.9898)*43758.5453); float seg=floor((a.y+rnd*7.)/4.); float r2=fract(sin((id+seg*17.3+sec*7.)*78.233)*12543.7);
    float gr=texture2D(uNoise,vec2(a.x*1.9+rnd*3.,a.y*.11+r2)).a; float gr2=texture2D(uNoise,p*.045).r;
    vec3 lo=vec3(.39,.185,.075),hi=vec3(.60,.335,.155);
-   if(sec==1.){ lo=vec3(.50,.29,.125); hi=vec3(.70,.46,.235); } else if(sec==2.){ lo=vec3(.30,.115,.055); hi=vec3(.47,.215,.105); }
-   else if(sec==3.){ lo=vec3(.335,.255,.18); hi=vec3(.50,.405,.30); } else if(sec==4.){ lo=vec3(.44,.23,.095); hi=vec3(.62,.38,.18); }
+   if(sec==1.){ lo=vec3(.445,.235,.10); hi=vec3(.645,.39,.185); } else if(sec==2.){ lo=vec3(.345,.155,.065); hi=vec3(.54,.285,.13); }
+   else if(sec==3.){ lo=vec3(.375,.215,.11); hi=vec3(.57,.36,.195); } else if(sec==4.){ lo=vec3(.42,.215,.09); hi=vec3(.61,.365,.17); }
    vec3 w=mix(lo,hi,r2*.75+rnd*.25); w=mix(w,vec3(.50,.38,.25),smoothstep(.45,.75,gr2)*.3); w*=.72+gr*.56;
-   vec2 mp=vec2(p.x,p.y-4.)/8.; vec2 mi=floor(mp),ml=fract(mp)*8.; float mh=fract(sin(dot(mi,vec2(41.3,17.9)))*2843.7); if(!pt) w*=1.+(mh-.5)*.16*step(1.,sec);
+   vec2 mp=vec2(p.x,p.y-4.)/8.; vec2 mi=floor(mp),ml=fract(mp)*8.; float mh=fract(sin(dot(mi,vec2(41.3,17.9)))*2843.7); if(!pt) w*=1.+(mh-.5)*.09*step(1.,sec);
    float e=abs(fract(px)-.5); float gap=smoothstep(.465-fw,.48,e)*clamp(.16/fw,0.,1.);
    vec2 g=abs(fract(p+.5)-.5); vec2 gl=1.-smoothstep(vec2(.011),vec2(.011)+fwp*1.5,g);
    float jz=abs(fract((a.y+rnd*7.)/4.+.5)-.5)*4.; float joint=1.-smoothstep(.008,.008+fz*1.5,jz);
    float sy=abs(fract(a.y+.5)-.5)-.05; vec2 s2=vec2(abs((fract(px)-.5)*.25)-.06,sy); float screw=(1.-smoothstep(.009,.013+fz,length(s2)))*clamp(.02/fz,0.,1.);
-   w*=1.-.62*gap; w*=1.-.36*max(gl.x,gl.y); w*=1.-.5*joint; w=mix(w,vec3(.13,.09,.06),screw*.8);
+   w*=1.-.62*gap; w*=1.-.24*max(gl.x,gl.y); w*=1.-.5*joint; w=mix(w,vec3(.13,.09,.06),screw*.8);
    float wear=smoothstep(.30,.62,texture2D(uNoise,p*.23).r*.6+gr*.4); vec3 paint=vec3(.86,.78,.58);
    // Laufweg in der Mitte und zwei Querwege: rutschhemmend abgesetzt, gestrichelter Rand
    float lane=step(abs(p.x),1.)*step(9.,p.y); float cl=max(step(abs(p.y-19.),1.),step(abs(p.y-41.),1.))*step(1.,sec)*step(abs(p.x),30.);
@@ -143,18 +143,18 @@ const DECK_FRAG = `
    float ez=cl<.5?0.:1.-smoothstep(.035,.035+fwp.y,min(abs(abs(p.y-19.)-.93),abs(abs(p.y-41.)-.93))); ez*=step(.35,fract(p.x*.5))*(1.-lane);
    w=mix(w,paint,max(ex,ez)*(.30+.4*wear));
    if(sec>=1.&&!pt){ // Luke in einzelnen Zellen
-     vec2 ce=floor(p),cf=fract(p)-.5; float ch=fract(sin(dot(ce,vec2(12.98,78.23)))*43758.5); if(ch<.009&&lanes<.5){ float bx=max(abs(cf.x),abs(cf.y)); float tr=step(.5,fract((cf.x+cf.y)*7.))*step(.5,fract((cf.x-cf.y)*7.)); vec3 st=vec3(.20,.225,.23)*(1.+.35*tr*(1.-far)); st=mix(st,vec3(.09,.09,.09),smoothstep(.37,.385,bx)); w=mix(w,st,1.-smoothstep(.41,.415+fwp.x,bx)); } }
+     vec2 ce=floor(p),cf=fract(p)-.5; float ch=fract(sin(dot(ce,vec2(12.98,78.23)))*43758.5); if(ch<.004&&lanes<.5){ float bx=max(abs(cf.x),abs(cf.y)); float tr=step(.5,fract((cf.x+cf.y)*7.))*step(.5,fract((cf.x-cf.y)*7.)); vec3 st=vec3(.20,.225,.23)*(1.+.35*tr*(1.-far)); st=mix(st,vec3(.09,.09,.09),smoothstep(.37,.385,bx)); w=mix(w,st,1.-smoothstep(.41,.415+fwp.x,bx)); } }
    if(sec>=2.&&!pt){ // Modulfugen, Eckwinkel, Schrift
-     vec2 md=min(ml,8.-ml); float seam=1.-smoothstep(.022,.022+max(fwp.x,fwp.y)*1.2,min(md.x,md.y)); w*=1.-.55*seam;
-     float cor=step(max(md.x,md.y),.95)*step(.16,min(md.x,md.y))*(1.-smoothstep(.24,.24+fwp.x,min(md.x,md.y))); w=mix(w,paint,cor*(.22+.35*wear)*(1.-lanes));
+     vec2 md=min(ml,8.-ml); float seam=1.-smoothstep(.022,.022+max(fwp.x,fwp.y)*1.2,min(md.x,md.y)); w*=1.-.26*seam;
+     float cor=step(max(md.x,md.y),.95)*step(.16,min(md.x,md.y))*(1.-smoothstep(.24,.24+fwp.x,min(md.x,md.y))); w=mix(w,paint,cor*(.12+.25*wear)*(1.-lanes));
      if(mod(mi.x+mi.y,2.)>.5&&lanes<.5){ vec2 tu=vec2((5.6-ml.x)/3.2,(ml.y-.45)/.8); if(tu.x>0.&&tu.x<1.&&tu.y>0.&&tu.y<1.){ float n=mod(mi.x*3.+mi.y*5.+80.,8.); vec2 tc=vec2((mod(n,2.)+tu.x)*.5,1.-(floor(n*.5)+1.-tu.y)*.125); w=mix(w,paint,texture2D(uStencil,tc).r*(.28+.42*wear)); } } }
    // Stahlnaht mit Bolzen zwischen den Ausbaustufen
    float sd=min(min(abs(d0),abs(d1)),min(abs(d2),abs(d3))); float al=min(abs(d0),min(abs(d1),min(abs(d2),abs(d3))));
-   float strip=(1.-smoothstep(.075,.075+max(fwp.x,fwp.y),sd))*step(.2,ed); vec2 bo=abs(fract(p*2.)-.5)*.5; float bolt=1.-smoothstep(.016,.022+max(fwp.x,fwp.y),length(vec2(al,min(bo.x,bo.y))+0.));
+   float strip=(1.-smoothstep(.045,.045+max(fwp.x,fwp.y),sd))*step(.2,ed); vec2 bo=abs(fract(p*2.)-.5)*.5; float bolt=1.-smoothstep(.016,.022+max(fwp.x,fwp.y),length(vec2(al,min(bo.x,bo.y))+0.));
    if(pt){ // Rahmenbohle und Stoß zum Nachbarn
      float e8=4.-max(abs(q8.x),abs(q8.y)),fm=max(fwp.x,fwp.y); strip=0.; w=mix(w,lo*(.70+gr*.35),(1.-smoothstep(.20,.20+fm*1.5,e8))*.85);
      w*=1.-.45*(1.-smoothstep(.012,.012+fm*1.5,abs(e8-.21))); w*=1.-.6*(1.-smoothstep(.02,.02+fm*1.5,e8)); }
-   w=mix(w,vec3(.25,.275,.285)*(.85+gr*.3),strip*.9); w=mix(w,vec3(.09),bolt*strip*(1.-far));
+   w=mix(w,vec3(.25,.275,.285)*(.85+gr*.3),strip*.6); w=mix(w,vec3(.09),bolt*strip*(1.-far));
    // Gummikante außen
    w=mix(w,vec3(.085,.085,.09)*(.8+gr*.5),(1.-smoothstep(.13,.13+fwp.x,ed))*.85);
    diffuseColor.rgb=w; }`;

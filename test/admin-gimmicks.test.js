@@ -74,8 +74,8 @@ test('Server: eigenes/ liefert nur Bilder und Töne, nichts von außerhalb', asy
 test('Truhe: nur tief getaucht, einmal je Akt, bleibt nach dem Speichern leer', () => {
   const g = createGame({ seed: 1 }), p = g.join('max', 'a'), [x, z] = TRUHEN[1]; g.state.rt = 60;
   const open = (y) => { g.handle(p, { t: 'pos', p: [x, y, z], yaw: 0, pitch: 0, a: 'swim' }); run(g, 1); g.handle(p, { t: 'gimmick', id: 'truhe' }); };
-  open(-2); assert.equal(g.state.legends, 0);
-  open(-5); assert.equal(g.state.legends, 2); open(-5); assert.equal(g.state.legends, 2);
+  open(-4); assert.equal(g.state.legends, 0);
+  open(-7.8); assert.equal(g.state.legends, 2); open(-7.8); assert.equal(g.state.legends, 2);
   const h = createGame({ save: g.serialize() }); assert.deepEqual(h.state.truhen, [1]);
 });
 
