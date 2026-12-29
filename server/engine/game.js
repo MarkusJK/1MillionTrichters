@@ -43,7 +43,7 @@ export function createGame({ seed = 1, save = null, nodes = TREE, shop = SHOP } 
     buildings: [], flow: Object.fromEntries(ITEM_KINDS.map((k) => [k, [0, 0]])), peak: Object.fromEntries(ITEM_KINDS.map((k) => [k, 0])), orders: { offers: [], active: null, next: 0 }, pickups: new Map(), players: new Map(), npcs: [], records: {}, miles: {},
     event: null, nextEvent: FIRST_EVENT, katerEnd: 0, won: false, speed: 1, truhen: [], regie: true, boost: 1, regieAt: 0, spawn: 0, rate: 0, raw: 0, pps: 0,
   };
-  let base = null, unlock = null, deckN = 0, waterN = 0, dropN = 0, accF = 0, accP = 0, accN = 0, accW = 0, orderAt = -1;
+  let base = null, unlock = null, deckN = 0, waterN = 0, dropN = 0, accF = 0, accP = 0, accN = 0, accW = 0, orderAt = -1, shown = null; // shown = ruhige Rate für die Anzeige
   const gim = { cd: new Map(), buff: new Map(), seat: new Map(), fish: new Map(), grill: null, song: 0, post: -1e9 }; // Bordquatsch, wird nicht gespeichert
   let queue = [], lastM = new Map();
   let ent = { add: new Map(), del: new Map(), upd: new Map() };
@@ -947,6 +947,8 @@ export function createGame({ seed = 1, save = null, nodes = TREE, shop = SHOP } 
     const need = (TREBER_PER_BEER * state.raw * 60) / base.brewBatch, sat = state.act >= WURST.act && state.wurst > 0.01 ? Math.min(1, state.wurst / Math.max(need, 1)) : 0;
     state.sat += (sat - state.sat) * a; if (state.sat < 1e-4) state.sat = 0;
     state.rate += (accF / dt - state.rate) * a; state.pps += (accP / dt - state.pps) * a;
+    // Ab Akt 4 zählen einzelne Gebinde Tausende: Anzeige über eine Minute mitteln, sonst springt sie um das Siebenfache
+    shown = state.act < 4 || shown === null ? state.rate : shown + (accF / dt - shown) * Math.min(1, dt / 60);
     if (state.rate < 1e-6) state.rate = 0; if (state.pps < 1e-6) state.pps = 0;
     spawnStep(dt); if (state.tick % 2 === 0) catchStep(dt * 2);
     const nd = state.megaEnd > state.rt ? dt * base.megaBoost : dt;
@@ -985,7 +987,7 @@ export function createGame({ seed = 1, save = null, nodes = TREE, shop = SHOP } 
   function ecoMsg() {
     const i = fac.info;
     return {
-      t: 'eco', total: r2(state.total), points: r2(state.points), pfand: r2(state.pfand), legends: state.legends, rate: r2(state.rate), pps: r2(state.pps),
+      t: 'eco', total: r2(state.total), points: r2(state.points), pfand: r2(state.pfand), legends: state.legends, rate: r2(shown ?? state.rate), pps: r2(state.pps),
       looF: i.looF, powF: i.powF, loo: i.loo.map(r2), pow: i.pow.map(r2), kater: r2(katerLeft()), counts: i.counts, truhe: !!TRUHEN[state.act] && !state.truhen.includes(state.act), regie: state.regie, boost: r2(state.boost), lag: Math.round(lagMin()), flow: Object.fromEntries(ITEM_KINDS.map((k) => [k, state.flow[k].map((v) => Math.round(v * 10) / 10)])), mach: fac.mach(), wurst: r2(state.sat), thirst: state.act >= THIRST.act && state.thirst.kind ? { kind: state.thirst.kind, left: Math.ceil(state.thirst.left), next: state.thirst.next, nextIn: Math.ceil(state.thirst.left) } : null, megaCd: r2(Math.max(0, state.megaAt - state.rt)), grill: gim.grill === null ? -1 : r2(state.rt - gim.grill), speed: state.speed, playtime: Math.round(state.rt),
     };
   }
@@ -1032,7 +1034,7 @@ export function createGame({ seed = 1, save = null, nodes = TREE, shop = SHOP } 
   const game = {
     join, leave, handle, step, drain, tickMsg, ecoMsg, full, serialize, state, joinError: null,
     // Extras für Bot, Tests und Server
-    buffLeft: (id, k) => buffLeft(state.players.get(id), k), admin, price, upgradePrice, pontonPrice, tierPrice, canPlace, open, resetTick: () => lastM.clear(), startEvent, refund: (id) => byId(id)?.paid || 0,
+    buffLeft: (id, k) => buffLeft(state.players.get(id), k), get shownRate() { return shown; }, admin, price, upgradePrice, pontonPrice, tierPrice, canPlace, open, resetTick: () => lastM.clear(), startEvent, refund: (id) => byId(id)?.paid || 0,
     get stats() { return base; }, get unlock() { return unlock; }, playerStats: (pid) => state.players.get(pid)?.stats, info: fac.info, at: fac.at, get deck() { return D; },
   };
   return game;
